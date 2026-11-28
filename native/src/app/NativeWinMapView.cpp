@@ -158,8 +158,10 @@ public:
     // GZCOM()->CreateInstance(class, 0x8a175d6b) (SetDataView i386 0x0027fc98): the pipe, subway and network layout custom views.
     cISC4CustomView* CreateCustomView(std::uint32_t classId) override {
         void* raw = nullptr;
-        if (!GZCOM() || !GZCOM()->CreateInstance(classId, kGZIID_cISC4CustomView, &raw) || !raw) return nullptr;
-        return static_cast<cISC4CustomView*>(raw);
+        const bool made = GZCOM() && GZCOM()->CreateInstance(classId, kGZIID_cISC4CustomView, &raw) && raw;
+        static const bool debug = std::getenv("SC4_DEBUG") != nullptr;
+        if (debug) std::printf("map view: custom view %08x %s\n", classId, made ? "made" : "not made");
+        return made ? static_cast<cISC4CustomView*>(raw) : nullptr;
     }
     std::uint32_t NowMilliseconds() override {
         using namespace std::chrono;
