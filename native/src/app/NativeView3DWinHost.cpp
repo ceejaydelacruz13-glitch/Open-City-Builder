@@ -101,6 +101,7 @@
 #include "rz/cRZKeyboard.h"
 #include "sc4/TractDeveloper.h"
 #include "sc4/Region.h"
+#include "sc4/STEChangeTerrainUI.h"
 #include "dbpf/DBPFReader.h"
 #include "gz/GZCOMDirector.h"
 
@@ -511,7 +512,13 @@ struct StubView3DWin final : IView3DWinHost {
     }
     ITerrainEditor* TerrainEditor() override { return native::CityTerrainEditor(); }
     bool GraphicsSystemAllowsSelfScroll() override { return {}; }
-    void RunChangeTerrainDialog(int& type) override {}
+    // cSC4View3DWin::ChangeTerrainType (i386 0x0051dc60): new cSTEChangeTerrainUI (+ AddRef), DoDialog(type), Release.
+    void RunChangeTerrainDialog(int& type) override {
+        auto* dialog = new sc4::cSTEChangeTerrainUI();
+        dialog->AddRef();
+        dialog->DoDialog(type);
+        dialog->Release();
+    }
     std::uint32_t GetWindowChildrenSet(cIGZWin* window, std::set<cIGZWin*>& children) override { return nSC4UI::GetWindowChildrenSet(window, children); }
     std::uint32_t GetWindowChildrenNotInSet(cIGZWin* window, const std::set<cIGZWin*>& excluded, std::set<cIGZWin*>& out) override { return nSC4UI::GetWindowChildrenNotInSet(window, excluded, out); }
     void AlignWindowSetToWindow(const std::set<cIGZWin*>& windows, cIGZWin* parent) override { nSC4UI::AlignWindowSetToWindow(windows, parent); }

@@ -648,6 +648,7 @@ src/app/NativeLotConfigHost.cpp
 src/app/NativeCatalogUi.cpp
 src/sc4/ToolTipManager.cpp
 src/sc4/MissingPluginDataReporter.cpp
+src/sc4/STEChangeTerrainUI.cpp
 src/app/NativeWaterRipple.cpp
 src/app/NativeDisasters.cpp
 src/app/NativeRiot.cpp
