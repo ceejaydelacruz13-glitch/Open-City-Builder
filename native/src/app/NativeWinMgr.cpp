@@ -1,6 +1,7 @@
 #include "app/NativeWinMgr.h"
 
 #include "gz/WinInterfaces.h"
+#include "gz/RZServices.h"
 
 namespace native {
 
@@ -41,6 +42,13 @@ void WinMgr::PostWinMessage(std::uint32_t type, std::uint64_t p1, std::uint64_t 
     message.param1 = p1; message.param2 = p2; message.param3 = p3;
     if (type == kGZMsgKeyDown || type == kGZMsgKeyUp || type == kGZMsgCharacter) { postedMouse_.push_back(message); return; }   // same queue
     PostMessageToTarget(GetMainWindow(), message);
+}
+
+// The original's host answers RZ::MS() (@ 0x100127b18): DoModalWin's begin / end broadcasts (0x62ba7b42 / 0x62ba7b43) go to the
+// framework's message server 1, where the audio event handler and the other listeners subscribe.
+cIGZMessageServer* WinMgr::MessageServer() {
+    cIGZMessageServer* framework = RZ::MS();
+    return framework ? framework : &messages_;
 }
 
 bool WinMgr::ProcessInputMouse(std::uint32_t type, int x, int y, std::uint32_t flags) {

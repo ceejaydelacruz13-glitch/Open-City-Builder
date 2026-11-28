@@ -36,7 +36,7 @@ public:
 private:
     cIGZFrameWork* Framework() override { return nullptr; }
     bool GetCOMObject(std::uint32_t, std::uint32_t, void**) override { return false; }
-    cIGZMessageServer* MessageServer() override { return &messages_; }
+    cIGZMessageServer* MessageServer() override;   // RZ::MS(); the manager's own server only before the framework has one
     int GraphicSystemShowCursor(bool) override { return 0; }
 
     void DispatchPostedMouse();   // the posted mouse and keyboard messages
