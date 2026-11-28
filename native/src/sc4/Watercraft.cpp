@@ -927,14 +927,11 @@ bool cSC4Watercraft::HandleEnterState(tAutomataState* state) {
             auto* drive = static_cast<tAutomataStatePlayerDrive*>(state);
             drive->value40 = 0;
             drive->value3c = driveParameters_.maxPitch;
+            // i386 0x00385404: the player-drive parameters' +8 (group +0x74, else the parent's GetPlayerDriveParams), else 1.
             drive->groupSpeed = 1.0f;
-            if (IAutomatonGroupTemplate* group = GetAutomataGroup()) {
-                for (IAutomatonGroupTemplate* node = group; node; node = node->Parent()) {
-                    if (auto* watercraftNode = dynamic_cast<IWatercraftGroupTemplate*>(node)) {
-                        drive->groupSpeed = watercraftNode->DriveSpeed();
-                        break;
-                    }
-                }
+            float speed = 0.0f;
+            if (IAutomatonGroupTemplate* group = GetAutomataGroup(); group && group->PlayerDriveSpeed(speed)) {
+                drive->groupSpeed = speed;
             }
             drive->limit[tAutomataStatePlayerDrive::kFireCommand] = 15;
             drive->used[tAutomataStatePlayerDrive::kFireCommand] = 0;
@@ -1969,14 +1966,8 @@ bool cSC4Watercraft::TranslatePlayerDriveCommands(tAutomataStatePlayerDrive* sta
     const float seconds = milliseconds / 1000.0f;
     IAutomatonGroupTemplate* group = GetAutomataGroup();
     if (!group) return false;
-    bool hasProperty = false;   // group +0x74, else cSC4OccupantGroupTemplate::GetPlayerDriveParams of +0xc
-    for (IAutomatonGroupTemplate* node = group; node; node = node->Parent()) {
-        if (dynamic_cast<IWatercraftGroupTemplate*>(node)) {
-            hasProperty = true;
-            break;
-        }
-    }
-    if (!hasProperty) return false;
+    float playerDriveSpeed = 0.0f;   // group +0x74, else cSC4OccupantGroupTemplate::GetPlayerDriveParams of +0xc
+    if (!group->PlayerDriveSpeed(playerDriveSpeed)) return false;
     const WatercraftDriveParameters& p = driveParameters_;
     if (!(state->history[0] < p.rightTriggerThreshold) && !std::isnan(state->history[0])) {
         driveMode_ = 2;

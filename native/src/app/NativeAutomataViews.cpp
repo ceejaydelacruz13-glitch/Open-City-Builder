@@ -18,6 +18,7 @@
 #include "sc4/TrafficAutomataManager.h"
 #include "sc4/TrafficAutomaton.h"
 #include "sc4/Train.h"
+#include "sc4/Watercraft.h"
 
 namespace native {
 namespace {
@@ -41,7 +42,9 @@ public:
     cSC4OccupantGroupTemplate* group_;
 };
 
-class AutomatonGroupView final : public IAutomatonGroupTemplate {
+// The automaton's view of a script group. It is also the watercraft's (IWatercraftGroupTemplate: the drive parameter block
+// at +0xe0 and the player-drive speed), which the boats read their drive parameters and player-drive speed through.
+class AutomatonGroupView final : public IWatercraftGroupTemplate {
 public:
     explicit AutomatonGroupView(cSC4OccupantGroupTemplate* group) : group_(group) {}
     std::uint32_t GroupId() const override { return group_->groupId; }
@@ -55,6 +58,20 @@ public:
         out.clear();
         for (const auto& entry : group_->keyEffects)
             out.push_back(AutomatonKeyEffect{entry.first, std::string(entry.second.fx.ToChar()), std::string(entry.second.bone.ToChar())});
+    }
+    // +0x74 (i386) or GetPlayerDriveParams (i386 0x0062ddb6) of the parent: the first player-drive block up the chain.
+    bool PlayerDriveSpeed(float& out) const override {
+        for (const cSC4OccupantGroupTemplate* g = group_; g; g = g->parent)
+            if (g->playerDriveParams) {
+                out = g->playerDriveParams->F(0x8);
+                return true;
+            }
+        return false;
+    }
+    const float* DriveParameters() const override { return group_->driveParams ? group_->driveParams->v.data() : nullptr; }
+    float DriveSpeed() const override {
+        float speed = 1.0f;
+        return PlayerDriveSpeed(speed) ? speed : 1.0f;
     }
     cSC4OccupantGroupTemplate* group_;
 };

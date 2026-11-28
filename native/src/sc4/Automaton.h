@@ -276,6 +276,9 @@ public:
     virtual void KeyEffects(std::vector<AutomatonKeyEffect>& out) const { out.clear(); }
     // cSC4OccupantGroupTemplate::GetAnimOffset (@ 0x1001de014): the offset of a named animation of this group; false when it has none.
     virtual bool AnimOffset(const cRZString& name, std::uint32_t& offset) const { (void)name; (void)offset; return false; }
+    // The group's player-drive parameters (i386 +0x74, else cSC4OccupantGroupTemplate::GetPlayerDriveParams of the parent
+    // +0xc, which walks up the chain): their float at +8 (the max speed). False when the chain has none.
+    virtual bool PlayerDriveSpeed(float& out) const { (void)out; return false; }
 };
 
 class cSC4AutomataController;

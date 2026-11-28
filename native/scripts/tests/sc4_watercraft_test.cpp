@@ -123,6 +123,10 @@ struct FakeGroup final : IWatercraftGroupTemplate {
     void GetGroupHierarchyDepth() override {}
     const float* DriveParameters() const override { return hasParameters ? parameters : nullptr; }
     float DriveSpeed() const override { return driveSpeed; }
+    bool PlayerDriveSpeed(float& out) const override {
+        out = driveSpeed;
+        return hasParameters;
+    }
 };
 
 struct FakeNeighbour final : cISC4Occupant {
