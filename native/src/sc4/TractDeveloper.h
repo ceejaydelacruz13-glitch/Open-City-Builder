@@ -422,7 +422,7 @@ struct TractBuildAttemptRecord {
     std::int32_t outcome0 = 0;                              // +0x44 (this+0x16c)
     std::int32_t outcome1 = 0;                              // +0x48 (this+0x170)
     std::int32_t outcome2 = 0;                              // +0x4c (this+0x174)
-    std::int32_t outcomeCount = 0;                          // +0x50 size of the caller's outcome list
+    std::int32_t outcome = 0;                               // +0x50 the last outcome of the caller's list (i386 +0x3c, list back())
     std::int32_t reserved54 = 0;                            // +0x54
 };
 static_assert(sizeof(TractBuildAttemptRecord) == 0x58, "BuildAttemptRecord must stay 0x58 bytes");

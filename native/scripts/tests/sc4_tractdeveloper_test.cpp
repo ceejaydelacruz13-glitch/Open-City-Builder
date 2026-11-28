@@ -984,7 +984,7 @@ void TestAttemptRecords() {
     CHECK(record.candidates[0]->score == 3.0f && record.candidates[0]->kind == 2);
     record.candidates[0]->score = 9.0f;
     CHECK(candidate->score == 3.0f);   // deep copy
-    CHECK(record.outcomeCount == 0 && record.attempted == 1);   // Grow left the developer on its second attempt
+    CHECK(record.outcome == 0 && record.attempted == 1);   // Grow left the developer on its second attempt
 
     // nothing was built: RecordGrowthAttempt writes the *failed* attempt
     developer.RecordGrowthAttempt();

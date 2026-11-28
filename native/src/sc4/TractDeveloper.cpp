@@ -429,7 +429,8 @@ void cSC4TractDeveloper::RecordBuildAttempt() {
     record.outcome0 = outcome0_;                         // this+0x16c
     record.outcome1 = outcome1_;                         // this+0x170
     record.outcome2 = outcome2_;                         // this+0x174
-    record.outcomeCount = outcomeList_ ? static_cast<std::int32_t>(outcomeList_->size()) : 0;
+    // i386 0x000e8b4e: the outcome list's last entry (std::list::back(); the original reads it unchecked, an empty list here gives 0)
+    record.outcome = outcomeList_ && !outcomeList_->empty() ? outcomeList_->back() : 0;
     record.candidates.reserve(candidates_.size());
     for (CandidateLot* candidate : candidates_) {
         // The original deep-copies every candidate lot (0x100137018); the copies are freed by
