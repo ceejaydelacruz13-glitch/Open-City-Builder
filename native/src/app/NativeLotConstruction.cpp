@@ -122,7 +122,10 @@ template <class T> bool CellInBounds(const cSC4SimGrid<T>& map, int x, int z) {
 }
 
 // The reference a lot keeps for its configuration; the port developers ask it the configuration's growth stage (vslot 0x58) and
-// zone compatibility (vslot 0x78) too.
+// zone compatibility (vslot 0x78) too. The original lot holds the configuration object itself (lot vslot 0x28); the port's lots
+// hold this id reference and resolve it through the lot configuration manager. A configuration the manager does not hold (the
+// generic one CreateGenericLotConfiguration makes for the plop-all-buildings cheat) rides on the reference, counted, as the
+// original lot keeps it.
 class ConfigurationRef final : public IPortLotConfiguration {
 public:
     explicit ConfigurationRef(std::uint32_t id) : id_(id) {}
@@ -131,18 +134,27 @@ public:
     std::uint32_t Release() override { return refs_ ? --refs_ : 0; }
     std::uint32_t GetID() const override { return id_; }
     int GetGrowthStage() const override {
-        cSC4LotConfigurationManager* manager = LotConfigurations();
-        cSC4LotConfiguration* configuration = manager ? manager->GetLotConfiguration(id_) : nullptr;
+        cSC4LotConfiguration* configuration = Resolve();
         return configuration ? configuration->GetGrowthStage() : 0;
     }
     bool IsCompatibleWithZoneType(int zoneType) const override {
+        cSC4LotConfiguration* configuration = Resolve();
+        return configuration && configuration->IsCompatibleWithZoneType(zoneType);
+    }
+    cSC4LotConfiguration* Resolve() const {
         cSC4LotConfigurationManager* manager = LotConfigurations();
         cSC4LotConfiguration* configuration = manager ? manager->GetLotConfiguration(id_) : nullptr;
-        return configuration && configuration->IsCompatibleWithZoneType(zoneType);
+        return configuration ? configuration : object_;
+    }
+    void Hold(cSC4LotConfiguration* configuration) {
+        if (object_ || !configuration) return;
+        object_ = configuration;
+        object_->AddRef();
     }
 private:
     std::uint32_t id_;
     std::uint32_t refs_ = 1;
+    cSC4LotConfiguration* object_ = nullptr;   // a configuration the manager does not hold (counted)
 };
 std::map<std::uint32_t, std::unique_ptr<ConfigurationRef>> g_references;
 
@@ -187,12 +199,14 @@ public:
 class ConstructionServices final : public ILotConstructionServices {
 public:
     cISC4LotConfigurationRef* ConfigurationRef(cSC4LotConfiguration* configuration) override {
-        return configuration ? NativeLotConfigurationRef(configuration->GetID()) : nullptr;
-    }
-    cSC4LotConfiguration* Configuration(cISC4LotConfigurationRef* reference) override {
+        if (!configuration) return nullptr;
+        cISC4LotConfigurationRef* reference = NativeLotConfigurationRef(configuration->GetID());
         cSC4LotConfigurationManager* manager = LotConfigurations();
-        return reference && manager ? manager->GetLotConfiguration(reference->GetID()) : nullptr;
+        if (reference && (!manager || manager->GetLotConfiguration(configuration->GetID()) != configuration))
+            static_cast<class ConfigurationRef*>(static_cast<IPortLotConfiguration*>(reference))->Hold(configuration);
+        return reference;
     }
+    cSC4LotConfiguration* Configuration(cISC4LotConfigurationRef* reference) override { return NativeLotConfiguration(reference); }
     std::int32_t BuildingPurpose(std::uint32_t type) override {
         const BuildingProfile* profile = NativeBuildingProfile(type);
         return profile ? static_cast<std::int32_t>(profile->purpose) : 0;
@@ -659,8 +673,11 @@ void InstallLotConstructionHosts() {
 }
 
 sc4::cSC4LotConfiguration* NativeLotConfiguration(sc4::cISC4LotConfigurationRef* reference) {
+    if (!reference) return nullptr;
+    auto it = g_references.find(reference->GetID());
+    if (it != g_references.end() && static_cast<sc4::cISC4LotConfigurationRef*>(it->second.get()) == reference) return it->second->Resolve();
     sc4::cSC4LotConfigurationManager* manager = LotConfigurations();
-    return reference && manager ? manager->GetLotConfiguration(reference->GetID()) : nullptr;
+    return manager ? manager->GetLotConfiguration(reference->GetID()) : nullptr;
 }
 
 }  // namespace native

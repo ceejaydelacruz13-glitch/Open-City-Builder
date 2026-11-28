@@ -25,6 +25,7 @@
 #include "rz/cRZMessage2Standard.h"
 #include "sc4/LotConfiguration.h"
 #include "sc4/SC4Utilities.h"
+#include "sc4/SpiralIterator.h"
 #include "sc4/cSC4SimGrid.h"
 
 namespace sc4 {
@@ -417,8 +418,7 @@ bool cSC4ZoneDeveloper::DoMessage(cIGZMessage2* message) {
         if (command == kCheatPlopAllLots) {
             PlopAllLotTypes();
         } else if (command == kCheatPlopAllBuildings) {
-            // PlopAllBuildingTypes (0x10012ad80) is not recovered.
-            SC4_UNWIRED("cSC4ZoneDeveloper::DoMessage: plop-all-buildings cheat (PlopAllBuildingTypes) not ported");
+            PlopAllBuildingTypes();
         }
     } else if (type == static_cast<std::int32_t>(kZoneMessageCityInit)) {
         if (!terrainView_ && g_host) {
@@ -2981,12 +2981,38 @@ void cSC4ZoneDeveloper::PlopAllLotTypes() {
     }
 }
 
-// @ 0x10012ad80. PARTIAL: the cheat command needs cSpiralIterator's position walk (recovered in
-// SpiralIterator.h, but linking it would add a source file to the test line) and the building-type
-// catalogue. Left out; see notes/ledger_pending/cSC4ZoneDeveloper.txt.
+// @ 0x10012ad80 (i386 0x000dbb00). Cheat command: plop a generic lot for every building type,
+// walking the city in a spiral out from its center. Each building type gets the generic lot
+// configuration the lot configuration manager makes for it (vslot 0x58 on i386); the original never
+// releases that configuration, the placed lot keeps it.
 void cSC4ZoneDeveloper::PlopAllBuildingTypes() {
-    // SKIPPED: 0x10012ad80
-    SC4_UNWIRED("cSC4ZoneDeveloper::PlopAllBuildingTypes (0x10012ad80) not ported");
+    if (!g_host || !buildingDevelopment_) return;
+    IZoneDeveloperLotDeveloperApi* lotDeveloper = buildingDevelopment_->GetLotDeveloper();   // i386 0x90
+    if (!lotDeveloper) return;
+    std::vector<std::uint32_t> buildingTypes;
+    sc4::SpiralIterator spiral = sc4::SpiralIterator::Unbounded();
+    spiral.SetClipRect(0, 0, cellsX_ - 1, cellsZ_ - 1);
+    spiral.Reset(cellsX_ / 2, cellsZ_ / 2);
+    buildingDevelopment_->GetAllBuildingTypes(buildingTypes);   // spBuildingDevelopmentSim i386 0x2c
+    std::uint32_t placed = 0;
+    for (const std::uint32_t buildingType : buildingTypes) {
+        cSC4LotConfiguration* configuration = nullptr;
+        g_host->LotConfigurationForBuildingType(configuration, buildingType);   // i386 0x58
+        if (!configuration) continue;   // the original calls through it unchecked
+        std::uint32_t sizeX = 0, sizeZ = 0;
+        configuration->GetSize(sizeX, sizeZ);   // i386 0x1c
+        cSC4Lot* lot = nullptr;
+        int x = 0, z = 0;
+        do {
+            if (!spiral.GetNext(x, z)) return;
+            lot = nullptr;
+        } while (!CreateLotIfPossible(x, z, static_cast<int>(sizeX), static_cast<int>(sizeZ), 0, lot,
+                                      true, false, configuration));   // i386 0x84
+        lotDeveloper->ConstructDefaultLot(lot, configuration, buildingType, false);   // i386 0x1c
+        lot->Release();
+        for (std::uint32_t i = 0; i != sizeX + 1; ++i) spiral.GetNext(x, z);
+        if ((++placed & 0xf) == 0) g_host->GameDelay(100, true);   // SC4GameDelay
+    }
 }
 
 // @ 0x100130994. Writes one zone highlight overlay instance per cell of the region: for every pending

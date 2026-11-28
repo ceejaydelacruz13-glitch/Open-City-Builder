@@ -1,6 +1,7 @@
 // The demolition utility's host on the native application (src/sc4/Demolition.h; demolition.md §4). What is not wired is
 // marked PARTIAL where the original calls it.
 #include "app/NativeDemolition.h"
+#include "app/NativeLotConstruction.h"
 #include "platform/Unwired.h"
 #include "app/NativeZoneDeveloperHost.h"
 
@@ -202,9 +203,7 @@ bool Lot::BuildingRemovable(int level) {
     return !building || Raw(building)->CanRemove(level);
 }
 bool Lot::BuildingPlain() {
-    cISC4LotConfigurationRef* reference = lot_->GetLotConfiguration();
-    cSC4LotConfigurationManager* manager = Plain<cSC4LotConfigurationManager>(CityComponent::LotConfigurationManager);
-    cSC4LotConfiguration* configuration = reference && manager ? manager->GetLotConfiguration(reference->GetID()) : nullptr;
+    cSC4LotConfiguration* configuration = NativeLotConfiguration(lot_->GetLotConfiguration());
     return configuration && configuration->IsCompatibleWithWater();
 }
 
