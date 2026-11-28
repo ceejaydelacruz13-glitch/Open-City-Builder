@@ -31,10 +31,13 @@
 
 static int g_gameW = 1024, g_gameH = 768;       // the game's (logical) resolution: the UI lays out in it
 static int g_screenW = 1440, g_screenH = 900;   // the display the window is on
+static bool g_fullScreen = false;                // the window covers the display
 namespace native {
 void SetGameResolution(int width, int height, int screenWidth, int screenHeight) {
     g_gameW = width; g_gameH = height; g_screenW = screenWidth; g_screenH = screenHeight;
 }
+void SetFullScreenMode(bool fullScreen) { g_fullScreen = fullScreen; }
+bool GraphicsIsFullScreenMode() { return g_fullScreen; }
 }  // namespace native
 namespace {
 sc4::cSCStringDetokenizer* g_detokenizer = nullptr;
@@ -59,7 +62,7 @@ struct Graphics final : IGraphicSystemControl {
     void RenderBufferToScreen(cIGZBuffer*, const cRZRect&, const cRZRect&) override {}
     void LazyFlush() override {}
     cRZRect CanvasRect() override { return cRZRect{0, 0, 640, 480}; }
-    bool IsFullScreenMode() override { return false; }
+    bool IsFullScreenMode() override { return g_fullScreen; }
     std::uint32_t GetScreenPixelFormatBits() override { return 32; }
 };
 // The video options (cSC4App::ApplyVideoPreferences writes them, GetAutoVideoPreferences reads the automatic choice).

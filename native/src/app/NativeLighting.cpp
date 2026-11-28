@@ -271,14 +271,15 @@ void TickLighting() {
     const std::time_t now = std::time(nullptr);
     if (now == lastCheck) return;
     lastCheck = now;
-    if (g_clock) g_clock->OnIdle(0);   // the game clock advances with real time at its magnification
-    float hour = g_lastHour;
-    if (!std::getenv("SC4_TIMEOFDAY")) {   // the day cycle follows the game clock: the simulator's hour and minute counters (the HUD clock)
-        hour = SunHour();
-    }
-    if (hour != g_lastHour) {
-        g_lastHour = hour;
-        if (g_manager->SetTimeOfDay(hour)) g_relight = true;
+    // the game clock advances with real time at its magnification; its visual-minute message reaches the city view, whose
+    // UpdateAmbientLightLevel sets the time of day (below)
+    if (g_clock) g_clock->OnIdle(0);
+    if (!g_clock && !std::getenv("SC4_TIMEOFDAY")) {   // no clock: the simulator's hour and minute counters
+        const float hour = SunHour();
+        if (hour != g_lastHour) {
+            g_lastHour = hour;
+            if (g_manager->SetTimeOfDay(hour)) g_relight = true;
+        }
     }
     if (g_relight) {
         g_relight = false;
@@ -286,6 +287,22 @@ void TickLighting() {
         // the lighting manager's ForceFullRedraw is the renderer's (cSC43DRender vslot 0xa0): the static view kept in the backing
         // store was lit for the old time of day
         if (g_render) g_render->ForceFullRedraw();
+    }
+}
+
+// The clock's visual hour (vslot 0x30) plus its visual minute (vslot 0x3c) over 60 to the renderer's lighting manager (vslot 0x18
+// SetTimeOfDay); when the light moved, the renderer redraws everything (vslot 0x50) and the terrain is relit (TickLighting).
+void UpdateAmbientLightLevel() {
+    if (!g_render || !g_inited || !g_manager || !g_clock) return;
+    float hour = static_cast<float>(g_clock->GetVisualHour()) + static_cast<float>(g_clock->GetVisualMinute()) / 60.0f;
+    if (const char* env = std::getenv("SC4_TIMEOFDAY")) hour = static_cast<float>(std::atof(env));   // dev: a fixed time of day
+    g_lastHour = hour;
+    const bool changed = g_manager->SetTimeOfDay(hour);
+    static const bool debug = std::getenv("SC4_DEBUG") != nullptr;
+    if (debug) std::printf("ambient light: time of day %.2f%s\n", hour, changed ? ", relit" : "");
+    if (changed) {
+        g_relight = true;
+        g_render->ForceFullRedraw();
     }
 }
 

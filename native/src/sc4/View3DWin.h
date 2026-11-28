@@ -299,6 +299,9 @@ constexpr int kSpeedButtonModes[3] = {0, 1, 2};
 // constructor call at 0x10077f4c8 with count 0x84).
 constexpr int kView3DMessageTypeCount = 132;
 extern const std::uint32_t kView3DMessageTypes[kView3DMessageTypeCount];
+// The commands the view registers with the command server (_commandTable, 0x68 entries).
+constexpr std::uint32_t kView3DCommandCount = 0x68;
+extern const cGZCommandInfoEntry kView3DCommandTable[kView3DCommandCount];
 
 // Scrolling. The direction angles are the 3x3 float table at 0x100a2a760, [y+1][x+1] in radians
 // (0 = east, counter-clockwise); the table's y axis runs opposite to the screen's.
@@ -563,8 +566,8 @@ public:
     // --- the notification helper at +0x1d0
     virtual INotificationHelper3D* NotificationHelper() = 0;
     // --- the framework command table (RZGetFramework vslot 0x28 -> service 0xeb903a32/iid 0xcb90253a)
-    virtual void RegisterCommandTable() = 0;                          // ... vslot 0x38(&table, 0x68)
-    virtual void UnregisterCommandTable() = 0;                        // ... vslot 0x50(&table, 0x68)
+    virtual void RegisterCommandTable() = 0;                          // ... RegisterCommands(kView3DCommandTable, 0x68)
+    virtual void UnregisterCommandTable() = 0;                        // ... UnregisterCommands(kView3DCommandTable, 0x68)
     // --- SL::spCCM (the cheat-code manager)
     virtual void AddCheatCodeTarget(cIGZWin* target) = 0;             // vslot 0x28(target, 0)
     virtual void RemoveCheatCodeTarget(cIGZWin* target) = 0;          // vslot 0x30(target, 0)
@@ -603,7 +606,7 @@ public:
     virtual ICityMouseRouter* CityMouseRouter() = 0;                  // SL::spCity vslot 0x290
     virtual bool CanInvokeZoningTool() = 0;                           // SL::spCity vslot 0xb0 (0x100783d92)
     virtual ITerrainEditor* TerrainEditor() = 0;                      // SL::spTerrain
-    virtual bool GraphicsSystemAllowsSelfScroll() = 0;                // SL::spGS vslot 0x60 (0x1007839a4; meaning not decoded)
+    virtual bool GraphicsSystemAllowsSelfScroll() = 0;                // SL::spGS IsFullScreenMode (i386 cIGZGraphicSystem vslot 0x30)
     virtual void RunChangeTerrainDialog(int& type) = 0;               // cSTEChangeTerrainUI @ 0x1007268f2 + DoDialog @ 0x10072690a
     // --- the four nSC4UI window-set helpers AddGUI runs around every script window (SC4UI.h is recovered; the
     // helpers go through the host so this file does not pull SC4UI.cpp and its whole UI chain into every link).
@@ -788,7 +791,6 @@ public:
     // spCommandServer vslot 0x28 + three empty parameters + vslot 0x98 ExecuteCommand (0x100784f1e).
     virtual void ExecuteAcceleratorCommand(std::uint32_t command) = 0;
     virtual void Update24HourClockHover() = 0;                        // @ 0x1007858a2
-    virtual void UpdateCursorTextPositions(int x, int y) = 0;         // @ 0x100783a60
     // Writes the frame counter into the draw context's native colour 1 (draw context +0x1c).
     virtual void SetDrawContextFrameMarker(void* drawContext, std::uint32_t frame) = 0;
     // --- service locator (src/sc4/ServiceLocator.cpp)
@@ -1042,7 +1044,7 @@ protected:
 
     // ---- original members (offsets are the original's; the port's cGZWin is at +0x18 like the original's)
     bool initialized_ = false;                          // +0x168
-    bool deferredPumpEnabled_ = false;                  // +0x169 (a byte the original only reads)
+    bool deferredPumpEnabled_ = false;                  // +0x169 (i386 +0xf1: DoPreCityInit sets it; GZPaint then skips the frame counter)
     cIGZUnknown* simulationClock_ = nullptr;            // +0x170 (reference held; vslot 0x48 = frame counter)
     cIGZUnknown* cameraObject_ = nullptr;               // +0x178 (cS3DCamera, referenced)
     cSC4CameraControl* cameraControl_ = nullptr;        // +0x180 (referenced)

@@ -2448,6 +2448,7 @@ int main(int argc, char** argv) {
     std::printf("display: window %dx%d pixels, UI scale %.2f -> game resolution %dx%d\n", windowW, windowH, uiScale, gW, gH);
     sc4::cSC4CameraControl::SetDevicePixelScale(float(windowH) / float(gH));   // the city at window resolution, texel for pixel
     native::SetGameResolution(gW, gH, usable.w, usable.h);
+    native::SetFullScreenMode(fullscreen);
     native::SetDisplayGeometry(windowW, windowH, gH);
     // The shot and scenario runs draw into a hidden window: the frame target is offscreen anyway, the window only holds the context.
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;

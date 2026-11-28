@@ -794,7 +794,6 @@ struct FakeHost final : IView3DWinHost {
     bool popupSafe = false, popupEnabled = false;
     std::uint32_t frameCounter = 0x1234;
     int hoverUpdates = 0;
-    int cursorTextUpdates = 0, lastCursorX = 0, lastCursorY = 0;
     int frameMarkers = 0;
     std::uint32_t lastFrameMarker = 0;
     std::vector<std::uint32_t> cheatRuns;
@@ -1114,7 +1113,6 @@ struct FakeHost final : IView3DWinHost {
         ++acceleratorCommands; lastAcceleratorCommand = command;
     }
     void Update24HourClockHover() override { ++hoverUpdates; }
-    void UpdateCursorTextPositions(int x, int y) override { ++cursorTextUpdates; lastCursorX = x; lastCursorY = y; }
     void SetDrawContextFrameMarker(void* context, std::uint32_t frame) override {
         ++frameMarkers;
         lastFrameMarker = frame;
@@ -1646,10 +1644,11 @@ int main() {
         stacked->Release();
         View3DWinTestAccess::EdgeScrollX(*view) = 1;
         View3DWinTestAccess::EdgeScrollY(*view) = 1;
-        host.cursorTextUpdates = 0;
+        View3DWinTestAccess::CursorTextX(*view) = 0;
+        View3DWinTestAccess::CursorTextY(*view) = 0;
         CHECK(view->GZOnMouseExit(nullptr));
         CHECK(View3DWinTestAccess::EdgeScrollX(*view) == 0 && View3DWinTestAccess::EdgeScrollY(*view) == 0);
-        CHECK(host.cursorTextUpdates == 1 && host.lastCursorX == -10000 && host.lastCursorY == -10000);
+        CHECK(View3DWinTestAccess::CursorTextX(*view) == -10000 && View3DWinTestAccess::CursorTextY(*view) == -10000);
         CHECK(stackLog.mouseExits == 1 && persistLog.mouseExits == 1);
         CHECK(view->RemoveAllPersistentViewInputControls());
         CHECK(!view->RemoveAllViewInputControls(true));
@@ -1779,12 +1778,12 @@ int main() {
         View3DWinTestAccess::EdgeScrollX(*view) = 1;
         View3DWinTestAccess::EdgeScrollY(*view) = 1;
         View3DWinTestAccess::Scrolling(*view) = true;
-        host.cursorTextUpdates = 0;
+        View3DWinTestAccess::CursorTextX(*view) = 0;
         message.type = kMsgViewFocus;
         CHECK(view->DoMessage(message));
         CHECK(View3DWinTestAccess::KeyboardScrollX(*view) == 0 && View3DWinTestAccess::KeyboardScrollY(*view) == 0);
         CHECK(View3DWinTestAccess::EdgeScrollX(*view) == 0 && View3DWinTestAccess::EdgeScrollY(*view) == 0);
-        CHECK(host.cursorTextUpdates == 1);
+        CHECK(View3DWinTestAccess::CursorTextX(*view) == -10000);
         View3DWinTestAccess::Scrolling(*view) = false;
         View3DWinTestAccess::Stopping(*view) = false;
 

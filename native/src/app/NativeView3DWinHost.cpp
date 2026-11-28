@@ -454,8 +454,13 @@ struct StubView3DWin final : IView3DWinHost {
         message->Release();
     }
     INotificationHelper3D* NotificationHelper() override { return &notifications_; }
-    void RegisterCommandTable() override {}
-    void UnregisterCommandTable() override {}
+    // cRZSysServPtr<cIGZCommandServer> vslot 0x1c / 0x28 (i386 Init 0x0051f2e9, Shutdown): the view's command names and ids.
+    void RegisterCommandTable() override {
+        if (cIGZCommandServer* server = native::GameCommandServer()) server->RegisterCommands(sc4::kView3DCommandTable, sc4::kView3DCommandCount);
+    }
+    void UnregisterCommandTable() override {
+        if (cIGZCommandServer* server = native::GameCommandServer()) server->UnregisterCommands(sc4::kView3DCommandTable, sc4::kView3DCommandCount);
+    }
     // SL::spCCM vslots 0x28 / 0x30 (window, 0): the window's third slot is DoMessage(cGZMessage&), the old target's call.
     void AddCheatCodeTarget(cIGZWin* target) override { native::AddGameCheatListener(reinterpret_cast<cIGZMessageTarget*>(target), 0); }
     void RemoveCheatCodeTarget(cIGZWin* target) override { native::RemoveGameCheatListener(reinterpret_cast<cIGZMessageTarget*>(target), 0); }
@@ -511,7 +516,8 @@ struct StubView3DWin final : IView3DWinHost {
         return city && city->GetEstablished();
     }
     ITerrainEditor* TerrainEditor() override { return native::CityTerrainEditor(); }
-    bool GraphicsSystemAllowsSelfScroll() override { return {}; }
+    // SL::spGS IsFullScreenMode: with a self-scrolling tool, a full-screen game keeps the edge-scroll directions.
+    bool GraphicsSystemAllowsSelfScroll() override { return native::GraphicsIsFullScreenMode(); }
     // cSC4View3DWin::ChangeTerrainType (i386 0x0051dc60): new cSTEChangeTerrainUI (+ AddRef), DoDialog(type), Release.
     void RunChangeTerrainDialog(int& type) override {
         auto* dialog = new sc4::cSTEChangeTerrainUI();
@@ -830,7 +836,6 @@ struct StubView3DWin final : IView3DWinHost {
         }
         button->Release();
     }
-    void UpdateCursorTextPositions(int x, int y) override {}
     void SetDrawContextFrameMarker(void* drawContext, std::uint32_t frame) override {}
     void OnView3DCreate(cISC4View3DWin* view) override {}
     void OnView3DShutdown() override { SL::OnView3DShutdown(); }
@@ -874,9 +879,8 @@ struct StubView3DWin final : IView3DWinHost {
         Update24HourClockHover();   // the original ends with it
     }
     // cSC4View3DWin::UpdateAmbientLightLevel (i386 0x0051e134): the lighting manager's time of day from the 24-hour clock's visual
-    // time, then a full redraw when it changed. Natively app/NativeLighting.cpp TickLighting applies the same visual time every
-    // second of real time (and relights the terrain), so the clock message has nothing left to do here.
-    void AmbientLightChanged() override {}
+    // time, then a full redraw when it changed.
+    void AmbientLightChanged() override { native::UpdateAmbientLightLevel(); }
     int CityPopulation() override { auto* r = CityComponentAs<cSC4ResidentialSimulator>(CityComponent::ResidentialSimulator, kGZCLSID_cSC4ResidentialSimulator); return r ? r->GetPopulation() : 0; }
     std::int64_t CityFunds() override { auto* b = CityComponentAs<cSC4BudgetSimulator>(CityComponent::BudgetSimulator, kGZCLSID_cSC4BudgetSimulator); return b ? b->GetTotalFunds() : 0; }
     void FormatNumber(std::int64_t value, cIGZString& out) override { out.AssignFromCString(GroupDigits(value).c_str()); }

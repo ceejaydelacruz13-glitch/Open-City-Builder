@@ -10,6 +10,9 @@ namespace sc4 { class cSCStringDetokenizer; }
 namespace native {
 // The game's (logical) resolution and the display's, before RunBoot (the application reads them as its metrics).
 void SetGameResolution(int width, int height, int screenWidth, int screenHeight);
+// Whether the game window covers the display (--fullscreen): the graphic system's IsFullScreenMode.
+void SetFullScreenMode(bool fullScreen);
+bool GraphicsIsFullScreenMode();
 // Where the game keeps its documents: $SC4_DOCUMENTS, else $XDG_DATA_HOME/open-city-builder, else ~/.local/share/open-city-builder.
 std::string DocumentsDirectory();
 // Runs PreFrameWorkInit -> Init -> PostFrameWorkInit (-> shutdown unless keepAlive) of the recovered cSC4App against

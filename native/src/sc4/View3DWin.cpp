@@ -83,6 +83,55 @@ const std::uint32_t kView3DMessageTypes[kView3DMessageTypeCount] = {
     0x6a935e39, 0x6a935e3c, 0x6a935e3f, 0x2a94a04b, 0x2a94a5b6, 0x6aa9fe51, 0x0b980581, 0x0b980587, 0x6b98058a,
     0x6a9391a0, 0x6a9753ea, 0x6a9753ed, 0x6a9757c2, 0xcab22c64, 0xabcdee11};
 
+// _commandTable (i386 0x00abc800): the 0x68 commands Init registers with the command server (vslot 0x1c, RegisterCommands)
+// and Shutdown unregisters (vslot 0x28): their ids and names, no help text.
+const cGZCommandInfoEntry kView3DCommandTable[kView3DCommandCount] = {
+    {0x6a935c34, "ToggleGodPanel", nullptr}, {0x6a935ca4, "ToggleMayorPanel", nullptr},
+    {0x6a935ca8, "ToggleMySimPanel", nullptr}, {0x6a935cab, "ToggleOptionsPanel", nullptr},
+    {0x6a935cad, "SimSpeedPause", nullptr}, {0x6a935cb0, "SimSpeedSlow", nullptr}, {0x6a935cb2, "SimSpeedMedium", nullptr},
+    {0x6a935cb5, "SimSpeedFast", nullptr}, {0x6a935cb7, "ZoomIn", nullptr}, {0x6a935cba, "ZoomOut", nullptr},
+    {0x6a935cbd, "Zoom0", nullptr}, {0x6a935cbf, "Zoom1", nullptr}, {0x6a935cc2, "Zoom2", nullptr},
+    {0x6a935cc4, "Zoom3", nullptr}, {0x6a935cc7, "Zoom4", nullptr}, {0x2bcbd5f1, "Zoom5", nullptr},
+    {0x6a935cc9, "RotateCW", nullptr}, {0x6a935ccc, "RotateCCW", nullptr}, {0x6a935cd5, "RotateLotCW", nullptr},
+    {0x6a935cd1, "RotateLotCCW", nullptr}, {0x6a935cd8, "ScrollLeft", nullptr}, {0x2a9484da, "ScrollLeftOnce", nullptr},
+    {0x2a948275, "ScrollLeftStop", nullptr}, {0x6a935cdd, "ScrollUp", nullptr}, {0x2a9484f2, "ScrollUpOnce", nullptr},
+    {0x2a948272, "ScrollUpStop", nullptr}, {0x6a935ce0, "ScrollRight", nullptr}, {0x2a9484ff, "ScrollRightOnce", nullptr},
+    {0x2a94826e, "ScrollRightStop", nullptr}, {0x6a935ce2, "ScrollDown", nullptr}, {0x2a94850b, "ScrollDownOnce", nullptr},
+    {0x2a94826b, "ScrollDownStop", nullptr}, {0x6a935ce5, "CenterOnCursor", nullptr},
+    {0x6a935ce8, "ToggleGridVisibility", nullptr}, {0x6a935cf1, "Cancel", nullptr}, {0x6a935cf3, "QueryTool", nullptr},
+    {0x6a935cf4, "TrafficQueryTool", nullptr}, {0x6a935cf7, "ZoneLowResidentialTool", nullptr},
+    {0x6a935d0b, "ZoneMediumResidentialTool", nullptr}, {0x6a935d0e, "ZoneHighResidentialTool", nullptr},
+    {0x6a935d11, "ZoneLowCommercialTool", nullptr}, {0x6a935d17, "ZoneMediumCommercialTool", nullptr},
+    {0x6a935d1a, "ZoneHighCommercialTool", nullptr}, {0x6a935d1d, "ZoneAgriculturalTool", nullptr},
+    {0x6a935d25, "ZoneMediumIndustrialTool", nullptr}, {0x6a935d2b, "ZoneHighIndustrialTool", nullptr},
+    {0x6a935d28, "ZoneLandfillTool", nullptr}, {0x6a935d2e, "DeZoneTool", nullptr}, {0x6a935d36, "DemolishTool", nullptr},
+    {0x6a935d39, "DispatchFireTool", nullptr}, {0xca935dbd, "DispatchPoliceTool", nullptr}, {0x6a935dc0, "RoadTool", nullptr},
+    {0x6a935dc2, "StreetTool", nullptr}, {0x6a935dc5, "HighwayTool", nullptr}, {0x6b730f78, "AvenueTool", nullptr},
+    {0x6a935dc9, "PlaceBusStopTool", nullptr}, {0x6a935dda, "RailTool", nullptr}, {0x2b79e72b, "LightRailTool", nullptr},
+    {0x6a935ddd, "PlacePassengerDepotTool", nullptr}, {0x6a935ddf, "PlaceFreightDepotTool", nullptr},
+    {0x2bfe11c9, "PlaceLightRailStationTool", nullptr}, {0x6a935de3, "SubwayTool", nullptr},
+    {0x6a935de6, "PlaceSubwayStationTool", nullptr}, {0x6a935deb, "PowerLinesTool", nullptr},
+    {0x6a935dee, "PipesTool", nullptr}, {0x6a935df1, "PlaceSmallPoliceStationTool", nullptr},
+    {0x6a935df4, "PlaceLargePoliceStationTool", nullptr}, {0x2bfe0bea, "PlacePoliceKioskTool", nullptr},
+    {0x6a935df7, "PlaceJailTool", nullptr}, {0x6a935dfa, "PlaceSmallFireStationTool", nullptr},
+    {0x6a935dfd, "PlaceLargeFireStationTool", nullptr}, {0x6a935e0a, "PlaceClinicTool", nullptr},
+    {0x6a935e0d, "PlaceHospitalTool", nullptr}, {0x6a935e14, "PlaceElementarySchoolTool", nullptr},
+    {0x6a935e11, "PlaceHighSchoolTool", nullptr}, {0x6a935e17, "PlaceCollegeTool", nullptr},
+    {0x2bfe1095, "PlaceFerryTerminalTool", nullptr}, {0xec3e82f8, "PlaceLotTool", nullptr},
+    {0x6a935e1e, "EnableDayOnly", nullptr}, {0x6a935e21, "EnableNightOnly", nullptr},
+    {0x6a935e27, "EnableDayAndNight", nullptr}, {0x6a935e2a, "OpenPlayOptionsDialog", nullptr},
+    {0x6a935e2d, "OpenGraphicOptionsDialog", nullptr}, {0x6a935e34, "OpenAudioOptionsDialog", nullptr},
+    {0x6a935e45, "OpenPhotoAlbumDialog", nullptr}, {0x6a935e4b, "OpenSnapshotDialog", nullptr},
+    {0x6a935e36, "SaveCity", nullptr}, {0x6a935e37, "SaveCityQuick", nullptr}, {0x6a935e39, "QuitCity", nullptr},
+    {0x6a935e3c, "QuitGame", nullptr}, {0x6a935e3f, "ToggleUIVisibility", nullptr},
+    {0x2a9496c9, "OpenCheatCodeDialog", nullptr}, {0x2a94a04b, "ToggleTerrainContourDisplay", nullptr},
+    {0x2a94a5b6, "OpenObliterateCityDialog", nullptr}, {0x6aa9fe51, "SetExpandedToolTips", nullptr},
+    {0x0b980581, "SignTool", nullptr}, {0x0b980587, "LabelTool", nullptr}, {0x6b98058a, "ToggleSignsAndLabels", nullptr},
+    {0xabcdee11, "DemolishSignsAndLabels", nullptr}, {0x6a9391a0, "FullScreenRefresh", nullptr},
+    {0x6a9753ea, "PauseAnimation", nullptr}, {0x6a9753ed, "StepAnimation", nullptr}, {0x6a9757c2, "RegionBitmapLoad", nullptr},
+    {0xcab22c64, "AnimationRecorder", nullptr},
+};
+
 IView3DWinHost* View3DWinHost() { return g_host; }
 void SetView3DWinHost(IView3DWinHost* host) { g_host = host; }
 
@@ -992,7 +1041,7 @@ bool cSC4View3DWin::GZOnMouseExit(cIGZWin*) {                               // 0
     edgeScrollX_ = 0;
     edgeScrollY_ = 0;
     RecalcScrollVelocity();
-    if (host_) host_->UpdateCursorTextPositions(-10000, -10000);
+    UpdateCursorTextPositions(-10000, -10000);   // the view's own (i386 0x00529c5e)
     if (!tools_.empty()) {
         cSC4ViewInputControl* control = tools_.back();
         if (control) { control->AddRef(); control->OnMouseExit(); control->Release(); }
@@ -3661,6 +3710,7 @@ bool cSC4View3DWin::DoMessage(cIGZMessage2* message) {
 // them) before the city's Init. The model maker hears the city's "init done" message (0x26d31ec1) after the view does: it
 // subscribes in its Init, later than the view.
 void cSC4View3DWin::DoPreCityInit() {
+    deferredPumpEnabled_ = true;   // i386 0x00528062: byte +0xf1
     if (host_) host_->PreCityInit();
     AddBackgroundImageToRenderer();   // i386 0x0052831a: once the renderer is up, before the progress caption
     if (progressScreen_ && host_) {
