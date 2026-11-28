@@ -577,6 +577,7 @@ bool cSC4Simulator::Read(cIGZIStream& stream) {
     cityEstablished_ = flag != 0;
     stream.GetSint32(pauseCount_);
     stream.GetSint32(speed_);
+    if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "simulator: saved speed %d, pause count %d, established %d\n", speed_, pauseCount_, cityEstablished_ ? 1 : 0);
     stream.GetSint32(simTime_);
     stream.GetUint32(budgetMs_);
     for (int i = 0; i < kSimIntervalCount; ++i) {

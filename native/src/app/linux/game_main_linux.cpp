@@ -1843,8 +1843,8 @@ int RunScenario(const std::string& path) {
                 const int cx = x + (a.right - a.left) / 2, cy = y + (a.bottom - a.top) / 2;
                 bool shown = w->IsVisible();   // shown on screen: the window and every parent visible
                 for (cIGZWin* p = w->GetParentWin(); p && shown; p = p->GetParentWin()) shown = p->IsVisible();
-                std::printf("%s %08x: %d,%d %dx%d visible=%d shown=%d center %d,%d\n", command.c_str(), id, x, y, a.right - a.left,
-                            a.bottom - a.top, w->IsVisible(), shown ? 1 : 0, cx, cy);
+                std::printf("%s %08x: %d,%d %dx%d visible=%d shown=%d enabled=%d center %d,%d\n", command.c_str(), id, x, y, a.right - a.left,
+                            a.bottom - a.top, w->IsVisible(), shown ? 1 : 0, w->IsEnabled() ? 1 : 0, cx, cy);
                 if (command == "tapid") {   // a real SDL click (as sdlclick) at the center, in window points
                     int ww = 0, wh = 0;
                     SDL_GetWindowSize(gWindow, &ww, &wh);
