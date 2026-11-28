@@ -21,7 +21,11 @@ cIGZSerializable* CreateCityAutomataClass(std::uint32_t classId) {
     using namespace sc4;
     const auto counted = [](auto* object) -> cIGZSerializable* { object->AddRef(); return object; };
     switch (classId) {
-        case 0x0bb14381: return WrapPlain(new cSC4CitySituationManager());
+        case 0x0bb14381: {   // its own cIGZSerializable view (+0x18), the object the automata's callback records name too
+            cIGZSerializable* view = (new cSC4CitySituationManager())->AsSerializable();
+            view->AddRef();
+            return view;
+        }
         case 0x6a1628ba: return counted(new cSC4AutomataAttractor());
         case 0x896e75af:
         case kGZCLSID_cSC4PedestrianOneShot:   // the crime layer's standing figures

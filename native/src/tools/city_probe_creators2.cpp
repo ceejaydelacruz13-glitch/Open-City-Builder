@@ -7,7 +7,11 @@
 
 cIGZSerializable* CreateCityProbeSerializable2(std::uint32_t classId) {
     switch (classId) {
-        case 0x0bb14381: return sc4::WrapPlain(new sc4::cSC4CitySituationManager());
+        case 0x0bb14381: {
+            cIGZSerializable* view = (new sc4::cSC4CitySituationManager())->AsSerializable();
+            view->AddRef();
+            return view;
+        }
         default: return nullptr;
     }
 }

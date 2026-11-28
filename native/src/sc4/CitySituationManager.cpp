@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "gz/CheatCodeManager.h"
+#include "sc4/CommonIIDs.h"
 #include "gz/StreamOps.h"
 #include "platform/Unwired.h"
 #include "rz/cRZCmdLine.h"
@@ -68,10 +69,20 @@ cSC4CitySituationManager::~cSC4CitySituationManager() = default;
 
 // @ 0x1006e57be: the original compares the iid as a SIGNED value, so every id above 0x7fffffff takes the first branch;
 // 0xe4fda3d4 (serializable) and 1 answer the +0x18 view, 0xe98b2f57 the +0x10 view, 0x452294aa (message target 2) the
-// +0x08 view and 0x6bb1437a the base view. The port keeps one object for all five views, so every accepted id answers
-// `this` (the thunks of the original only adjust the pointer).
+// +0x08 view and 0x6bb1437a the base view. The serializable ids answer the port's cIGZSerializable view (serializable_); the
+// others answer `this` (its first base is the message target, and the original's thunks only adjust the pointer). The port's
+// own kGZIID_PlainObject hands out the manager itself, borrowed, as PlainSerializableAdapter does.
 bool cSC4CitySituationManager::QueryInterface(std::uint32_t iid, void** out) {
     if (out == nullptr) return false;
+    if (iid == kGZIID_PlainObject) {
+        *out = this;
+        return true;
+    }
+    if (iid == kGZIID_cISC4CitySituationManagerSerializable || iid == 1) {
+        *out = static_cast<cIGZSerializable*>(&serializable_);
+        AddRef();
+        return true;
+    }
     const std::int32_t signedIid = static_cast<std::int32_t>(iid);
     if (signedIid < 1) {
         if (iid != kGZIID_cISC4CitySituationManagerSerializable && iid != 0xe98b2f57) return false;

@@ -52,6 +52,7 @@
 #include "gz/cIGZIStream.h"
 #include "gz/cIGZMessage2.h"
 #include "gz/cIGZOStream.h"
+#include "gz/cIGZSerializable.h"
 #include "gz/WinInterfaces.h"
 #include "gz/WinProc.h"
 #include "gz/cIGZUnknown.h"
@@ -374,6 +375,9 @@ public:
     // Serialization (cIGZSerializable view at +0x18)
     std::uint32_t Write(cIGZOStream& stream) const;                // @ 0x1006e59ba (+ thunk 0x1006e5a3e)
     std::uint32_t Read(cIGZIStream& stream);                       // @ 0x1006e5a4c (+ thunk 0x1006e5d62)
+    // The +0x18 view itself: what QueryInterface(0xe4fda3d4) answers and what the city's class factory hands out, so the
+    // city and the automata that keep the manager as a callback name the same object in a save.
+    cIGZSerializable* AsSerializable() { return &serializable_; }
 
     // The state clears (Shutdown's helpers)
     void FreeCoverageCells();                                      // @ 0x1006d8946
@@ -471,6 +475,21 @@ private:
     friend struct CitySituationManagerTestAccess;   // the unit test's view of the status, the situation and the picture proc
     bool initialized_ = false;                                   // +0x28
     std::uint32_t refCount_ = 0;                                 // +0x2c
+    // The cIGZSerializable view (+0x18): its thunks adjust the pointer back to the manager and share the count at +0x2c.
+    class SerializableView final : public cIGZSerializable {
+    public:
+        explicit SerializableView(cSC4CitySituationManager* owner) : owner_(owner) {}
+        bool QueryInterface(std::uint32_t iid, void** out) override { return owner_->QueryInterface(iid, out); }
+        std::uint32_t AddRef() override { return owner_->AddRef(); }
+        std::uint32_t Release() override { return owner_->Release(); }
+        bool Write(cIGZOStream& stream) const override { return owner_->Write(stream) != 0; }
+        bool Read(cIGZIStream& stream) override { return owner_->Read(stream) != 0; }
+        std::uint32_t GetGZCLSID() const override { return owner_->GetGZCLSID(); }
+
+    private:
+        cSC4CitySituationManager* owner_;
+    };
+    SerializableView serializable_{this};
     cRZDate today_;                                              // +0x30
     ISituationLua* lua_ = nullptr;                               // +0x40 (SL::spLua; the host owns the counted ref)
     cRZRandomSuper random_;                                      // +0x48 (seed 0xffffffff)

@@ -150,7 +150,7 @@ struct TaskHost final : ITutorialTaskHost {
     void HiddenResumeSimulator() override { if (cSC4Simulator* s = CitySimulatorObject()) s->HiddenResume(); }
     cISC4DisasterLayer* DisasterLayer() override { return Component<cISC4DisasterLayer>(CityComponent::DisasterLayer); }
     IToolEffectsManager* EffectsManager() override { return NativeToolEffectsManager(); }
-    ITutorialCSIVisibility* CSIVisibility() override { return Component<cSC4CitySituationManager>(CityComponent::CitySituationManager); }
+    ITutorialCSIVisibility* CSIVisibility() override { return HostCitySituations(); }
     cISC4BuildingOccupant* BuildingAtCell(int cellX, int cellZ) override {
         cSC4ZoneDeveloper* lots = Lots();
         cSC4Lot* lot = lots ? lots->GetLot(cellX, cellZ, false) : nullptr;

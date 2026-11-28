@@ -20,6 +20,7 @@
 #include "gz/WinGen.h"
 #include "gz/WinHTML.h"
 #include "sc4/CitySituationManager.h"
+#include "sc4/CommonIIDs.h"
 #include "sc4/DrawContext.h"
 #include "sc4/GameDataRegistry.h"
 #include "rz/cRZCOMDllDirector.h"
@@ -1009,14 +1010,20 @@ int main() {
         CHECK(!manager->GetSituationAura(radius, magnitude));
         CHECK(!manager->GetSituationMoney(money));
 
-        // QueryInterface: the manager id, the message target id, 1 / 0xe98b2f57 / 0xe4fda3d4 answer this object;
-        // anything else is refused. Each success takes one reference.
+        // QueryInterface: the manager id, the message target id and 0xe98b2f57 answer this object; 0xe4fda3d4 and 1 the
+        // cIGZSerializable view (+0x18), which shares the count. Before 2026-11-28 the serializable id answered `this`, so a
+        // save that wrote a vehicle's callback (the manager) called GetGZCLSID through the message target's table and freed
+        // the manager mid-save (gate kits s79_regrec / s79_roundtrip). Anything else is refused; each success takes one
+        // reference. The plain-object id hands out the manager, borrowed.
         void* out = nullptr;
         CHECK(manager->QueryInterface(kGZIID_cISC4CitySituationManager, &out) && out == manager);
         CHECK(manager->QueryInterface(0x452294aa, &out) && out == manager);
-        CHECK(manager->QueryInterface(kGZIID_cISC4CitySituationManagerSerializable, &out) && out == manager);
+        CHECK(manager->QueryInterface(kGZIID_cISC4CitySituationManagerSerializable, &out) && out == manager->AsSerializable());
+        CHECK(static_cast<cIGZSerializable*>(out)->GetGZCLSID() == kGZCLSID_cSC4CitySituationManager);
         CHECK(manager->QueryInterface(0xe98b2f57, &out) && out == manager);
-        CHECK(manager->QueryInterface(1, &out) && out == manager);
+        CHECK(manager->QueryInterface(1, &out) && out == manager->AsSerializable());
+        void* plain = nullptr;
+        CHECK(manager->AsSerializable()->QueryInterface(kGZIID_PlainObject, &plain) && plain == manager);
         CHECK(!manager->QueryInterface(0x12345678, &out));
         CHECK(!manager->QueryInterface(0x80000000, &out));
         manager->Release();   // 5 references left (1 + five QueryInterface calls)

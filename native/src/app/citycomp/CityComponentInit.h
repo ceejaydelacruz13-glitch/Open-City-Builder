@@ -12,10 +12,18 @@ namespace native {
 template <class T> bool TryCityComponentInit(cIGZUnknown* object, bool init) {
     T* concrete = dynamic_cast<T*>(object);
     // A "plain" class (no COM base) is held by the city in its serializable adapter: its object is the plain view.
+    // A class with its own serializable view (cSC4CitySituationManager) is held as that view; it answers the same
+    // borrowed plain-object id with the object.
     if (!concrete) {
         if (auto* adapter = dynamic_cast<sc4::PlainSerializableAdapter<T>*>(object)) {
             void* raw = nullptr;
             if (adapter->QueryInterface(sc4::kGZIID_PlainObject, &raw)) concrete = static_cast<T*>(raw);
+        } else if constexpr (requires(T* t) { t->AsSerializable(); }) {
+            // only when the object IS that view: Dispatch tries every component class on every object
+            void* raw = nullptr;
+            if (object && object->QueryInterface(sc4::kGZIID_PlainObject, &raw) && raw &&
+                static_cast<cIGZUnknown*>(static_cast<T*>(raw)->AsSerializable()) == object)
+                concrete = static_cast<T*>(raw);
         }
     }
     if (!concrete) return false;
