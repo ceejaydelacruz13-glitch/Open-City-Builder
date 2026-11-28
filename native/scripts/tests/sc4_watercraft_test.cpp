@@ -760,21 +760,25 @@ int main() {
         CHECK(boat->CurrentRouteReader() != nullptr);
         CHECK(host.readers[0]->setDataCalls == 1);
 
-        // Other station: A and B differ -> A.
-        CHECK(boat->Ferry_OtherStationInformation().position.x == 100.0f);
-        // Quirk: A == B returns B.
-        FerryStationInformation same = a;
-        same.position = b.position;
-        boat->StationA() = same;
+        // Other station (i386 0x00385be8): the current station is A -> B; a current station elsewhere -> A. Before
+        // 2026-11-28 the port compared A with B and answered A here: a new ferry asked for its own dock and queued forever.
         CHECK(boat->Ferry_OtherStationInformation().position.x == 200.0f);
-        boat->StationA() = a;
+        CHECK(boat->Ferry_OtherStationInformation().lot.get() == lotB);
+        boat->CurrentStation().position = b.position;
+        CHECK(boat->Ferry_OtherStationInformation().position.x == 100.0f);
+        boat->CurrentStation().position = cS3DVector3{100.00005f, 0.0f, 0.0f};   // within 0.0001: still at A
+        boat->CurrentStation().position.y = a.position.y;
+        boat->CurrentStation().position.z = a.position.z;
+        CHECK(boat->Ferry_OtherStationInformation().position.x == 200.0f);
+        boat->CurrentStation().position = a.position;
 
         // SwitchActiveStation needs both stations queued; then the current station becomes the other one.
         boat->StationA().SetQueued(true);
         boat->StationB().SetQueued(true);
         boat->Ferry_SwitchActiveStation();
-        CHECK(boat->CurrentStation().lot.get() == lotA);   // A is the other station (A != B)
+        CHECK(boat->CurrentStation().lot.get() == lotB);   // the boat was at A: B is the other station
         CHECK(host.readers[0]->setDataCalls == 2);
+        CHECK(boat->Ferry_OtherStationInformation().lot.get() == lotA);   // now at B: A is the other one
 
         // Dock requests: in range and permission -> docking state.
         boat->SetSimulatedPosition(cS3DVector3{100.0f, 0.0f, 100.0f});
@@ -782,7 +786,9 @@ int main() {
         boat->Ferry_DockRequests();
         CHECK(boat->GetBehavior() == kWatercraftStateDocking);
         CHECK(host.requestedDock == 1);
-        boat->PopState();
+        boat->PopState();   // leaving the docking state switches the active station back to A
+        CHECK(boat->CurrentStation().lot.get() == lotA);
+        boat->CurrentStation().position = b.position;   // at B again: A is the station asked for
         // No permission but waiting allowed -> queueing state.
         host.dockPermission = false;
         host.waitPermission = true;
@@ -954,7 +960,7 @@ int main() {
         }
         boat->StationA().position = cS3DVector3{95.0f, -3.5f, 88.0f};
         boat->StationA().dockDirection = cS3DVector3{1.0f, 0.0f, 0.0f};
-        boat->StationB().position = cS3DVector3{200.0f, -3.5f, 80.0f};   // A != B, so A is "other"
+        boat->StationB().position = cS3DVector3{200.0f, -3.5f, 80.0f};   // the current station is not A, so A is "other"
         CHECK(boat->DoDockingTick(100.0f));
         CHECK(boat->SimulatedPosition().x > 88.0f);
 

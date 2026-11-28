@@ -788,12 +788,12 @@ bool cSC4Watercraft::InvalidateLookaheadCell(int index) {
     return true;
 }
 
-// @ 0x1004f7c50: the "other" ferry station. Quirk: it compares station A with station B (never with the current
-// station) and returns B when they are at the same position, A otherwise.
+// @ 0x1004f7c50 (i386 0x00385be8): the "other" ferry station: B while the current station (i386 +0x25c) stands at station
+// A's position (+0x1f4; cS3DVector3::operator==, 0.0001 per component), A otherwise.
 FerryStationInformation cSC4Watercraft::Ferry_OtherStationInformation() const {
-    const cS3DVector3 delta = stationB_.position - stationA_.position;
-    const bool same = std::fabs(delta.x) < 0.0001f && std::fabs(delta.y) < 0.0001f && std::fabs(delta.z) < 0.0001f;
-    return same ? stationB_ : stationA_;
+    const cS3DVector3 delta = currentStation_.position - stationA_.position;
+    const bool atA = std::fabs(delta.x) < 0.0001f && std::fabs(delta.y) < 0.0001f && std::fabs(delta.z) < 0.0001f;
+    return atA ? stationB_ : stationA_;
 }
 
 // @ 0x1004f7720: switch to the other station; without two stations the boat removes itself.
