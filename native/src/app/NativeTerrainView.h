@@ -5,7 +5,7 @@
 #include <cstdint>
 
 namespace gd { class cIGZGDriver; }
-namespace sc4 { class cSC43DRender; class cSTETerrain; class ITerrainViewHost; }
+namespace sc4 { class cSC43DRender; class cSTETerrain; class cSTETerrainView3D; class ITerrainViewHost; }
 
 namespace native {
 
@@ -16,6 +16,11 @@ bool AttachTerrainView(sc4::cSC43DRender& render, sc4::cSTETerrain& terrain, gd:
 sc4::ITerrainViewHost* NativeTerrainViewHost();
 // Takes the current terrain view out of reach (picks, culling) when its city goes; released once the next city links its own.
 void DetachTerrainView();
+// The view a city file holds (cSTETerrain::Read, CLSID 0xc9b84e10): kept with its reference for AttachTerrainView, which draws with it
+// as the original's DoPostCityInit does with the view it read (a city without one gets a new view). A view kept before is released.
+void KeepLoadedTerrainView(sc4::cSTETerrainView3D* view);
+// The kit's `terraingrid [toggle]`: the grid switch (message 0x277a9364 to the view, as its key does) and the view's flag.
+void NativeTerrainGridCommand(bool toggle);
 // The terrain view's draw-frustum culling of the last frame (cSTETerrainView3D::GetCullingInfo: rows are z cells, colStart[z]..colEnd[z]
 // the x cells drawn in that row); false before the view exists.
 bool TerrainCullingInfo(int& rowBegin, int& rowEnd, const std::int32_t*& colStart, const std::int32_t*& colEnd);

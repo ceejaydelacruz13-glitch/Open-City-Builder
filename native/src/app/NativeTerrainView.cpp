@@ -379,6 +379,27 @@ namespace {
 sc4::cSTETerrainView3D* g_retiredTerrainView = nullptr;
 }  // namespace
 
+namespace {
+sc4::cSTETerrainView3D* g_loadedTerrainView = nullptr;   // the city file's view, until AttachTerrainView takes it
+}  // namespace
+
+void KeepLoadedTerrainView(sc4::cSTETerrainView3D* view) {
+    if (g_loadedTerrainView) g_loadedTerrainView->Release();
+    g_loadedTerrainView = view;
+}
+
+void NativeTerrainGridCommand(bool toggle) {
+    if (!g_terrainView) { std::printf("terraingrid: no terrain view\n"); return; }
+    if (toggle && SL::spMS2) {
+        auto* message = new cRZMessage2Standard();
+        message->AddRef();
+        message->SetType(0x277a9364);
+        SL::spMS2->MessageSend(message);
+        message->Release();
+    }
+    std::printf("terraingrid: grid %d\n", int(g_terrainView->GetDisplayGridFlag()));
+}
+
 void DetachTerrainView() {
     if (!g_terrainView) return;
     if (g_retiredTerrainView) g_retiredTerrainView->Release();
@@ -415,8 +436,19 @@ bool AttachTerrainView(sc4::cSC43DRender& render, sc4::cSTETerrain& terrain, gd:
     }
     sc4::cSTETerrainView3D::StaticInit(&host);
     sc4::cSTETerrainView3D::SetTerrainSize(terrain.CellCountX(), terrain.CellCountZ());
-    auto* view = new sc4::cSTETerrainView3D(&host);
-    view->AddRef();
+    // The original's terrain draws with the view it read from the city file (cSTETerrain::Read sets +0x110; DoPostCityInit
+    // 0x10073847e makes one through GZCOM only when there is none and Inits it). A loaded view keeps its saved grid switch
+    // (Init reads the preference only when the view was not restored from a stream).
+    sc4::cSTETerrainView3D* view = nullptr;
+    if (g_loadedTerrainView && g_loadedTerrainView->Host() == &host) {
+        view = g_loadedTerrainView;   // the reference the read gave
+        g_loadedTerrainView = nullptr;
+        if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "terrain: drawing with the city file's terrain view (grid %d)\n", int(view->GetDisplayGridFlag()));
+    } else {
+        KeepLoadedTerrainView(nullptr);
+        view = new sc4::cSTETerrainView3D(&host);
+        view->AddRef();
+    }
     {   // the normals, cliffs, surface textures and colours are derived data (the file stores altitudes and flags only): compute
         // them for the whole grid, in DoPostCityInit's order (0x10073847e: CalculateNormalsAndAssignCliffTextures, then
         // AssignSurfaceTexturesAndColors)

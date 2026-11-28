@@ -494,14 +494,14 @@ struct NativeTerrainHost final : ITerrainHost {
     void CloseSaveGame(cIGZPersistDBSegment* segment) override {}
     bool PopupDialogsEnabled() override { return {}; }
     bool ShowEdgeReconcileDialog(std::int32_t kind) override { return {}; }
-    // The city file's view (its one saved setting, the grid switch, went to the views' shared state in Read): the city view makes
-    // the view it draws with when it opens (AttachTerrainView), so the loaded one is released here instead of kept unreferenced.
+    // The city file's view (cSTETerrain::Read +0x110): kept for the city view, which draws with it when it opens (AttachTerrainView
+    // links it to the terrain and Inits it, DoPostCityInit's part). The terrain holds no link before then.
     ITerrainView* AdoptLoadedTerrainView(void* loadedObject) override {
         auto* view = static_cast<sc4::cSTETerrainView3D*>(static_cast<cIGZSerializable*>(loadedObject));
         if (!view) return {};
         if (std::getenv("SC4_DEBUG"))
-            std::fprintf(stderr, "terrain: the city file's terrain view (%s host) released\n", view->Host() == NativeTerrainViewHost() ? "the native" : "another");
-        view->Release();
+            std::fprintf(stderr, "terrain: the city file's terrain view (%s host) kept\n", view->Host() == NativeTerrainViewHost() ? "the native" : "another");
+        KeepLoadedTerrainView(view);
         return {};
     }
 };

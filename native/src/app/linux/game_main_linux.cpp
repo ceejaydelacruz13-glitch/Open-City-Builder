@@ -44,6 +44,7 @@
 #include "sc4/Simulator.h"
 #include "sc4/RegionDialogs.h"
 #include "app/NativeGamePause.h"
+#include "app/NativeTerrainView.h"
 #include "app/NativeTutorial.h"
 #include "app/NativeGlyphTextures.h"
 #include "app/NativeCitySystems.h"
@@ -1499,6 +1500,9 @@ int RunScenario(const std::string& path) {
             int type = 0, x0 = 0, z0 = 0, x1 = 0, z1 = 0;
             words >> type >> x0 >> z0 >> x1 >> z1;
             native::NativeZoneRect(type, x0, z0, x1, z1);
+        } else if (command == "terraingrid") {   // terraingrid [toggle]: the terrain view's grid switch (toggle: as the grid key's message)
+            std::string what; words >> what;
+            native::NativeTerrainGridCommand(what == "toggle");
         } else if (command == "zonealpha") {   // zonealpha N: the zone overlay's alpha as a data view sets it (-1: back to the default)
             int alpha = -1; words >> alpha;
             native::NativeZoneAlpha(alpha);
