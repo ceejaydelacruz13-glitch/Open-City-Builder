@@ -1,4 +1,6 @@
 #include "sc4/WinProcs.h"
+#include <cstdio>
+#include <cstdlib>
 
 namespace sc4 {
 
@@ -140,6 +142,8 @@ bool cSC4CompassWinProc::DoMessage(cIGZMessage2* message) {
 // Children id+1, id+2, ... are the compass faces; only the one whose index equals the rotation is visible.
 void cSC4CompassWinProc::UpdateRotation() {
     int rotation = host_->CameraRotation();
+    static const bool debug = std::getenv("SC4_DEBUG") != nullptr;
+    if (debug) std::printf("compass: rotation %d\n", rotation);
     const std::uint32_t id = window_->GetID();
     std::uint32_t next = id + 1;
     for (cIGZWin* child = window_->GetChildWindowFromID(next); child; child = window_->GetChildWindowFromID(++next)) {

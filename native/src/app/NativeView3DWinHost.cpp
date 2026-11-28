@@ -599,14 +599,13 @@ struct StubView3DWin final : IView3DWinHost {
         return proc;
     }
     IAdvisorPopupQueue* CreateAdvisorPopupTracker() override { return CreateAdvisorPopupQueue(); }
-    // new cSC4CompassWinProc; gen->SetWinProc(proc): the window holds the only reference. The original builds the GUI on the city's
-    // init-begins message, so the proc is listening when the city-ready message (0x26d31ec1) shows the face of the camera's rotation;
-    // natively AddGUI runs on the city-ready message itself, after its delivery list was made, so the proc takes that update here.
+    // new cSC4CompassWinProc; gen->SetWinProc(proc): the window holds the only reference. AddGUI runs at the end of DoPreCityInit (the
+    // city's init-begins message), so the proc is listening when the city-ready message (0x26d31ec1) shows the face of the camera's
+    // rotation.
     void AttachCompassWinProc(gz::cIGZWinGen* window) override {
         auto* proc = new cSC4CompassWinProc(&g_compassHost);
         proc->AddRef();
         window->SetWinProc(proc);
-        if (CityExists() && window->GetWinProc() == proc) proc->UpdateRotation();
         proc->Release();
     }
     cISC4WinCalloutBox* CreateCalloutBox() override { return native::CreateCalloutBox(); }
