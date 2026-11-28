@@ -113,9 +113,10 @@ constexpr std::uint32_t kHeliBehaviorTraffic2 = 0x38;
 // The global the spotlight code rotates from (kDefaultSpotlightAim @ 0x100b8fd98: (0, -1, 0)).
 constexpr cS3DVector3 kDefaultSpotlightAim = {0.0f, -1.0f, 0.0f};
 
-// The kUninit3DVector sentinel the constructor stores in the destination (+0x80) and that the claimed-position code
-// compares against (kInvalidVector at 0x100b8fdc4, DAT_100b8fdcc / DAT_100b8fdd0 next to it).
-constexpr std::uint32_t kHeliInvalidVectorBits[3] = {0xffffffffu, 0x01ffffffu, 0x4f5f4090u};
+// The sentinel the constructor stores in the destination (+0x80) and that the claimed-position code compares against:
+// this translation unit's kInvalidVector (i386 0x00c18d94), which its static initializer (0x00aaae79) sets to
+// (-1, -2, -3).
+constexpr cS3DVector3 kHeliInvalidVector{-1.0f, -2.0f, -3.0f};
 
 // The 0x38-byte transform the rotor objects embed twice (cS3DTransform layout: +0 counter, +1 flags, +4 rotation,
 // +0x28 translation, +0x34 scale).

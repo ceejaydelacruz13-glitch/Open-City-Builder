@@ -89,15 +89,9 @@ float StepTowards(float current, float target, float step) {
     return (delta < -step ? -step : capped) + current;
 }
 
-// The kUninit3DVector sentinel (bits 0xffffffff / 0x01ffffff / 0x4f5f4090, see TrafficAutomaton.h).
-cS3DVector3 UninitVector() {
-    const std::uint32_t bits[3] = {0xffffffffu, 0x01ffffffu, 0x4f5f4090u};
-    cS3DVector3 out;
-    std::memcpy(&out.x, &bits[0], 4);
-    std::memcpy(&out.y, &bits[1], 4);
-    std::memcpy(&out.z, &bits[2], 4);
-    return out;
-}
+// cSC4Automaton::kUninit3DVector (i386 0x00c1e540, set to (-1, -2, -3) by its static initializer at 0x00a78941): the
+// value the constructor copies into the destination (i386 0x0049786a) and AI_PursueGoal compares against.
+cS3DVector3 UninitVector() { return cS3DVector3{-1.0f, -2.0f, -3.0f}; }
 
 IAircraftHost* HostFor(const cSC4Aircraft& aircraft) {
     IAircraftHost* host = aircraft.AircraftHostPtr();
@@ -905,7 +899,7 @@ void cSC4Airplane::AI_PursueGoal(float delta) {
         return;
     case 0x33: {
         ClipToWorld(destination_);
-        const cS3DVector3 unset = UninitVector();   // 0x100b22550
+        const cS3DVector3 unset = UninitVector();   // i386 0x0049d37d loads kUninit3DVector
         auto far = [](float a, float b) {
             const float d = a - b;
             return !(0.0001f > (d < 0.0f ? -d : d));

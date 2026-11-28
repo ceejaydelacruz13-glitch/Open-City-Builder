@@ -318,6 +318,9 @@ int main() {
         CHECK(plane->IsFlagSet(kAircraftOccupantFlag));
         CHECK(plane->GetGZCLSID() == kGZCLSID_cSC4Airplane);
         CHECK(plane->State() == AirplaneState::kFlying);
+        // The constructor copies cSC4Automaton::kUninit3DVector (i386 0x00c1e540 = (-1, -2, -3)) (0x0049786a).
+        CHECK(plane->DestinationCopy().x == -1.0f && plane->DestinationCopy().y == -2.0f &&
+              plane->DestinationCopy().z == -3.0f);
         CHECK(plane->StateCounter() == 3);
         CHECK(plane->Mass() == 100.0f);
         CHECK(plane->MaxSpeedLow() == 25.0f);

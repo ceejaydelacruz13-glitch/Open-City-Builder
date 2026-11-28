@@ -53,16 +53,8 @@ constexpr int kRotorD0 = 7;
 constexpr int kRotorD8 = 8;
 constexpr int kRotorE0 = 9;
 
-// The kInvalidVector sentinel (0xffffffff / 0x01ffffff / 0x4f5f4090, see Aircraft.cpp).
-cS3DVector3 InvalidVector() {
-    const std::uint32_t bits[3] = {kHeliInvalidVectorBits[0], kHeliInvalidVectorBits[1],
-                                   kHeliInvalidVectorBits[2]};
-    cS3DVector3 out;
-    std::memcpy(&out.x, &bits[0], 4);
-    std::memcpy(&out.y, &bits[1], 4);
-    std::memcpy(&out.z, &bits[2], 4);
-    return out;
-}
+// The kInvalidVector sentinel (-1, -2, -3), see Helicopter.h.
+cS3DVector3 InvalidVector() { return kHeliInvalidVector; }
 
 bool SameVector(const cS3DVector3& a, const cS3DVector3& b) {
     // The original compares each component with the mask idiom (|a-b| < 0.0001) and treats NaN as different.
@@ -233,10 +225,8 @@ void UnclaimPosition(const cS3DVector3& point) {
 }
 
 void ResetClaimIfValid(cS3DVector3& destination) {
-    if (SameVector(destination, InvalidVector()) || !std::isfinite(destination.x) ||
-        !std::isfinite(destination.y) || !std::isfinite(destination.z)) {
-        return;
-    }
+    // cSC4Helicopter::Shutdown (i386 0x004aae16): operator!= against kInvalidVector, then list::remove + reset.
+    if (SameVector(destination, InvalidVector())) return;
     UnclaimPosition(destination);
     destination = InvalidVector();
 }

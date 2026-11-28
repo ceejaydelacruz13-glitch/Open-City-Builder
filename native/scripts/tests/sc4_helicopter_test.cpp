@@ -387,10 +387,8 @@ int main() {
         CHECK_NEAR(orientation[2], 1.0f);
         float destination[3] = {0, 0, 0};
         helicopter->GetDestination(destination);
-        // kInvalidVector: 0xffffffff / 0x01ffffff / 0x4f5f4090 (kept bit-exactly).
-        std::uint32_t bits[3];
-        std::memcpy(bits, destination, sizeof(bits));
-        CHECK(bits[0] == 0xffffffffu && bits[1] == 0x01ffffffu && bits[2] == 0x4f5f4090u);
+        // kInvalidVector (i386 0x00c18d94, static initializer 0x00aaae79): (-1, -2, -3).
+        CHECK(destination[0] == -1.0f && destination[1] == -2.0f && destination[2] == -3.0f);
         CHECK(helicopter->GetCallNumber() == 0);
         CHECK(helicopter->GetDispatchState() == 0);
         CHECK(helicopter->Release() == 0);
@@ -842,9 +840,7 @@ int main() {
         second->AI_PursueGoal(0.1f);
         float dest[3] = {0, 0, 0};
         second->GetDestination(dest);
-        std::uint32_t bits[3];
-        std::memcpy(bits, dest, sizeof(bits));
-        CHECK(bits[0] == 0xffffffffu);   // destination cleared: already claimed
+        CHECK(dest[0] == -1.0f && dest[1] == -2.0f && dest[2] == -3.0f);   // destination cleared: already claimed
         CHECK(second->GetBehavior() == kHeliBehaviorCrime);   // claimed elsewhere: the destination is cleared
         CHECK(second->Shutdown());
         CHECK(second->Release() == 0);
