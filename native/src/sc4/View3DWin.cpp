@@ -3649,6 +3649,17 @@ void cSC4View3DWin::DoPreCityInit() {
     }
     UpdateProgressMessage();
     UpdateProgressMessage();   // after the animation tick manager's Init (the host's, not recovered)
+    // i386 0x0052817d, after the camera control's Init: a view without a filter gets a realistic occupant filter that shows
+    // the empty lots' textures, the zots and the signs (flags +0xc / +0xd / +0xe set). The view's filter is never null after
+    // this (GetCurrentViewFilterInfo AddRefs it unchecked in the original).
+    if (!filterInfo_) {
+        auto* filter = new cSC4RealisticOccupantFilter();
+        filter->showEmptyLotTextures = true;
+        filter->showZots = true;
+        filter->showSigns = true;
+        filterInfo_ = static_cast<cISC4OccupantFilter*>(filter);
+        filterInfo_->AddRef();
+    }
     if (!modelMaker_ && host_) modelMaker_ = host_->CreateModelMaker();
     if (modelMaker_ && host_) host_->InitModelMaker(modelMaker_);
     if (host_) host_->OnView3DInit();
