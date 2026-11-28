@@ -1,10 +1,13 @@
 // The port's image codecs through cGZGimexFactory: a 32-bit buffer saved as PNG (alpha kept for A8R8G8B8, dropped for
-// X8R8G8B8) and as BMP, then loaded back; the 16-bit conversions both ways (gimex.md sections 5 and 6).
+// X8R8G8B8) and as BMP, then loaded back; the 16-bit conversions both ways (gimex.md sections 5 and 6); 8-bit gray PNGs
+// and 8-bit BMPs arrive as indexed frames, so an 8-bit gray buffer gets the values themselves (the region height picture).
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
+
+#include <png.h>
 
 #include "app/NativeGimex.h"
 #include "gz/Buffer.h"
@@ -100,6 +103,48 @@ int main() {
     CHECK(factory.LoadFromFile(rgb, load555, 4));
     CHECK(Pixel16(load555, 0, 0) == static_cast<std::uint16_t>(0x8000 | (0x12 >> 3) << 10 | (0x34 >> 3) << 5 | 0x56 >> 3));
 
+    // An 8-bit gray PNG into an 8-bit gray buffer (cSLBuffer(path, 2, 0)): every value comes back as it is.
+    cGZBuffer* gray = Make(1, 1, 2, 8);
+    {
+        std::uint8_t values[4 * 3];
+        for (int i = 0; i < 12; ++i) values[i] = static_cast<std::uint8_t>(i * 21 + 3);
+        png_image image;
+        std::memset(&image, 0, sizeof image);
+        image.version = PNG_IMAGE_VERSION;
+        image.width = 4;
+        image.height = 3;
+        image.format = PNG_FORMAT_GRAY;
+        CHECK(png_image_write_to_file(&image, (base + "_f.png").c_str(), 0, values, 4, nullptr));
+        CHECK(factory.LoadFromFile(cRZString((base + "_f.png").c_str()), gray, 2));
+        CHECK(gray->Width() == 4 && gray->Height() == 3);
+        bool grays = true;
+        for (int y = 0; y < 3; ++y)
+            for (int x = 0; x < 4; ++x)
+                grays = grays && static_cast<std::uint8_t*>(gray->GetColorSurfaceBits())[y * gray->GetColorSurfaceStride() + x] == values[y * 4 + x];
+        CHECK(grays);
+        // the same picture into a 32-bit buffer: the identity palette gives gray colors
+        CHECK(factory.LoadFromFile(cRZString((base + "_f.png").c_str()), back, 9));
+        CHECK((Pixel32(back, 1, 0) & 0x00ffffffu) == (24u << 16 | 24u << 8 | 24u));
+    }
+
+    // An 8-bit BMP (bottom-up, its own palette) into an 8-bit buffer: the indices, rows the right way up.
+    {
+        std::vector<std::uint8_t> file = {'B', 'M'};
+        auto put32 = [&file](std::uint32_t v) { for (int i = 0; i < 4; ++i) file.push_back(static_cast<std::uint8_t>(v >> (8 * i))); };
+        auto put16 = [&file](std::uint16_t v) { file.push_back(static_cast<std::uint8_t>(v)); file.push_back(static_cast<std::uint8_t>(v >> 8)); };
+        put32(54 + 1024 + 8); put32(0); put32(54 + 1024);
+        put32(40); put32(2); put32(2); put16(1); put16(8); put32(0); put32(8); put32(2835); put32(2835); put32(256); put32(0);
+        for (int i = 0; i < 256; ++i) { file.push_back(static_cast<std::uint8_t>(i)); file.push_back(static_cast<std::uint8_t>(i)); file.push_back(static_cast<std::uint8_t>(i)); file.push_back(0); }
+        for (std::uint8_t v : {200, 201, 0, 0, 100, 101, 0, 0}) file.push_back(v);   // bottom row first, rows padded to 4
+        std::FILE* f = std::fopen((base + "_g.bmp").c_str(), "wb");
+        std::fwrite(file.data(), 1, file.size(), f);
+        std::fclose(f);
+        CHECK(factory.LoadFromFile(cRZString((base + "_g.bmp").c_str()), gray, 2));
+        const auto* bits = static_cast<std::uint8_t*>(gray->GetColorSurfaceBits());
+        const std::uint32_t stride = gray->GetColorSurfaceStride();
+        CHECK(gray->Width() == 2 && bits[0] == 100 && bits[1] == 101 && bits[stride] == 200 && bits[stride + 1] == 201);
+    }
+
     // Not an image: the load fails.
     {
         std::FILE* f = std::fopen((base + "_e.png").c_str(), "wb");
@@ -108,8 +153,8 @@ int main() {
         CHECK(!factory.LoadFromFile(cRZString((base + "_e.png").c_str()), back, 9));
     }
 
-    for (cGZBuffer* b : {source, back, opaque, rgb565, load565, load1555, load555}) b->Release();
-    for (const char* s : {"_a.png", "_b.png", "_c.bmp", "_d.png", "_e.png"}) std::remove((base + s).c_str());
+    for (cGZBuffer* b : {source, back, opaque, rgb565, load565, load1555, load555, gray}) b->Release();
+    for (const char* s : {"_a.png", "_b.png", "_c.bmp", "_d.png", "_e.png", "_f.png", "_g.bmp"}) std::remove((base + s).c_str());
     if (failures) std::printf("%d failure(s)\n", failures);
     else std::printf("app_nativegimex: all checks passed\n");
     return failures ? 1 : 0;

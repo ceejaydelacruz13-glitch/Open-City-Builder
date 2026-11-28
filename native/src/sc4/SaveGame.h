@@ -12,6 +12,7 @@
 #include "gz/cIGZPersistDBSegment.h"
 #include "gz/cIGZString.h"
 #include "rz/cRZAutoRefCount.h"
+#include "rz/cRZString.h"
 #include "sc4/ISC4RegionalCity.h"
 
 namespace sc4 {
@@ -33,5 +34,10 @@ bool SC4ReadRegionalCity(cIGZPersistDBSegment* segment, cRZAutoRefCount<cISC4Reg
 bool SC4WriteRegionalCity(cIGZPersistDBSegment* segment, cISC4RegionalCity* city);                  // @ 0x1001e97dc
 bool SC4WriteRegionalCity(const cIGZString& path, cISC4RegionalCity* city);                          // @ 0x1001e9799
 std::uint32_t SC4CreateCitySerialNumber();                                    // @ 0x1001e9ff4
+// The regional city record of the save game at `path` (opened for reading, closed again).
+bool SC4ReadRegionalCity(const cIGZString& path, cRZAutoRefCount<cISC4RegionalCity>& out);
+// A city's save file in `directory`: "City - <name>.sc4", sanitized; while that file exists and is not this city's (same
+// serial, or a city without one, when `serial` is not 0), " (2)", " (3)" ... before the extension (i386 0x001639a6).
+void SC4CreateSavePathForCity(const cIGZString& directory, const cIGZString& cityName, std::uint32_t serial, cRZString& out);
 
 }  // namespace sc4

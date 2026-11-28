@@ -2,8 +2,10 @@
 // third-party code outside the specs (gimex.md: "FreeCity4 uses its own decoders and encoders for the formats it
 // needs"), so the port answers the IGimexLibrary calls with libpng for PNG and a small reader / writer for BMP.
 //
-// Pixels cross the seam as Gimex 32-bit frames: little-endian A8R8G8B8 dwords (bytes B, G, R, A), rows top down, the
-// row pitch given by the caller. The save description's alpha bits (+0x438) decide whether a PNG keeps its alpha.
+// Pixels cross the seam as Gimex frames, rows top down, the row pitch given by the caller: 32-bit little-endian A8R8G8B8
+// dwords (bytes B, G, R, A), or, for an 8-bit picture (a gray or palette PNG, an 8-bit BMP), one palette index a pixel with
+// the palette (bytes B, G, R, 0) in the frame description, as the factory's 8-bit translations expect (a gray picture's
+// palette is the identity, so an 8-bit gray buffer gets the gray values: the region height picture). The save description's alpha bits (+0x438) decide whether a PNG keeps its alpha.
 #include "app/NativeGimex.h"
 
 #include <png.h>
@@ -16,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "gz/Buffer.h"
 #include "gz/GimexReaderWriter.h"
 #include "gz/cIGZFile.h"
 #include "rz/COMDirectors.h"
@@ -38,7 +41,9 @@ bool ReadAll(cIGZFile* file, std::vector<std::uint8_t>& out) {
 struct Stream {
     int module = kNone;
     int width = 0, height = 0;
-    std::vector<std::uint8_t> bgra;   // decoded, top down, width * 4 per row
+    int bits = 32;                    // 32, or 8 for an indexed frame
+    std::vector<std::uint8_t> bgra;   // decoded, top down, width * bits / 8 per row
+    std::uint8_t palette[0x400] = {}; // an 8-bit frame's palette: B, G, R, 0 per entry
     cIGZFile* output = nullptr;
     bool wrote = false;
 };
@@ -51,9 +56,39 @@ bool DecodePng(const std::vector<std::uint8_t>& data, Stream& s) {
     std::memset(&image, 0, sizeof image);
     image.version = PNG_IMAGE_VERSION;
     if (!png_image_begin_read_from_memory(&image, data.data(), data.size())) return false;
-    image.format = PNG_FORMAT_BGRA;
     s.width = static_cast<int>(image.width);
     s.height = static_cast<int>(image.height);
+    const png_uint_32 source = image.format;
+    if (source & PNG_FORMAT_FLAG_COLORMAP) {   // a palette picture: its indices and its colors
+        image.format = PNG_FORMAT_BGRA_COLORMAP;
+        std::vector<std::uint8_t> colormap(PNG_IMAGE_COLORMAP_SIZE(image));
+        s.bits = 8;
+        s.bgra.resize(PNG_IMAGE_SIZE(image));
+        if (!png_image_finish_read(&image, nullptr, s.bgra.data(), 0, colormap.data())) {
+            png_image_free(&image);
+            return false;
+        }
+        for (png_uint_32 i = 0; i < image.colormap_entries && i < 256; ++i) std::memcpy(&s.palette[i * 4], &colormap[i * 4], 3);
+        return true;
+    }
+    if ((source & ~PNG_FORMAT_FLAG_LINEAR) == PNG_FORMAT_GRAY) {   // gray without alpha: the values themselves
+        for (int i = 0; i < 256; ++i) std::memset(&s.palette[i * 4], i, 3);
+        s.bits = 8;
+        if (source & PNG_FORMAT_FLAG_LINEAR) {   // 16-bit gray: the high byte of each sample (no gamma change)
+            image.format = PNG_FORMAT_LINEAR_Y;
+            std::vector<std::uint16_t> wide(PNG_IMAGE_SIZE(image) / 2);
+            if (!png_image_finish_read(&image, nullptr, wide.data(), 0, nullptr)) {
+                png_image_free(&image);
+                return false;
+            }
+            s.bgra.resize(wide.size());
+            for (std::size_t i = 0; i < wide.size(); ++i) s.bgra[i] = static_cast<std::uint8_t>(wide[i] >> 8);
+            return true;
+        }
+        image.format = PNG_FORMAT_GRAY;
+    } else {
+        image.format = PNG_FORMAT_BGRA;
+    }
     s.bgra.resize(PNG_IMAGE_SIZE(image));
     if (!png_image_finish_read(&image, nullptr, s.bgra.data(), 0, nullptr)) {
         png_image_free(&image);
@@ -82,16 +117,23 @@ bool DecodeBmp(const std::vector<std::uint8_t>& data, Stream& s) {
     if (bits == 8 && 14 + headerSize + colors * 4 > data.size()) return false;
     s.width = width;
     s.height = height;
+    if (bits == 8) {   // an indexed frame with the file's palette
+        s.bits = 8;
+        for (std::uint32_t i = 0; i < colors && i < 256; ++i) std::memcpy(&s.palette[i * 4], palette + i * 4, 3);
+        s.bgra.assign(static_cast<std::size_t>(width) * height, 0);
+        for (int y = 0; y < height; ++y) {
+            const std::uint8_t* row = data.data() + offset + pitch * static_cast<std::size_t>(topDown ? y : height - 1 - y);
+            std::uint8_t* out = s.bgra.data() + static_cast<std::size_t>(y) * width;
+            for (int x = 0; x < width; ++x) out[x] = row[x] < colors ? row[x] : 0;
+        }
+        return true;
+    }
     s.bgra.assign(static_cast<std::size_t>(width) * height * 4, 0);
     for (int y = 0; y < height; ++y) {
         const std::uint8_t* row = data.data() + offset + pitch * static_cast<std::size_t>(topDown ? y : height - 1 - y);
         std::uint8_t* out = s.bgra.data() + static_cast<std::size_t>(y) * width * 4;
         for (int x = 0; x < width; ++x, out += 4) {
-            if (bits == 8) {
-                const std::uint32_t index = row[x] < colors ? row[x] : 0;
-                std::memcpy(out, palette + index * 4, 3);
-                out[3] = 0xff;
-            } else if (bits == 24) {
+            if (bits == 24) {
                 std::memcpy(out, row + x * 3, 3);
                 out[3] = 0xff;
             } else {
@@ -208,13 +250,14 @@ public:
         std::memset(info, 0, sizeof *info);
         info->width = s->width;
         info->height = s->height;
-        info->bitsPerPixel = 32;
+        info->bitsPerPixel = s->bits;
+        if (s->bits == 8) std::memcpy(info->palette, s->palette, sizeof s->palette);
         return info;
     }
     int Read(void* stream, cGZGimexInfo* info, void* pixels, std::uint32_t pitch) override {
         auto* s = static_cast<Stream*>(stream);
         if (!s || !info || !pixels || s->bgra.empty()) return 0;
-        const std::size_t row = static_cast<std::size_t>(s->width) * 4;
+        const std::size_t row = static_cast<std::size_t>(s->width) * static_cast<std::size_t>(s->bits / 8);
         if (pitch < row) return 0;
         for (int y = 0; y < s->height; ++y)
             std::memcpy(static_cast<std::uint8_t*>(pixels) + static_cast<std::size_t>(pitch) * y, s->bgra.data() + row * y, row);
@@ -266,6 +309,9 @@ void InstallImageCodecs() {
     SetGimexLibrary(&codecs);
     gz::RegisterDirectorMaker("cGZGimexReader", +[]() -> cIGZUnknown* { return new cGZGimexReader(); });
     gz::RegisterDirectorMaker("cGZGimexWriter", +[]() -> cIGZUnknown* { return new cGZGimexWriter(); });
+    // The software buffer class (0xc470d325) the image factory's CreateBuffer and the buffer resources ask GZCOM for: without
+    // it a factory made with `new cGZGimexFactory` could not load a picture at all (the region height picture, the city's).
+    gz::RegisterDirectorMaker("cGZBuffer", +[]() -> cIGZUnknown* { return static_cast<cIGZBuffer*>(new cGZBuffer()); });
 }
 
 }  // namespace native

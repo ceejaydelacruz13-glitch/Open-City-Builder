@@ -8,7 +8,11 @@
 #include "sc4/AutoHelpers.h"
 
 #include "gz/cIGZPersistDBSerialRecord.h"
+#include "rz/PathUtils.h"
+#include "rz/cRZFile.h"
 #include "rz/cRZRandom.h"
+#include "sc4/RegionalCity.h"
+#include "sc4/SC4Utilities.h"
 
 namespace sc4 {
 
@@ -121,6 +125,37 @@ bool SC4WriteRegionalCity(const cIGZString& path, cISC4RegionalCity* city) {
     const bool ok = SC4WriteRegionalCity(segment, city);
     SC4CloseSaveGame(segment);
     return ok;
+}
+
+bool SC4ReadRegionalCity(const cIGZString& path, cRZAutoRefCount<cISC4RegionalCity>& out) {
+    cIGZPersistDBSegment* segment = SC4OpenSaveGame(path, false, true);
+    if (!segment) return false;
+    const bool ok = SC4ReadRegionalCity(segment, out);
+    SC4CloseSaveGame(segment);
+    return ok && out;
+}
+
+void SC4CreateSavePathForCity(const cIGZString& directory, const cIGZString& cityName, std::uint32_t serial, cRZString& out) {
+    cRZString file((std::string("City - ") + cityName.ToChar() + ".sc4").c_str());
+    SC4SanitizeFileName(file, file);
+    const cRZString base(directory.ToChar());
+    ResolvePath(out, file, &base);
+    const std::string first = out.str();
+    const std::size_t dot = first.rfind('.');   // the copies' numbers go before the extension
+    for (unsigned copy = 1;;) {
+        if (!cRZFile::FileExists(out)) return;
+        if (serial != 0) {   // the file may be this city's own
+            cRZAutoRefCount<cISC4RegionalCity> existing;
+            if (SC4ReadRegionalCity(out, existing)) {
+                const std::uint32_t theirs = static_cast<cSC4RegionalCity*>(existing.get())->GetCitySerialNumber();   // vslot 0x6c
+                if (theirs == serial || theirs == 0) return;
+            }
+        }
+        ++copy;
+        std::string next = first;
+        next.insert(dot == std::string::npos ? next.size() : dot, " (" + std::to_string(copy) + ")");
+        out = cRZString(next.c_str());
+    }
 }
 
 std::uint32_t SC4CreateCitySerialNumber() {

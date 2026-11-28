@@ -13,6 +13,7 @@
 #include "rz/cRZRandom.h"
 #include "sc4/App.h"
 #include "sc4/DBSegment.h"
+#include "rz/PathUtils.h"
 #include "sc4/SaveGame.h"
 #include "sc4/cSC4City.h"
 #include "sc4/ServiceLocator.h"
@@ -62,6 +63,18 @@ cSC4App* g_app = nullptr;
 RegionCallbacks g_callbacks;
 
 cSC4RegionalCity* Concrete(const cISC4RegionalCity* city) { return static_cast<cSC4RegionalCity*>(const_cast<cISC4RegionalCity*>(city)); }
+
+// SC4CreateSavePathForCity(name, serial, out) (i386 0x00163c8a): in the active region's folder (the nation's region
+// directory joined with the region's directory name).
+void ActiveRegionSavePathForCity(const cIGZString& cityName, std::uint32_t serial, cRZString& out) {
+    cRZString directory(cSC4Nation::msRegionDirectory);
+    cISC4Nation* nation = g_app ? g_app->GetNation() : nullptr;
+    if (cISC4Region* region = nation ? nation->GetActiveRegion() : nullptr) {
+        const cRZString name(region->GetDirectoryName()->ToChar());
+        ResolvePath(directory, name, &directory);
+    }
+    sc4::SC4CreateSavePathForCity(directory, cityName, serial, out);
+}
 
 // Reads the regional city record of a city file (the region's view of the city: place, size, name, population).
 bool ReadRegionalCityFile(const cIGZString& path, cISC4RegionalCity*& out) {
@@ -159,10 +172,7 @@ public:
         if (const sc4::cSC4NeighborsSimulator* neighbors = NeighborsSim()) neighbors->GetAdjacentCities(out, includeUnestablished);
     }
     void CreateSavePathForCity(const cIGZString& cityName, std::uint32_t serial, cRZString& out) override {
-        out = cRZString(cityName.ToChar());
-        char tail[24];
-        std::snprintf(tail, sizeof tail, " %08x.sc4", serial);
-        out.AppendChars(tail, std::strlen(tail));
+        ActiveRegionSavePathForCity(cityName, serial, out);
     }
     int TutorialGUIDFromStoredValue(int value) override { return value; }
     int UILanguage() override { return 0; }
@@ -336,17 +346,10 @@ public:
     bool ReadRegionalCity(const cIGZString& path, cISC4RegionalCity** out) override { return ReadRegionalCityFile(path, *out); }
     bool WriteRegionalCity(const cIGZString&, cISC4RegionalCity*) override { return false; }
     void CreateSavePathForCity(const cIGZString& directory, const cIGZString& cityName, std::uint32_t serial, cRZString& out) override {
-        out = cRZString(directory.ToChar());
-        out.AppendChars(cityName.ToChar(), std::strlen(cityName.ToChar()));
-        char tail[24];
-        std::snprintf(tail, sizeof tail, " %08x.sc4", serial);
-        out.AppendChars(tail, std::strlen(tail));
+        sc4::SC4CreateSavePathForCity(directory, cityName, serial, out);
     }
     void CreateSavePathForCity(const cIGZString& cityName, std::uint32_t serial, cRZString& out) override {
-        out = cRZString(cityName.ToChar());
-        char tail[24];
-        std::snprintf(tail, sizeof tail, " %08x.sc4", serial);
-        out.AppendChars(tail, std::strlen(tail));
+        ActiveRegionSavePathForCity(cityName, serial, out);
     }
     std::uint32_t CreateCitySerialNumber() override { return sc4::SC4CreateCitySerialNumber(); }
     int ReadBinaryRecordToFile(const cGZPersistResourceKey&, const cIGZString&) override { return -1; }

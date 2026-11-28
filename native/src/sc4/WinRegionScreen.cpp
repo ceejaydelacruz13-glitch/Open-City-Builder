@@ -820,9 +820,16 @@ void cSC4WinRegionScreen::MakeWholeRegion() {   // @ 0x10023a66c (i386 0x001a3f1
     IRegionScreenHost* host = RegionScreenHost();
     if (!host) return;
     cRZString path;
-    if (!host->RunLoadHeightFieldDialog(path) || !cRZFile::FileExists(path)) return;
+    if (!host->RunLoadHeightFieldDialog(path)) return;
+    if (!cRZFile::FileExists(path)) {
+        if (getenv("SC4_DEBUG")) fprintf(stderr, "region screen: whole region: no file %s\n", path.ToChar());
+        return;
+    }
     int width = 0, height = 0;
-    if (!host->LoadHeightFieldBitmap(path, width, height)) return;
+    if (!host->LoadHeightFieldBitmap(path, width, height)) {
+        if (getenv("SC4_DEBUG")) fprintf(stderr, "region screen: whole region: %s did not load\n", path.ToChar());
+        return;
+    }
     // The view's cities as they are now (making a city replaces the screen, and its list with it).
     const std::vector<RegionViewCity> cities(cities_.begin(), cities_.end());
     int cellsX = 0, cellsZ = 0;

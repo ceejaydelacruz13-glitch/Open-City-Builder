@@ -1,5 +1,8 @@
-// City-file helpers: the save version record, open / close, string records, the serial number, and a real city file.
+// City-file helpers: the save version record, open / close, string records, the serial number, a new city's save path
+// (" (n)" while the name is taken), and a real city file.
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <cstdlib>
 #include <string>
 #include <unistd.h>
@@ -60,6 +63,22 @@ int main() {
             CHECK(version >= 0x3e && version <= 0x42);
             sc4::SC4CloseSaveGame(segment);
         }
+    }
+    // SC4CreateSavePathForCity: "City - <name>.sc4" in the folder; a file already there (not this city's) moves the new one to
+    // " (2)", then " (3)"; the name is sanitized.
+    {
+        const std::string folder = "/tmp/sc4_savegame_paths_" + std::to_string(getpid()) + "/";
+        std::filesystem::create_directories(folder);
+        cRZString out;
+        sc4::SC4CreateSavePathForCity(cRZString(folder.c_str()), cRZString("New City"), 0, out);
+        CHECK(std::string(out.ToChar()) == folder + "City - New City.sc4");
+        std::ofstream(folder + "City - New City.sc4") << "x";
+        sc4::SC4CreateSavePathForCity(cRZString(folder.c_str()), cRZString("New City"), 0, out);
+        CHECK(std::string(out.ToChar()) == folder + "City - New City (2).sc4");
+        std::ofstream(folder + "City - New City (2).sc4") << "x";
+        sc4::SC4CreateSavePathForCity(cRZString(folder.c_str()), cRZString("New City"), 0, out);
+        CHECK(std::string(out.ToChar()) == folder + "City - New City (3).sc4");
+        std::filesystem::remove_all(folder);
     }
     if (failures == 0) std::puts("sc4_savegame: all passed");
     return failures ? 1 : 0;

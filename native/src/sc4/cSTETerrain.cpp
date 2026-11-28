@@ -4114,6 +4114,8 @@ bool cSTETerrain::Create() {
         ResetWaterToSeaLevel(gridRect_);
         ReconcileEdgesWithNeighboringCities(false, false, false);   // vslot 0x2c8
         FindMinAndMaxHeights();
+        if (std::getenv("SC4_DEBUG"))
+            std::fprintf(stderr, "terrain: created from %s, altitudes %.1f..%.1f\n", fromImage ? "the height image" : "the named picture", minHeight_, maxHeight_);
     }
     createDone_ = true;
     return true;

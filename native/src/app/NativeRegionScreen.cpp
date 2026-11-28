@@ -37,6 +37,7 @@ extern char** environ;
 #include "sc4/Nation.h"
 #include "sc4/RegionCityImages.h"
 #include "sc4/RegionalCity.h"
+#include "sc4/SaveGame.h"
 #include "sc4/SC4UI.h"
 #include "sc4/ServiceLocator.h"
 #include "sc4/SCPropertyHelp.h"
@@ -497,7 +498,28 @@ public:
         if (cISC4Region* region = ActiveRegion()) region->GetCityLocations(out);
     }
     RegionCityRef* FindCity(int x, int z) override { CityAdapter* adapter = CityAt(x, z); return adapter ? adapter->Ref() : nullptr; }
-    RegionCityRef* FindOrCreateCity(const RegionViewCity& city, bool) override { return FindCity(city.x, city.z); }
+    // cSC4WinRegionScreen::GetOrCreateRegionalCity (i386 0x0019f368): the region's city at the tile, else (when asked) a new
+    // regional city made there: Init, square of (1 << size) cells, the tile's position, the localized "New City" name
+    // (0x6a231eaa, 0xaa738c4e), inserted into the region (vslot 0x30), then looked up again.
+    RegionCityRef* FindOrCreateCity(const RegionViewCity& city, bool create) override {
+        if (RegionCityRef* found = FindCity(city.x, city.z)) return found;
+        cISC4Region* region = ActiveRegion();
+        auto& services = sc4::GetSaveGameServices();
+        if (!create || !region || !services.createRegionalCity) return nullptr;
+        cISC4RegionalCity* made = services.createRegionalCity();   // one reference
+        if (!made) return nullptr;
+        made->Init();
+        cSC4RegionalCity* concrete = Concrete(made);
+        const int side = 1 << (city.size & 0x1f);
+        concrete->SetCitySize(side, side);
+        concrete->SetPosition(city.x, city.z, false);
+        cRZString name;
+        if (!LoadLocalizedString(0x6a231eaa, 0xaa738c4e, name)) name = cRZString("New City");
+        concrete->SetCityName(name);
+        region->InsertCity(made);
+        made->Release();
+        return FindCity(city.x, city.z);
+    }
     void DeleteCity(const RegionViewCity& city) override {
         cISC4Region* region = ActiveRegion();
         cRZAutoRefCount<cISC4RegionalCity>* holder = region ? region->GetCity(city.x, city.z) : nullptr;
