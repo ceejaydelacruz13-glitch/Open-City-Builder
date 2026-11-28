@@ -1959,6 +1959,9 @@ void cSC4View3DWin::DoEarnedVehicleCatalogView(cIGZWin* sender, std::uint32_t bu
         catalog->AddItem(entry.second);
         entry.second->Release();
     }
+    if (getenv("SC4_DEBUG"))
+        fprintf(stderr, "city view: earned vehicle catalog %#x: %d items, sender %#x holds the button %d\n", button, catalog->GetItemCount(),
+                sender ? sender->GetID() : 0u, sender && sender->GetChildWindowFromID(button) ? 1 : 0);
     InvokeTertiaryMenu(button + 0x6bb2e4bcu, sender, button, catalog, 0x14215eddu, state);
     catalog->Release();
 }
@@ -3102,7 +3105,7 @@ void cSC4View3DWin::HandleButtonActivated(cIGZWin* sender, cGZMessage& message) 
                         0xc99231dau, 0x4a22ea06u, 0x4a32ddc7u, 0x0a32ddd2u, 0xea32dde5u, 0x49e95d2bu, 0x36u, 0x0aa44502u, 0x0aa44503u,
                         0x0aa44504u, 0x0aa44505u})) {
             if (sender) DoLandscapeMenu(sender, button);
-        } else if (In(button, {0xabb27a7au, 0xabb27b91u, 0xebf9e342u})) {
+        } else if (In(button, {0xabb27a7au, 0xabb27b91u, 0xebf9e342u, 0xebfac717u, 0xebfac718u, 0xebfac719u, 0xebfac720u})) {
             DoVehicleMenu(sender, button);
         } else if (In(button, {0x29920899u, 0xa998af42u, 0xc998af00u, 0x30u})) {
             if (sender) DoZoningMenu(sender, button);
