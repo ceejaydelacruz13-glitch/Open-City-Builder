@@ -1759,6 +1759,14 @@ int RunScenario(const std::string& path) {
                 native::AnnounceCameraScroll(false);
                 std::printf("look %.0f,%.0f\n", x, z);
             }
+        } else if (command == "zoom") {   // zoom N: the camera to zoom level N (0..4), rotation kept, as the zoom buttons do
+            int zoom = 0;
+            words >> zoom;
+            sc4::cSC43DRender* render = native::CityRenderer();
+            if (sc4::cSC4CameraControl* camera = render ? render->GetCameraControl() : nullptr) {
+                const bool ok = camera->SetZoomAndRotation(zoom, camera->Rotation());
+                std::printf("zoom %d: %s (now %d)\n", zoom, ok ? "ok" : "refused", camera->Zoom());
+            }
         } else if (command == "tap") {   // a single click (toolbar buttons toggle: a double click turns them on and off again)
             int x = 0, y = 0; words >> x >> y;
             gMgr->GZWinMsgPost_Mouse(kGZMsgMouseMove, x, y, 0);
