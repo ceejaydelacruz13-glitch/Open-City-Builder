@@ -74,5 +74,7 @@ private:
 // The data views' custom view by class id (GZCOM CreateInstance(clsid, 0x8a175d6b)): the pipe or subway view, or null for a class
 // the port does not have. One reference.
 cISC4CustomView* CreateCustomView(std::uint32_t classId);
+// The pipe or subway view without a reference (the GZCOM creators' object), or null for another class.
+cISC4CustomView* NewUndergroundCustomView(std::uint32_t classId);
 
 }  // namespace sc4

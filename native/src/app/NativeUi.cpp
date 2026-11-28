@@ -1,6 +1,7 @@
 // Platform glue of the native Metal application (no recovered counterpart on macOS); derived from the early host.
 #include "platform/GameDataPath.h"
 #include "app/NativeUi.h"
+#include "gz/GZCOM.h"
 #include "sc4/WinText.h"
 
 #include <algorithm>
@@ -359,6 +360,12 @@ bool InitUiScripts(WinMgr* mgr) {
     // The folder tab strip (clsid 0x78e8055): the script view's tabs.
     gz::RegisterDirectorMaker("cGZWinFolders", +[]() -> cIGZUnknown* { return MakeWin<gz::cGZWinFolders>(); });
     gz::RegisterDirectorMaker("cSC4WinMapView", +[]() -> cIGZUnknown* { return MakeWin<sc4::cSC4WinMapView>(); });   // clsid 0x28c5a41f
+    // the data views' custom views (GZCOM 0x6a19bdd8, 0x4a19bde3, 0x4b8ea424)
+    gz::RegisterDirectorMaker("cSC4PipeCustomView", +[]() -> cIGZUnknown* { return static_cast<cIGZUnknown*>(gzcom::GZCOM_CreatecSC4PipeCustomView()); });
+    gz::RegisterDirectorMaker("cSC4SubwayCustomView", +[]() -> cIGZUnknown* { return static_cast<cIGZUnknown*>(gzcom::GZCOM_CreatecSC4SubwayCustomView()); });
+    gz::RegisterDirectorMaker("cSC4NetworkLayoutCustomView", +[]() -> cIGZUnknown* {
+        return static_cast<cIGZUnknown*>(gzcom::GZCOM_CreatecSC4NetworkLayoutCustomView());
+    });
     gz::RegisterDirectorMaker("cSC4WinMiniMap", +[]() -> cIGZUnknown* { return MakeWin<sc4::cSC4WinMiniMap>(); });   // the city view's corner minimap
     // The city toolbar's gauges (clsids 0xc7a0e17e RCI bar, 0xaa5c2f86 trend bar, mayor rating bar): without makers the script
     // built bare windows in their place, so the RCI meter and the opinion polls never showed anything.

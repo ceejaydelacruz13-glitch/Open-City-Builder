@@ -116,6 +116,7 @@ constexpr std::uint32_t kWinMapLegendInstanceBase = 0x4a0b6800;
 
 }  // namespace
 
+cISC4CustomView* IWinMapViewHost::CreateCustomView(std::uint32_t classId) { return sc4::CreateCustomView(classId); }
 IWinMapViewHost* WinMapViewHost() { return g_host; }
 void SetWinMapViewHost(IWinMapViewHost* host) { g_host = host ? host : &g_nullHost; }
 
@@ -1514,7 +1515,7 @@ bool cSC4WinMapView::SetDataView(std::uint32_t view) {
     lotShadeColor_ = exemplar.hasLotShadeColor ? exemplar.lotShadeColor : 0;
     circleColor_ = exemplar.hasCircleColor ? exemplar.circleColor : 0;
     if (exemplar.hasCustomView) {   // GZCOM()->CreateInstance(class, 0x8a175d6b), then InitCustomView (vslot 0xc)
-        customView_ = CreateCustomView(exemplar.customView);
+        customView_ = g_host->CreateCustomView(exemplar.customView);
         if (customView_) customView_->InitCustomView();
     }
     UpdateHighlights();

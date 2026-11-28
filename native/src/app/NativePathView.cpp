@@ -1,7 +1,7 @@
 // cSC4PathView (Mac i386 0x0051b1f0..0x0051c0ba; OpenSC4 docs/specs/overlay-views.md §1): the renderer view object that draws the
 // route query's routes as ribbons over the city. Paths are kept in priority order; each one is a triangle strip two vertices per
 // point (vertex format 10: position, colour, uv), with miter joints, butt ends and optional arrowheads at either end.
-// Not carried over: SetPathTexture (no caller in the game), so the paths always use the plain state.
+// SetPathTexture (the region thumbnail's ferry routes) gives the selected path an overlay texture and its repeat along the path.
 #include <cmath>
 #include <cstdint>
 #include <deque>
@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "app/NativeCityView.h"
+#include "app/NativeModelMaker.h"
 #include "sc4/DrawContext.h"
 #include "sc4/PackedRenderState.h"
 #include "sc4/Render3D.h"
@@ -47,7 +48,8 @@ public:
         std::uint32_t flags = 0;    // +4
         float priority = 0.0f;      // +8
         std::deque<Vec> points;     // +0x0c
-        float repeat = 0.0f;        // +0x38 (the original copies an uninitialized slot; no texture is ever set, so unused)
+        unsigned texture = 0;       // +0x34 the texture binding (its driver texture; 0 = none)
+        float repeat = 0.0f;        // +0x38 (the original copies an uninitialized slot when no texture is set)
     };
 
     bool QueryInterface(std::uint32_t, void**) override { return false; }
@@ -95,6 +97,13 @@ public:
             if (dx * dx + dz * dz < 1e-5) return;
         }
         points.push_back(p);
+    }
+    // i386 0x0051b25c: spTextureBindingFactory vslot 0x14(instance, &binding) in the default texture group (0x1abe787d) for the
+    // selected path, and the repeat.
+    void SetPathTexture(std::uint32_t instance, float repeat) override {
+        if (!hasSelected_) return;
+        selected_->texture = FshTextureId(0x1abe787d, instance);
+        selected_->repeat = repeat;
     }
     void ClearPaths() override {   // i386 0x0051bfe6 (the selection is not reset, as in the original; NewPath sets it again)
         paths_.clear();
@@ -190,7 +199,13 @@ private:
         Vec plus, minus;
         ButtEnds(before, last, last, plus, minus);
         emit(plus, minus);
+        if (path.texture != 0) {   // the textured state, the texture on stage 0 repeating both ways (wrap mode 3)
+            context.SetRenderState(textured_);
+            context.SetTexture(static_cast<int>(path.texture), 0);
+            context.SetTexWrapModes(3, 3, 0);
+        }
         context.DrawPrims(1, 10, static_cast<int>(strip.size()), strip.data());
+        if (path.texture != 0) context.SetRenderState(plain_);
     }
 
     std::uint32_t refs_ = 0;

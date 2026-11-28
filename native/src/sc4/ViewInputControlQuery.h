@@ -103,6 +103,8 @@ public:
     // A new path (the packed vertex colour, its priority, flags: 1 arrowhead at the start, 2 at the end), selected for AddPathVertex.
     virtual void NewPath(std::uint32_t color, float priority, std::uint32_t flags) = 0;
     virtual void AddPathVertex(const float* xyz) = 0;
+    // SetPathTexture (i386 0x0051b25c): the selected path's texture (the texture binding factory's instance) and its repeat.
+    virtual void SetPathTexture(std::uint32_t instance, float repeat) { (void)instance; (void)repeat; }
 };
 
 // SL::spCity

@@ -204,6 +204,8 @@ public:
 class IWinMapViewHost {
 public:
     virtual ~IWinMapViewHost() = default;
+    // GZCOM()->CreateInstance(classId, 0x8a175d6b): the data view's custom view, one reference (null when the class is unknown).
+    virtual cISC4CustomView* CreateCustomView(std::uint32_t classId);
     // cRZTime::GetMillisecondSystemTime (0x1007b0f84).
     virtual std::uint32_t NowMilliseconds() = 0;
     // SL::spMS2 (the +0x1e0 member).

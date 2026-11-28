@@ -344,10 +344,9 @@ __attribute__((weak)) void* GZCOM_CreatecSC4PipeOccupant() { SC4_UNWIRED("GZCOM_
 __attribute__((weak)) void* GZCOM_CreatecSC4SubwayOccupant() { SC4_UNWIRED("GZCOM_CreatecSC4SubwayOccupant"); return nullptr; }
 // original allocates 0x0 bytes; the class is not recovered yet
 __attribute__((weak)) void* GZCOM_CreatecSC4NetworkTunnelOccupant() { SC4_UNWIRED("GZCOM_CreatecSC4NetworkTunnelOccupant"); return nullptr; }
-// original allocates 0x40 bytes; the class is not recovered yet
-void* GZCOM_CreatecSC4PipeCustomView() { SC4_UNWIRED("GZCOM_CreatecSC4PipeCustomView"); return nullptr; }
-// original allocates 0x40 bytes; the class is not recovered yet
-void* GZCOM_CreatecSC4SubwayCustomView() { SC4_UNWIRED("GZCOM_CreatecSC4SubwayCustomView"); return nullptr; }
+// weak fallback: sc4/UndergroundCustomView.cpp provides the real creators when linked
+__attribute__((weak)) void* GZCOM_CreatecSC4PipeCustomView() { SC4_UNWIRED("GZCOM_CreatecSC4PipeCustomView"); return nullptr; }
+__attribute__((weak)) void* GZCOM_CreatecSC4SubwayCustomView() { SC4_UNWIRED("GZCOM_CreatecSC4SubwayCustomView"); return nullptr; }
 // weak fallback: gzcom_creators/cSC4NetworkOccupantWithPreBuiltModel.cpp provides the real constructor-backed creator when linked
 __attribute__((weak)) void* GZCOM_CreatecSC4NetworkOccupantWithPreBuiltModel() { SC4_UNWIRED("GZCOM_CreatecSC4NetworkOccupantWithPreBuiltModel"); return nullptr; }
 // original allocates 0x0 bytes; the class is not recovered yet
@@ -540,8 +539,8 @@ __attribute__((weak)) void* GZCOM_CreatecSC4DisasterManagerToxic() { SC4_UNWIRED
 __attribute__((weak)) void* GZCOM_CreatecSC4SignpostOccupant() { SC4_UNWIRED("GZCOM_CreatecSC4SignpostOccupant"); return nullptr; }
 // weak fallback: gzcom_creators/cSC4TextDecalOccupant.cpp provides the real constructor-backed creator when linked
 __attribute__((weak)) void* GZCOM_CreatecSC4TextDecalOccupant() { SC4_UNWIRED("GZCOM_CreatecSC4TextDecalOccupant"); return nullptr; }
-// original allocates 0x28 bytes; the class is not recovered yet
-void* GZCOM_CreatecSC4NetworkLayoutCustomView() { SC4_UNWIRED("GZCOM_CreatecSC4NetworkLayoutCustomView"); return nullptr; }
+// weak fallback: app/NativeNetworkLayoutView.cpp provides the real creator when linked
+__attribute__((weak)) void* GZCOM_CreatecSC4NetworkLayoutCustomView() { SC4_UNWIRED("GZCOM_CreatecSC4NetworkLayoutCustomView"); return nullptr; }
 // weak fallback: gzcom_creators/cSC4FirePlaneDispatchSource.cpp provides the real constructor-backed creator when linked
 __attribute__((weak)) void* GZCOM_CreatecSC4FirePlaneDispatchSource() { SC4_UNWIRED("GZCOM_CreatecSC4FirePlaneDispatchSource"); return nullptr; }
 // weak fallback: gzcom_creators/cSC4PoliceHelicopterDispatchSource.cpp provides the real constructor-backed creator when linked

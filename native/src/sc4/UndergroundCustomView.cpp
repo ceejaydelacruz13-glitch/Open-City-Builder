@@ -1,6 +1,8 @@
 // cSC4UndergroundCustomView — see UndergroundCustomView.h.
 #include "sc4/UndergroundCustomView.h"
 
+#include "gz/GZCOM.h"
+
 #include "sc4/NetworkOccupant.h"
 #include "sc4/Occupant.h"
 #include "sc4/PipeOccupant.h"
@@ -115,6 +117,12 @@ void cSC4UndergroundCustomView::DoOccupantInserted(cISC4Occupant* occupant) {
     }
 }
 
+cISC4CustomView* NewUndergroundCustomView(std::uint32_t classId) {
+    if (classId == kGZCLSID_cSC4PipeCustomView) return new cSC4UndergroundCustomView(kGZCLSID_cSC4PipeOccupant);   // cSC4PipeCustomView 0x00678e44
+    if (classId == kGZCLSID_cSC4SubwayCustomView) return new cSC4UndergroundCustomView(kGZCLSID_cSC4SubwayOccupant);   // cSC4SubwayCustomView 0x00678e0e
+    return nullptr;
+}
+
 cISC4CustomView* CreateCustomView(std::uint32_t classId) {
     cSC4UndergroundCustomView* view = nullptr;
     if (classId == kGZCLSID_cSC4PipeCustomView) view = new cSC4UndergroundCustomView(kGZCLSID_cSC4PipeOccupant);   // cSC4PipeCustomView 0x00678e44
@@ -125,3 +133,9 @@ cISC4CustomView* CreateCustomView(std::uint32_t classId) {
 }
 
 }  // namespace sc4
+
+namespace gzcom {
+// GZCOM_CreatecSC4PipeCustomView (i386 0x0013b648) / GZCOM_CreatecSC4SubwayCustomView (0x0013b604): a new view, no reference yet.
+void* GZCOM_CreatecSC4PipeCustomView() { return static_cast<cIGZUnknown*>(sc4::NewUndergroundCustomView(sc4::kGZCLSID_cSC4PipeCustomView)); }
+void* GZCOM_CreatecSC4SubwayCustomView() { return static_cast<cIGZUnknown*>(sc4::NewUndergroundCustomView(sc4::kGZCLSID_cSC4SubwayCustomView)); }
+}  // namespace gzcom

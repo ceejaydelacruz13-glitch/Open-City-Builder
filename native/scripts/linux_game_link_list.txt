@@ -937,6 +937,7 @@ src/s3d/ModelInstanceAnimatedMesh.cpp
 src/app/NativeWinMapView.cpp
 src/app/NativeMarkedCells.cpp
 src/app/NativePathView.cpp
+src/app/NativeNetworkLayoutView.cpp
 src/sc4/SubBudgetWindow.cpp
 src/app/NativeOrdinance.cpp
 src/app/NativeQuery.cpp

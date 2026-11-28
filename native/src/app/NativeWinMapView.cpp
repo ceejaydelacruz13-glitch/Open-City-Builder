@@ -20,6 +20,7 @@
 #include "app/NativeEffects.h"
 #include "app/NativePower.h"
 #include "app/NativeZoneDeveloperHost.h"
+#include "gz/GZCOMDirector.h"
 #include "gz/WinFont.h"
 #include "gz/Buffer.h"
 #include "sc4/AnimationTickManager.h"
@@ -43,6 +44,7 @@
 #include "sc4/SCPropertyHelp.h"
 #include "sc4/SLString.h"
 #include "sc4/ServiceLocator.h"
+#include "sc4/UndergroundCustomView.h"
 #include "sc4/View3DWin.h"
 #include "sc4/WinMapView.h"
 #include "sc4/WinMiniMap.h"
@@ -153,6 +155,12 @@ template <class T> bool Fill(const cSC4SimGrid<T>* grid, const std::vector<std::
 
 class Host final : public IWinMapViewHost {
 public:
+    // GZCOM()->CreateInstance(class, 0x8a175d6b) (SetDataView i386 0x0027fc98): the pipe, subway and network layout custom views.
+    cISC4CustomView* CreateCustomView(std::uint32_t classId) override {
+        void* raw = nullptr;
+        if (!GZCOM() || !GZCOM()->CreateInstance(classId, kGZIID_cISC4CustomView, &raw) || !raw) return nullptr;
+        return static_cast<cISC4CustomView*>(raw);
+    }
     std::uint32_t NowMilliseconds() override {
         using namespace std::chrono;
         return static_cast<std::uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());

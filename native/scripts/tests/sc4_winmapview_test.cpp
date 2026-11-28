@@ -18,6 +18,7 @@
 #include "rz/cRZMessage2Standard.h"
 #include "sc4/WinMapView.h"
 #include "sc4/UndergroundCustomView.h"
+#include "gz/GZCOM.h"
 #include "sc4/ComplexViewOccupantFilter.h"
 #include "gz/Buffer.h"
 #include "sc4/GrowthDeveloper.h"
@@ -1167,7 +1168,20 @@ void TestUndergroundView() {
     f.host.SetViewFilter(nullptr);
 }
 
+// The GZCOM creators of the pipe and subway custom views: an unreferenced view answering cISC4CustomView; another class: none.
+void TestCustomViewCreators() {
+    for (void* (*create)() : {&gzcom::GZCOM_CreatecSC4PipeCustomView, &gzcom::GZCOM_CreatecSC4SubwayCustomView}) {
+        auto* object = static_cast<cIGZUnknown*>(create());
+        CHECK(object != nullptr);
+        void* raw = nullptr;
+        CHECK(object->QueryInterface(kGZIID_cISC4CustomView, &raw) && raw == static_cast<void*>(object));
+        CHECK(static_cast<cISC4CustomView*>(raw)->Release() == 0);   // the creator handed out no reference
+    }
+    CHECK(NewUndergroundCustomView(0x12345678) == nullptr);
+}
+
 int main() {
+    TestCustomViewCreators();
     TestConstructionAndQueryInterface();
     TestInitAndShutdown();
     TestMessageTarget();
