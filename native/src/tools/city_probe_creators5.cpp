@@ -2,6 +2,7 @@
 
 #include "sc4/CameraControl.h"
 #include "sc4/SpecialVehicles.h"
+#include "sc4/Tank.h"
 #include "sc4/TrailerVehicle.h"
 #include "sc4/Train.h"
 #include "sc4/Vehicle.h"
@@ -28,6 +29,7 @@ static cIGZSerializable* NewVehicle() {
 cIGZSerializable* CreateCityProbeSerializable5(std::uint32_t classId) {
     switch (classId) {
         case sc4::kBusGZCLSID: return NewVehicle<sc4::cSC4Bus>();
+        case sc4::kTankGZCLSID: return NewVehicle<sc4::cSC4Tank>();   // the U-Drive-It army tank
         case sc4::kMayorLimoGZCLSID: return NewVehicle<sc4::cSC4MayorLimo>();
         case sc4::kTrainCarGZCLSID: return NewVehicle<sc4::cSC4TrainCar>();
         case sc4::kTrainGZCLSID: return NewVehicle<sc4::cSC4Train>();

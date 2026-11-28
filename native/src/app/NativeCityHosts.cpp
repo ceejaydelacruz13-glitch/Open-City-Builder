@@ -17,6 +17,7 @@ void InstallAdvisorConcreteStub();
 void InstallAdvisorPopupTrackerStub();
 void InstallAdvisorSystemStub();
 void InstallAircraftHosts();   // app/NativeAircraft.cpp: the aircraft, helicopter and aircraft manager hosts
+void InstallTankHost();        // app/NativeTank.cpp: the tank's terrain pick and AEMS loops
 void InstallDynamicParticleHost();   // app/NativeDynamicParticles.cpp: the dynamic particle system's services
 void InstallAmbienceHosts();    // app/NativeAudioAmbience.cpp: the ambience system's real hosts
 void InstallSoundBankHost();    // app/NativeAudioDirector.cpp
@@ -137,6 +138,7 @@ void InstallStubHosts() {
     InstallAdvisorPopupTrackerStub();
     InstallAdvisorSystemStub();
     InstallAircraftHosts();               // NativeAircraft.cpp: the aircraft, helicopter and aircraft manager hosts
+    InstallTankHost();                    // NativeTank.cpp: the U-Drive-It tank's view pick and sounds
     InstallAmbienceHosts();
     InstallSoundBankHost();
     InstallAuraStub();

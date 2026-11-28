@@ -40,6 +40,8 @@ public:
     virtual void SetSourceTransform(const cS3DTransform& transform) = 0;
     virtual void SetVectorParams(std::uint32_t type, const cS3DVector3* values, int count) = 0;
     virtual bool CheckEffectFlag(std::uint32_t flag) = 0;
+    // vslot 0x30 SetFloatParams (the tank's shot power, type 0); the default keeps nothing.
+    virtual void SetFloatParams(std::uint32_t type, const float* values, int count) { (void)type; (void)values; (void)count; }
 };
 
 class IRegEffectsHost {

@@ -33,6 +33,7 @@ public:
     void SetSourceTransform(const cS3DTransform& transform) override { effect_->SetSourceTransform(transform); }
     void SetVectorParams(std::uint32_t type, const cS3DVector3* values, int count) override { effect_->SetVectorParams(type, values, count); }
     bool CheckEffectFlag(std::uint32_t flag) override { return effect_->CheckEffectFlag(flag); }
+    void SetFloatParams(std::uint32_t type, const float* values, int count) override { effect_->SetFloatParams(type, values, count); }
     cSC4VisualEffect* Visual() const { return effect_; }
 
 private:

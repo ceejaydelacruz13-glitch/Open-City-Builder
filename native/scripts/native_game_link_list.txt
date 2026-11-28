@@ -587,6 +587,8 @@ src/tools/city_probe_creators3.cpp
 src/tools/city_probe_creators4.cpp
 src/tools/city_probe_creators5.cpp
 src/sc4/SpecialVehicles.cpp
+src/sc4/Tank.cpp
+src/app/NativeTank.cpp
 src/sc4/CitySituationManager.cpp
 src/sc4/CitySituationMissions.cpp
 src/sc4/WatercraftManager.cpp

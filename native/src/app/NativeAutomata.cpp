@@ -12,6 +12,7 @@
 #include "rz/cRZMessage2Standard.h"
 #include "s3d/ModelInstance.h"
 #include "s3d/ModelInstanceAnimatedSprite.h"
+#include "s3d/S3DMath.h"
 #include "s3d/S3DModel.h"
 #include "sc4/AutomataManager.h"
 #include "sc4/Automaton.h"
@@ -86,6 +87,14 @@ public:
     void GetTransform(cS3DTransform& out) override { instance_->GetTransform(out); }
     void SetOwner(cIGZUnknown* owner) override { instance_->SetOwner(owner); }
     void SetTransform(const cS3DTransform& transform) override { instance_->SetTransform(transform); }
+    // cS3DModelInstanceAnimated::SetOrientation(dir, up) (i386 0x00138bde) = cS3DTransform::SetRotation (0x00660144): only the
+    // rotation changes (z = dir, x = up x z, y = z x x; flag 4, the change counter bumps).
+    void SetOrientation(const cS3DVector3& direction, const cS3DVector3& up) override {
+        cS3DTransform transform;
+        instance_->GetTransform(transform);
+        nS3D::SetOrientationForwardUp(transform, direction, up);
+        instance_->SetTransform(transform);
+    }
     void SetOpacity(float opacity, bool translucent) override { if (animated_) animated_->SetOpacity(translucent, opacity); }
     void SetAutoFrameRate(float rate) override { if (animated_) animated_->SetAutoFrameRate(rate); }
     void UpdateAnimation(float elapsed) override { if (animated_) animated_->DoAutoFrameUpdate(elapsed); }

@@ -33,6 +33,7 @@
 #include "sc4/ServiceLocator.h"
 #include "sc4/Simulator.h"
 #include "sc4/ViewInputControlPlayerDrive.h"
+#include "sc4/Tank.h"
 #include "sc4/Vehicle.h"
 #include "sc4/cSC4City.h"
 #include "sc4/cSTETerrain.h"
@@ -481,6 +482,18 @@ void Status(const char* label) {
     if (state)
         std::printf(" cmd fwd %.0f rev %.0f left %.0f right %.0f steer %.3f off-road %u", state->history[0], state->history[1], state->history[2],
                     state->history[3], state->steering6c, state->onRoad254);
+    if (auto* tank = dynamic_cast<cSC4Tank*>(automaton)) {
+        constexpr int kFire = tAutomataStatePlayerDrive::kFireCommand;
+        std::printf(" tank turret %.3f pitch %.3f velocity %.1f driven %d models turret %s barrel %s shot %s", tank->TurretAngle(), tank->BarrelPitch(),
+                    tank->BarrelVelocity(), tank->Driven() ? 1 : 0, tank->TurretModel() ? "yes" : "no", tank->BarrelModel() ? "yes" : "no",
+                    tank->ShotEffect() ? (tank->ShotEffect()->IsStarted() ? "started" : "idle") : "none");
+        if (state)
+            std::printf(" shells %d/%d ready %u dials pitch (%.2f..%.2f %.3f) turn (%.2f..%.2f %.3f) velocity (%.0f..%.0f %.1f) cursor %08x mouse %d,%d",
+                        state->used[kFire], state->limit[kFire], state->ready[kFire], state->barrelPitch[0], state->barrelPitch[1], state->barrelPitch[2],
+                        state->barrelTurn[0], state->barrelTurn[1], state->barrelTurn[2], state->barrelVelocity[0], state->barrelVelocity[1],
+                        state->barrelVelocity[2], state->cursor, state->mouseX214, state->mouseY218);
+        std::printf(" [%s]", tank->GetDebugExtraText());
+    }
     float target[3];
     if (NativePlayerDriveCameraTarget(target)) std::printf(" camera (%.1f, %.1f, %.1f)", target[0], target[1], target[2]);
     std::uint32_t status = 0;
@@ -579,6 +592,42 @@ void NativePlayerDriveCommand(const std::string& line) {
         if (turn < 0) tool->HandleDriveCommandKeyDown(2); else tool->HandleDriveCommandKeyUp(2);
         if (turn > 0) tool->HandleDriveCommandKeyDown(3); else tool->HandleDriveCommandKeyUp(3);
         Status("steer");
+    } else if (verb == "cmd") {   // cmd N 1|0: drive command N held / released through the tool's key handlers (8 = the right button)
+        int command = -1, down = 1;
+        words >> command >> down;
+        cSC4ViewInputControlPlayerDrive* tool = Tool();
+        if (!tool || command < 0) {
+            std::printf("udi cmd: no tool\n");
+            return;
+        }
+        bool handled = true;
+        if (command == 8) handled = down ? tool->OnMouseDownR(0, 0, 0) : tool->OnMouseUpR(0, 0, 0);
+        else handled = down ? tool->HandleDriveCommandKeyDown(static_cast<std::uint32_t>(command))
+                            : tool->HandleDriveCommandKeyUp(static_cast<std::uint32_t>(command));
+        std::printf("udi cmd %d %s: %s\n", command, down ? "down" : "up", handled ? "handled" : "not handled");
+        Status("cmd");
+    } else if (verb == "mouse") {   // mouse X Y: the pointer moves over the view (the tool's OnMouseMove)
+        int x = 0, y = 0;
+        words >> x >> y;
+        if (cSC4ViewInputControlPlayerDrive* tool = Tool()) tool->OnMouseMove(x, y, 0);
+        float hit[3] = {0.0f, 0.0f, 0.0f};
+        const bool picked = CityViewPickTerrain(x, y, hit, false);
+        std::printf("udi mouse %d,%d: ground %s (%.1f, %.1f, %.1f)\n", x, y, picked ? "picked" : "none", hit[0], hit[1], hit[2]);
+    } else if (verb == "tanks") {   // tanks: every cSC4Tank of the vehicle manager (class, position, parts, saved part indices)
+        int count = 0;
+        if (cSC4AutomataManager* vehicles = VehicleManager())
+            for (IAutomataAutomaton* view : vehicles->Automata()) {
+                auto* tank = dynamic_cast<cSC4Tank*>(AutomatonOf(view));
+                if (!tank) continue;
+                ++count;
+                float p[3];
+                tank->GetPosition(p);
+                std::printf("udi tank %p class %08x state 0x%x pos (%.1f, %.1f, %.1f) models %zu turret %s barrel %s shot %s saved %d indices %d,%d\n",
+                            static_cast<void*>(tank), tank->GetGZCLSID(), tank->GetBehavior(), p[0], p[1], p[2], tank->Models().size(),
+                            tank->TurretModel() ? "yes" : "no", tank->BarrelModel() ? "yes" : "no", tank->ShotEffect() ? "yes" : "no",
+                            tank->IsSavedFlagSet() ? 1 : 0, tank->SavedTurretIndex(), tank->SavedBarrelIndex());
+            }
+        std::printf("udi tanks: %d\n", count);
     } else if (verb == "stop") {   // stop: what Escape does
         cSC4ViewInputControlPlayerDrive* tool = Tool();
         if (tool) tool->EndInput();

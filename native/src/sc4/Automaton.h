@@ -204,6 +204,10 @@ public:
     // SL::spLightingManager (no rotation flip).
     virtual void InitModelProcessor() {}
     virtual void LightModel() {}
+    // cS3DModelInstanceAnimated::SetOrientation(dir, up) (i386 vslot 0x58, 0x00138bde): the transform's rotation becomes
+    // cS3DTransform::SetRotation(dir, up) (z = dir, x = up x z, y = z x x); the translation stays. The tank aims its turret
+    // and barrel with it. The default (a model without a transform) does nothing.
+    virtual void SetOrientation(const cS3DVector3& direction, const cS3DVector3& up) { (void)direction; (void)up; }
 };
 
 // The cSC4ModelRegEffects object embedded at +0x290 (unrecovered neighbour).
@@ -524,9 +528,9 @@ public:
     virtual float GetSpeedModifier() const;                           // 0x420 @ 0x10010bb54
     static bool sGhostModelsEnabled;                                  // sbGhostModelsEnabled (i386 0xab77c0, on by default)
     IAutomatonModel* GhostModel() const { return ghost_; }
-    bool InitGhostModel();                                            // 0x428 @ 0x100108b64
-    bool ShutdownGhostModel();                                        // 0x430 @ 0x100108ee0
-    bool UpdateGhostModel();                                          // 0x438 @ 0x100108f8c
+    virtual bool InitGhostModel();                                    // 0x428 @ 0x100108b64 (cSC4Tank overrides the three)
+    virtual bool ShutdownGhostModel();                                // 0x430 @ 0x100108ee0
+    virtual bool UpdateGhostModel();                                  // 0x438 @ 0x100108f8c
 
     // ---- cIGZSerializable
     bool Write(cIGZOStream& stream) const override;                   // @ 0x100106266
