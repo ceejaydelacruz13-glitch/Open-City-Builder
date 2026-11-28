@@ -141,6 +141,13 @@ public:
         return LoadFsh(static_cast<std::uint32_t>((polluted ? 0x9187400 : 0x9187300) + zoom));
     }
     std::shared_ptr<sc4::TerrainTextureBinding> LoadLotTexture() override { return LoadFsh(0x912220f, 0x1abe787d); }
+    // Init (i386 0x004f74a4): spTextureBindingFactory vslot 0x14 with 0xa990b2f0 -> +0x88, the grid DrawGrid lays over the terrain
+    // (the FSH {0x7ab50e44, 0x1abe787d, 0xa990b2f0} in SimCity_2.dat).
+    std::shared_ptr<sc4::TerrainTextureBinding> LoadGridTexture() override { return LoadFsh(0xa990b2f0, 0x1abe787d); }
+    // The grid switch's preference: SL::spPreferences byte 1, read by Init when the view was not restored from a city file and
+    // written back by Shutdown (i386 0x004f74a4 / Shutdown).
+    bool PreferenceDisplayGrid() const override { return SL::spPreferences && SL::spPreferences[1] != 0; }
+    void StorePreferenceDisplayGrid(bool on) override { if (SL::spPreferences) SL::spPreferences[1] = on ? 1 : 0; }
     std::shared_ptr<sc4::IPixelBuffer> GetBuffer(std::uint32_t instance, int) override {
         std::vector<std::uint8_t> bytes;
         if (!LoadResourceBytes(kFshType, kFshGroup, instance, bytes)) return nullptr;
