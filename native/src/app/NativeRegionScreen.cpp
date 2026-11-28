@@ -500,6 +500,77 @@ public:
         region->DeleteCity(holder);   // the holder dangles from here (the region freed it)
         g_adapters.erase(object);     // the screen's adapter of the deleted city lets go of it
     }
+    // The import-city dialog's sources (i386 cSC4ImportCityDialog::GZOnAttach 0x002ec39c): every region's cities, the regions other
+    // than the active one Init'ed around GetAllCities, then the cities of the nation's download folder ("Downloads", string
+    // 0x2a8f9a7d) with their file paths.
+    std::vector<ImportCityGroup> ImportCityGroups() override {
+        std::vector<ImportCityGroup> groups;
+        cISC4Nation* nation = Nation();
+        if (!nation) return groups;
+        cISC4Region* active = nation->GetActiveRegion();
+        auto describe = [](cISC4RegionalCity* city, bool withPath) {
+            ImportCitySource source;
+            auto* concrete = Concrete(city);
+            cRZString text;
+            concrete->GetCityName(text);
+            source.name.assign(text.ToChar(), text.Strlen());
+            concrete->GetPosition(source.x, source.z);
+            concrete->GetCitySize(source.width, source.height);
+            if (withPath) {
+                cRZString path;
+                concrete->GetCitySaveFilePath(path);
+                source.path.assign(path.ToChar(), path.Strlen());
+            }
+            return source;
+        };
+        for (std::uint32_t i = 0; i < nation->GetRegionCount(); ++i) {
+            cISC4Region* region = nation->GetRegion(i);
+            if (!region) continue;
+            if (region != active) region->Init();
+            RegionCityList cities;
+            region->GetAllCities(cities);
+            ImportCityGroup group;
+            if (cIGZString* name = region->GetName()) group.name.assign(name->ToChar(), name->Strlen());
+            group.regionIndex = static_cast<int>(i);
+            for (auto& city : cities)
+                if (city.get()) group.cities.push_back(describe(city.get(), false));
+            groups.push_back(std::move(group));
+            if (region != active) region->Shutdown();
+        }
+        cRZString downloads;
+        if (!LoadLocalizedString(0x6a231eaa, 0x2a8f9a7d, downloads)) downloads = cRZString("Downloads");
+        ImportCityGroup group;
+        group.name.assign(downloads.ToChar(), downloads.Strlen());
+        if (cRZString* directory = nation->GetRegionDownloadDirectory()) {
+            RegionCityList cities;
+            cSC4Region::LoadCitiesFromDirectory(cities, *directory);
+            for (auto& city : cities)
+                if (city.get()) group.cities.push_back(describe(city.get(), true));
+        }
+        groups.push_back(std::move(group));
+        return groups;
+    }
+    // i386 GZOnCommand 0x4a560002 after the dialog: MoveCity from the chosen region, or the city read from its file.
+    bool ImportCity(const ImportCityChoice& choice, int toX, int toZ) override {
+        cISC4Nation* nation = Nation();
+        cISC4Region* active = nation ? nation->GetActiveRegion() : nullptr;
+        if (!active) return false;
+        if (choice.path.empty()) {
+            cISC4Region* source = nation->GetRegion(static_cast<std::uint32_t>(choice.regionIndex));
+            if (!source) return false;
+            if (source != active) source->Init();
+            cRZAutoRefCount<cISC4RegionalCity>* holder = source->GetCity(choice.x, choice.z);
+            return holder && holder->get() && active->MoveCity(source, holder->get(), toX, toZ);
+        }
+        cISC4RegionalCity* city = nullptr;
+        const cRZString path(choice.path.c_str());
+        IRegionHost* regionHost = RegionHost();   // SC4ReadRegionalCity
+        if (!regionHost || !regionHost->ReadRegionalCity(path, &city) || !city) return false;
+        Concrete(city)->SetCitySaveFilePath(path);
+        const bool moved = active->MoveCity(nullptr, city, toX, toZ);
+        city->Release();
+        return moved;
+    }
     bool LaunchRegionCityByName(const cRZString&, RegionCityRef*) override { return false; }
     void ClearRegionViewSlot() override {}
     std::uint32_t LaunchCityFromRegion(RegionCityRef* ref) override {

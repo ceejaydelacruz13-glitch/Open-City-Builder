@@ -4,6 +4,7 @@
 // (cSC4NewRegionDialog 0x002eb4e2.., SC4DisplayNewRegionDialog 0x002ebc24).
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -72,6 +73,52 @@ private:
     void EnableControls();                                                            // @ 0x002ec0be
     INewRegionNation* nation_;
 };
+
+// The import-city dialog's sources: every region's cities (cISC4Region vslot 0x44 GetAllCities, the other regions Init / Shutdown
+// around it) and, last, the cities in the nation's download folder (cSC4Region::LoadCitiesFromDirectory, region index -1, the
+// city's file path kept). A city's grid size is (1 << size code) in both directions (cISC4RegionalCity vslot 0x1c).
+struct ImportCitySource {
+    std::string name;      // cISC4RegionalCity vslot 0x84
+    int x = 0, z = 0;      // vslot 0x14 (its tile in the region)
+    int width = 0, height = 0;
+    std::string path;      // vslot 0x7c, for a downloaded city only
+};
+struct ImportCityGroup {
+    std::string name;      // the region's name (cISC4Region vslot 0xc); "Downloads" (string 0x2a8f9a7d) for the folder
+    int regionIndex = -1;  // -1: the download folder
+    std::vector<ImportCitySource> cities;
+};
+struct ImportCityChoice {
+    int regionIndex = -1;
+    int x = 0, z = 0;
+    std::string path;      // set for a downloaded city
+};
+
+// The import-city dialog (script 0x8a5ab1cd / window 0x0a5ba192, i386 cSC4ImportCityDialog 0x002eba76..): the tree view 0x1000
+// lists each source as a node with the folder icons (0x1441624a / 0x1441624b) and, under it, its cities of the tile's size
+// with the city icon (0x1441624c); the caption 0x2000 / 0x2001 / 0x2002 for a 1 / 2 / 4 cell tile shows. OK takes the selected
+// city (no city selected: the dialog answers 0).
+class cSC4ImportCityDialog final : public cSC4DialogWinProcBase {
+public:
+    cSC4ImportCityDialog(int width, int height, std::vector<ImportCityGroup> groups)
+        : cSC4DialogWinProcBase(0x8a5ab1cd, 0x0a5ba192, 0x1000), width_(width), height_(height), groups_(std::move(groups)) {}
+    void GZOnAttach() override;                                                       // @ 0x002ec39c
+    void GZOnOK() override;                                                           // @ 0x002ec946
+    void GZOnCancel() override { EndDialog(0); }                                      // @ 0x002eb4fe
+    const ImportCityChoice& Choice() const { return choice_; }
+
+private:
+    struct CityEntry {   // the tree node's user data (i386 CityEntry: region index, x, z, then the path)
+        ImportCityChoice choice;
+    };
+    int width_, height_;
+    std::vector<ImportCityGroup> groups_;
+    std::vector<std::unique_ptr<CityEntry>> entries_;
+    ImportCityChoice choice_;
+};
+
+// True with the chosen city (SC4DisplayImportCityDialog @ 0x002ebc9a).
+bool SC4DisplayImportCityDialog(cIGZWin* parent, int width, int height, std::vector<ImportCityGroup> groups, ImportCityChoice& choice);
 
 // A scripted message dialog (the app's quit / save questions): shows the window of script `instance` (id `windowId`)
 // modally and answers the id of the button that closed it.

@@ -340,6 +340,12 @@ public:
     virtual RegionCityRef* FindOrCreateCity(const RegionViewCity& city, bool create) = 0;
     // GetOrCreateRegionalCity(city, true) then the active region's DeleteCity (region vslot 0x38): the city and its save file go
     virtual void DeleteCity(const RegionViewCity& city) { (void)city; }
+    // The import-city dialog's sources (spSC4 vslot 0x88 the nation: every region's cities, the download folder's last).
+    virtual std::vector<ImportCityGroup> ImportCityGroups() { return {}; }
+    // The chosen city moved onto the tile at (toX, toZ) of the active region: from its region (nation vslot 0x2c, Init when not the
+    // active one, region vslot 0x2c GetCity) or read from its file (SC4ReadRegionalCity, SetFilePath vslot 0x80); the active
+    // region's vslot 0x40 MoveCity answers.
+    virtual bool ImportCity(const ImportCityChoice& choice, int toX, int toZ) { (void)choice; (void)toX; (void)toZ; return false; }
     virtual bool LaunchRegionCityByName(const cRZString& name, RegionCityRef* city) = 0;   // cISC4App vslot 0x68
     virtual void ClearRegionViewSlot() = 0;                                 // cISC4App vslot 0x138 -> +0x200
     virtual std::uint32_t LaunchCityFromRegion(RegionCityRef* city) = 0;    // cISC4App vslot 0x30

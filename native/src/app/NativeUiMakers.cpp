@@ -8,6 +8,7 @@
 #include "gz/WinScrollbar.h"
 #include "gz/WinScrollbar2.h"
 #include "gz/WinSpinner.h"
+#include "gz/WinTreeView.h"
 #include "rz/COMDirectors.h"
 
 namespace native {
@@ -28,6 +29,7 @@ void RegisterScriptControlMakers(cIGZWinMgr* mgr) {
     gz::RegisterDirectorMaker("cGZWinScrollbar", +[]() -> cIGZUnknown* { return MakeControl<gz::cGZWinScrollbar>(); });
     gz::RegisterDirectorMaker("cGZWinScrollbar2", +[]() -> cIGZUnknown* { return MakeControl<gz::cGZWinScrollbar2>(); });
     gz::RegisterDirectorMaker("cGZWinMsgBox", +[]() -> cIGZUnknown* { return MakeControl<gz::cGZWinMsgBox>(); });
+    gz::RegisterDirectorMaker("cGZWinTreeView", +[]() -> cIGZUnknown* { return MakeControl<gz::cGZWinTreeView>(); });   // 0x3ae8bae1: the import city list
 }
 
 // RZ::WCM()->CreateCtrl: the control manager's creators and stock classes (null without a control manager).

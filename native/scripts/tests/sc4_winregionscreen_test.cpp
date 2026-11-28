@@ -21,6 +21,11 @@
 #include "fake_winmgr2.h"
 #include "sc4/WinRegionScreen.h"
 
+// The import city confirmation (sc4/SC4UI.cpp, not linked here): answered "no", so a replace is never confirmed.
+namespace nSC4UI {
+bool GenericConfirmationDialog(const cIGZString&, const cIGZString&, const cIGZString*, const cIGZString*) { return false; }
+}  // namespace nSC4UI
+
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
 using namespace sc4;

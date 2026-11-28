@@ -755,6 +755,9 @@ void InstallRegionServices(cSC4App& app, const RegionCallbacks& callbacks) {
     SetNationHost(&g_nationHost);
     SetRegionHost(&g_regionHost);
     SetRegionalCityHost(&g_cityHost);
+    // The connections' cell conversion is cSC4NeighborsSimulator's static in the original, needed on the region screen too
+    // (an imported city's SetPosition repairs its connections), not only once a city's simulators are up.
+    sc4::SetNeighborConnectionHost(&g_connectionHost);
     auto& services = sc4::GetSaveGameServices();
     services.createCitySegment = []() -> cIGZPersistDBSegment* {
         auto* segment = new sc4::cSC4DBSegment();

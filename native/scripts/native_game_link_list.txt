@@ -236,6 +236,8 @@ src/sc4/WinRegionScreen.cpp
 src/sc4/WinSplashScreen.cpp
 src/gz/LegacyControl.cpp
 src/gz/LegacyControlGrid.cpp
+src/gz/LegacyControlTreeView.cpp
+src/gz/WinTreeView.cpp
 src/gz/ScriptableControlSet.cpp
 src/gz/UIScriptService.cpp
 src/dbpf/DBPFReader.cpp
@@ -793,6 +795,7 @@ src/sc4/TileRules.cpp
 src/sc4/NetworkPreview.cpp
 src/gz/LegacyControlListBox.cpp
 src/sc4/RegionDialogs.cpp
+src/sc4/ImportCityDialog.cpp
 src/gz/WinListBox.cpp
 src/gz/WinLineInput.cpp
 src/gz/WinScrollbar2.cpp

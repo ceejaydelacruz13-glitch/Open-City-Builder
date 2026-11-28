@@ -1278,6 +1278,27 @@ bool cSC4WinRegionScreen::GZOnCommand(std::uint32_t command, std::uint64_t param
         host->ReloadRegion();                           // cISC4App vslot 0x30 (0): back to a fresh region view
         return true;
     }
+    case 0x4a560002: {   // import / reclaim a city onto the selected tile (i386 GZOnCommand 0x001a5274 l.35-104)
+        RegionViewCity* selected = view_ ? view_->GetSelectedCity() : nullptr;
+        if (!selected || !host) return true;
+        if (GetOrCreateRegionalCity(*selected, false) != nullptr) {   // a city is there: confirm replacing it
+            static constexpr std::uint32_t kImportCityCaptionIDs[3] = {0x6a7a268a, 0xaa7a26bf, 0xaa7a26ce};   // by size code
+            cSLString title(0x6a231eaa, kImportCityCaptionIDs[selected->size < 3 ? selected->size : 0], true);
+            cSLString text(0x0a554ae8, 0x4aa59e23, true), okText(0x6a231eaa, 0xea8dfc1b, true);
+            if (!nSC4UI::GenericConfirmationDialog(title, text, &okText, nullptr)) return true;
+        }
+        const int size = 1 << (selected->size & 0x1f);
+        ImportCityChoice choice;
+        if (!SC4DisplayImportCityDialog(this, size, size, host->ImportCityGroups(), choice)) return true;
+        if (getenv("SC4_DEBUG"))
+            fprintf(stderr, "region screen: import city from region %d at %d,%d%s%s onto %d,%d\n", choice.regionIndex, choice.x, choice.z,
+                    choice.path.empty() ? "" : " file ", choice.path.c_str(), selected->x, selected->z);
+        if (host->ImportCity(choice, selected->x, selected->z)) {
+            SetUserPreferencesToCurrentPosition();
+            host->ReloadRegion();   // spSC4 vslot 0x30 (0)
+        }
+        return true;
+    }
     case 0x4a560003: {   // delete city: after the confirmation the city goes and its tile shows the default pictures
         if (!SC4DisplayDeleteCityDialog(this)) return true;
         RegionViewCity* selected = view_ ? view_->GetSelectedCity() : nullptr;
