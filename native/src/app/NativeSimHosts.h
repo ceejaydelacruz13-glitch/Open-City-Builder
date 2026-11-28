@@ -2,6 +2,6 @@
 #pragma once
 
 namespace native {
-void InstallNativeSimHosts();   // after InstallCityProbeBindings, before the city's components are created
+void InstallNativeSimHosts();   // before the city's components are created
 float NativeResidentialWorkforcePercent(int x, int z);   // residential simulator slot 30 (a lot's commuter share)
 }

@@ -209,13 +209,15 @@ void NativeZoneRect(int type, int x0, int z0, int x1, int z1) {
     sc4::SC4Rect<int> rect;
     rect.x0 = std::min(x0, x1); rect.z0 = std::min(z0, z1); rect.x1 = std::max(x0, x1); rect.z1 = std::max(z0, z1);
     sc4::SC4CellRegion<int> region = sc4::SC4CellRegion<int>::Make(rect, true);
+    const long long fundsBefore = Budget() ? static_cast<long long>(Budget()->GetTotalFunds()) : 0;
     const bool placed = tool->PlaceZone(type, region, false, false, nullptr, nullptr);
+    const long long fundsAfter = Budget() ? static_cast<long long>(Budget()->GetTotalFunds()) : 0;
     int zoned = 0;
     if (sc4::cSC4ZoneManager* zones = Zones())
         for (int x = rect.x0; x <= rect.x1; ++x)
             for (int z = rect.z0; z <= rect.z1; ++z) zoned += zones->GetZoneType(x, z) == type;
-    std::printf("zonerect: type %d (%d,%d)-(%d,%d) %s, %d cells now of that type\n", type, rect.x0, rect.z0, rect.x1, rect.z1,
-                placed ? "placed" : "refused", zoned);
+    std::printf("zonerect: type %d (%d,%d)-(%d,%d) %s, %d cells now of that type, funds %lld -> %lld\n", type, rect.x0, rect.z0, rect.x1,
+                rect.z1, placed ? "placed" : "refused", zoned, fundsBefore, fundsAfter);
     tool->Release();
 }
 

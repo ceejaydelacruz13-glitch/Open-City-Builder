@@ -2,13 +2,16 @@
 #pragma once
 #include <cstdint>
 
-namespace sc4 { class cSC4City; class cSC4Lot; class cISC4Occupant; }
+namespace sc4 { class cSC4City; class cSC4Lot; class cISC4Occupant; class IZoneManagerHost; }
 
 namespace native {
 
 // Installs both on the loaded city and initialises its zone developer; true when it came up.
 // The zone developer's and the lots' services (before the city initializes its components).
 void InstallZoneDeveloperServices();
+// The zone manager's host (cell counts, the zone tunables exemplar, the stream services); NativeSimHosts installs it in
+// gzcom::GetSimHosts() before the city creates its zone manager.
+sc4::IZoneManagerHost* NativeZoneManagerHost();
 bool InstallZoneDeveloperHost(sc4::cSC4City* city);
 
 // The network types (bit n = network type n) of the first network occupant on a city cell; 0 when the cell has none.

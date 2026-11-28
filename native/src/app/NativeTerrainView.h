@@ -5,12 +5,15 @@
 #include <cstdint>
 
 namespace gd { class cIGZGDriver; }
-namespace sc4 { class cSC43DRender; class cSTETerrain; }
+namespace sc4 { class cSC43DRender; class cSTETerrain; class ITerrainViewHost; }
 
 namespace native {
 
 // Creates the terrain view for `terrain` and registers its terrain and water passes with the renderer.
 bool AttachTerrainView(sc4::cSC43DRender& render, sc4::cSTETerrain& terrain, gd::cIGZGDriver* driver);
+// The terrain view's host (lighting, terrain and water textures): the one AttachTerrainView's view uses, and the host of a view the
+// GZCOM creator makes (gzcom::GetSimHosts().terrainView, the view a city file holds).
+sc4::ITerrainViewHost* NativeTerrainViewHost();
 // Takes the current terrain view out of reach (picks, culling) when its city goes; released once the next city links its own.
 void DetachTerrainView();
 // The terrain view's draw-frustum culling of the last frame (cSTETerrainView3D::GetCullingInfo: rows are z cells, colStart[z]..colEnd[z]

@@ -36,8 +36,8 @@
 #include "sc4/cSC4City.h"
 #include "sc4/cSC4ZoneManager.h"
 #include "sc4/cSTETerrain.h"
+#include "gz/SimHostRegistry.h"
 
-namespace sc4 { void SetCityProbeWealthHost(IWealthHost* host); }   // tools/city_probe_bindings.cpp: the host saved requesters get
 
 namespace native {
 namespace {
@@ -319,7 +319,7 @@ bool NativeAddPropRequester(cIGZUnknown* requester) {
 
 void InstallPropDeveloperHost() {
     sc4::SetPropDeveloperHost(&g_host);
-    sc4::SetCityProbeWealthHost(&g_wealth);
+    gzcom::GetSimHosts().wealth = &g_wealth;   // the requesters a city file holds (GZCOM creator 0x89c49986)
 }
 
 // The kit's `propdev`: the developer's lists, the night flag, and per list how many props are in state 1 / shown (all four

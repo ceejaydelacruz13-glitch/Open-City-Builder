@@ -52,7 +52,6 @@ cIGZSerializable* CreateCityProbeSerializable5(std::uint32_t classId);
 cIGZSerializable* CreateCityProbeSerializable6(std::uint32_t classId);
 cIGZSerializable* CreateCityProbeSerializable7(std::uint32_t classId);
 cIGZSerializable* CreateCityProbeSerializable8(std::uint32_t classId);
-void InstallCityProbeBindings();                                          // city_probe_bindings.cpp
 
 namespace native {
 void SetTerrainHostCity(cISC4City* city);   // NativeTerrainHost.cpp
@@ -351,8 +350,7 @@ void InstallCityServices(cSC4App& app) {
     RegisterExemplarFactories();
     InstallStubHosts();
     InstallAdvisorHosts();              // the advisor system, advisors, advices and the scripts' advice API
-    InstallCityProbeBindings();
-    InstallNativeSimHosts();            // land value (more simulators move off the probe bindings here)
+    InstallNativeSimHosts();            // every simulator host the GZCOM creators hand out (gzcom::GetSimHosts) and the dispatch host
     InstallLotConstructionHosts();      // the lot developer's terrain host and construction services
     InstallPropHosts();                 // the prop catalogue and the props' occupant manager
     InstallBuildingDevelopmentHost();   // the real hosts replace the generated stubs before the components Init

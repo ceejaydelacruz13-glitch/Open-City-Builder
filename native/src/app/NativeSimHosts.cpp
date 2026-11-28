@@ -20,6 +20,7 @@
 #include "app/NativeTraffic.h"
 #include "app/NativeRegion.h"
 #include "app/NativeZoneDeveloperHost.h"
+#include "app/NativeTerrainView.h"
 #include "gz/SimHostRegistry.h"
 #include "gz/cGZPersistResourceManager.h"
 #include "rz/cRZMessage2Standard.h"
@@ -829,6 +830,8 @@ void InstallNativeSimHosts() {
     hosts.police = &g_police;
     hosts.residential = &g_residential;
     hosts.commercial = &g_commercial;
+    hosts.zoneManager = NativeZoneManagerHost();     // app/NativeZoneDeveloperHost.cpp
+    hosts.terrainView = NativeTerrainViewHost();     // app/NativeTerrainView.cpp
     hosts.demolition = NativeDemolitionHost();
     InstallNativeTrafficHost();
     InstallNeighborHosts();

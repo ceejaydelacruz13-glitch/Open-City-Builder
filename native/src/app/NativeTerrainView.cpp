@@ -399,9 +399,15 @@ bool TerrainViewCullingInfo(int& rowBegin, int& rowEnd, const std::int32_t*& col
     return colStart && colEnd;
 }
 
+namespace {
+ViewHost g_viewHost;
+}  // namespace
+
+sc4::ITerrainViewHost* NativeTerrainViewHost() { return &g_viewHost; }
+
 bool AttachTerrainView(sc4::cSC43DRender& render, sc4::cSTETerrain& terrain, gd::cIGZGDriver* driver) {
     g_driver = driver;
-    static ViewHost host;
+    ViewHost& host = g_viewHost;
     host.SetTerrain(&terrain);
     if (std::getenv("SC4_DEBUG")) {
         for (int t = 0; t < 5; ++t) std::fprintf(stderr, "terrain type %d uses %zu textures\n", t, sc4::cSTETerrain::TexturesUsedInTerrainType(t).size());

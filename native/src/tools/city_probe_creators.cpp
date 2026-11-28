@@ -176,11 +176,6 @@ cIGZSerializable* CreateCityProbeSerializable(std::uint32_t classId) {
         }
 
         // ---- COM-compatible, host-driven -----------------------------------------------------------
-        case 0x89c49986: {  // cSC4WealthRequester(IWealthHost*, cRZRandom*)
-            auto* object = new cSC4WealthRequester(CityProbeWealthHost(), new cRZRandom(1));
-            object->AddRef();
-            return object;
-        }
         case 0xc990c0a4: {  // cSC4NeighborsSimulator(INeighborsHost*)
             // the native game installs a real host (app/NativeRegion.cpp InstallNeighborHosts): then the simulator uses it
             auto* object = new cSC4NeighborsSimulator(sc4::NeighborsHost() ? nullptr : CityProbeNeighborsHost());

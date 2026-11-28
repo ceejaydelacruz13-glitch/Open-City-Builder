@@ -50,6 +50,8 @@
 #include "sc4/cSC4City.h"
 #include "sc4/cSC4ZoneManager.h"
 #include "sc4/cSTETerrain.h"
+#include "sc4/Exemplar.h"
+#include "gz/cGZPersistResourceManager.h"
 #include "sc4/SurfaceWater.h"
 
 namespace native {
@@ -559,7 +561,50 @@ struct LotHost final : ILotHost {
     cIGZUnknown* LotSerializable(cSC4Lot* lot) override { return native::LotSerializable(lot); }
 } g_lotHost;
 
+// The zone manager's host (cSC4ZoneManager, created by the GZCOM creator from gzcom::GetSimHosts().zoneManager).
+class ZoneManagerHost final : public IZoneManagerHost {
+public:
+    // Init (i386 0x0013165e): SL::spCity vslots 0x174 / 0x178 CellCountX / CellCountZ.
+    int CityCellsX() override { cSC4City* city = CurrentCity(); return city ? city->CellCountX() : 0; }
+    int CityCellsZ() override { cSC4City* city = CurrentCity(); return city ? city->CellCountZ() : 0; }
+    // ReadSimulatorTunableValues (i386 0x0012fd68): SL::spRM vslot 0xc GetResource(key, 0xa52160f5) -> the exemplar's
+    // property holder (vslot 0x18). The original releases the exemplar once the values are copied; the manager takes them
+    // out in the same call, so the host keeps the one reference until the next ask.
+    cISCPropertyHolder* GetTunables(const cGZPersistResourceKey& key) override {
+        if (held_) { held_->Release(); held_ = nullptr; }
+        void* raw = nullptr;
+        if (!SL::spRM || !SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
+        held_ = static_cast<cISCResExemplar*>(raw);
+        if (std::getenv("SC4_ZONEDEBUG")) std::fprintf(stderr, "zone manager: tunables %08x read\n", key.instance);
+        return held_->AsISCPropertyHolder();
+    }
+    cIGZMessageServer2* MessageServer() override { return SL::spMS2; }   // Init: kSC4MessageInsertOccupant 0x99ef1142
+    // DoMessage: QueryInterface(0xa821ef94) as cISC4NetworkOccupant, slot 9 HasAnyNetworkFlag.
+    int NetworkOccupantHasAnyFlag(cISC4Occupant* occupant, std::uint32_t flags) override {
+        auto* network = dynamic_cast<cSC4NetworkOccupant*>(occupant);
+        return network ? (network->HasAnyNetworkFlag(flags) ? 1 : 0) : -1;
+    }
+    // Write (i386 0x00130b..): the references Init took (+0x1c city, +0x20 occupant manager, +0x24 terrain, +0x28 pollution
+    // simulator, +0x2c budget simulator), each through SC4WriteGZSerializable.
+    cIGZUnknown* GetServiceForStream(int index) override {
+        cSC4City* city = CurrentCity();
+        if (!city) return nullptr;
+        switch (index) {
+        case 0: return static_cast<cISC4City*>(city);
+        case 1: return city->GetComponent(CityComponent::OccupantManager);
+        case 2: return city->GetComponent(CityComponent::Terrain);
+        case 3: return city->GetComponent(CityComponent::PollutionSimulator);
+        case 4: return city->GetComponent(CityComponent::BudgetSimulator);
+        default: return nullptr;
+        }
+    }
+private:
+    cISCResExemplar* held_ = nullptr;
+} g_zoneManagerHost;
+
 }  // namespace
+
+sc4::IZoneManagerHost* NativeZoneManagerHost() { return &g_zoneManagerHost; }
 
 // Every network occupant of the cell counts (a pipe or power line can share the cell with the road; Mac i386
 // cSC4Lot::CalculateRoadAccess walks all of them).

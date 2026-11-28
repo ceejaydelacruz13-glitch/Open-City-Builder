@@ -16,7 +16,6 @@ class IClockHost;
 
 IDemolitionHost* CityProbeDemolitionHost();
 ICrimeHost* CityProbeCrimeHost();
-IWealthHost* CityProbeWealthHost();
 INeighborsHost* CityProbeNeighborsHost();
 IWeatherHost* CityProbeWeatherHost();
 ICommercialHost* CityProbeCommercialHost();
