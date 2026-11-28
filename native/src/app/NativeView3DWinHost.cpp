@@ -9,6 +9,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "gz/GimexFactory.h"
 #include "sc4/cSTETerrainView3D.h"
 #include "sc4/ViewInputControlLevelTerrain.h"
 #include "sc4/View3DWin.h"
@@ -372,6 +373,18 @@ private:
 };
 
 struct StubView3DWin final : IView3DWinHost {
+    void PluginDirectory(cRZString& out) override {   // cISC4App vslot 0xd4
+        cSC4App* app = BootApplication();
+        if (app) app->GetPluginDirectory(out); else out = cRZString("");
+    }
+    cIGZBuffer* LoadBackgroundImage(const cRZString& path) override {   // the view's image factory, vslot 0x10, color type 8
+        auto* factory = new cGZGimexFactory();
+        factory->AddRef();
+        cIGZBuffer* picture = nullptr;
+        if (!factory->LoadFromFile(path, &picture, 8)) picture = nullptr;
+        factory->Release();
+        return picture;
+    }
     View3DNotifications notifications_;
     cIGZMessageServer2* MessageServer2() override { return SL::spMS2; }   // SL::spMS2: erosion, view filter / level and tool changes
     void ViewObjectsLoaded(void* camera, void* render, void* modelMaker, void* simulator) override {

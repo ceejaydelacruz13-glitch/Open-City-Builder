@@ -2,6 +2,8 @@
 #include "platform/CrashLog.h"
 #include "sc4/ViewInputControlCitySituations.h"
 #include "sc4/View3DWin.h"
+#include "rz/cRZFile.h"
+#include "rz/cRZDirectory.h"
 #include "sc4/CoverageRadiusEffectHelper.h"
 #include "sc4/OccupantFilters2.h"
 #include "platform/Unwired.h"
@@ -3631,6 +3633,7 @@ bool cSC4View3DWin::DoMessage(cIGZMessage2* message) {
 // subscribes in its Init, later than the view.
 void cSC4View3DWin::DoPreCityInit() {
     if (host_) host_->PreCityInit();
+    AddBackgroundImageToRenderer();   // i386 0x0052831a: once the renderer is up, before the progress caption
     if (progressScreen_ && host_) {
         cRZString title;
         if (!viewStateUnread_) {
@@ -3766,6 +3769,48 @@ void cSC4View3DWin::UpdateMissionProgress(cIGZUnknown* mission, std::uint32_t st
     }
     FitMissionSummary(summary, progressText, progress.Strlen() != 0);
 }
-void cSC4View3DWin::AddBackgroundImageToRenderer() { if (host_) host_->AddBackgroundImage(); }            // 0x100787334
+// The player's own background picture behind the city (i386 0x005232b4): in the plug-in folder, "Background2D" with one of
+// the picture extensions (one picture for every zoom), else "Background3D<zoom>" (one per zoom level, the digit is the
+// camera's zoom); only a square picture with a power-of-two side is taken. The first kind found is kept for the view's life.
+// The renderer gets it as its background picture, visible behind the 3-D scene for the 3-D kind.
+bool cSC4View3DWin::AddBackgroundImageToRenderer() {
+    if (!host_) return false;
+    static const char* const kExtensions[] = {".bmp", ".jpg", ".png", ".gif", ".tga", ""};
+    cRZString folder;
+    host_->PluginDirectory(folder);
+    cIGZBuffer* picture = nullptr;
+    // tries each extension in turn; the original walks its table until a picture loads, guarded only by the ".*" match
+    // (the empty last entry is the name alone)
+    auto find = [&](const std::string& stem) {
+        if (!cRZDirectory::DoesAnyEntryExistThatMatchesPattern(cRZString((stem + ".*").c_str()))) return;
+        for (const char* extension : kExtensions) {
+            const cRZString path((stem + extension).c_str());
+            if (!cRZFile::FileExists(path)) continue;
+            picture = host_->LoadBackgroundImage(path);
+            if (!picture) continue;
+            const std::uint32_t width = picture->Width(), height = picture->Height();   // vslots 0x24 / 0x28
+            if (width == height && (width & (width - 1)) == 0) return;
+            picture->Release();
+            picture = nullptr;
+        }
+    };
+    const std::string base = folder.ToChar();
+    if (backgroundKind_ != 2) {
+        find(base + "Background2D");
+        if (picture && backgroundKind_ == 0) backgroundKind_ = 1;
+    }
+    if (backgroundKind_ != 1 && !picture) {
+        const int zoom = cameraControl_ ? cameraControl_->Zoom() : 0;   // camera control i386 +0x108
+        find(base + "Background3D" + static_cast<char>('0' + zoom));
+        if (picture && backgroundKind_ == 0) backgroundKind_ = 2;
+    }
+    if (!picture) return false;
+    const bool set = renderer_ && renderer_->SetBackgroundPicture(picture, backgroundKind_ == 2);   // cISC43DRender vslot 0xd4
+    if (std::getenv("SC4_DEBUG"))
+        std::fprintf(stderr, "view: background picture kind %d %ux%u, renderer %s\n", backgroundKind_, picture->Width(), picture->Height(),
+                     !renderer_ ? "not up yet" : set ? "took it" : "refused it");
+    picture->Release();
+    return true;
+}
 
 }  // namespace sc4

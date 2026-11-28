@@ -117,6 +117,7 @@ public:
     void* GetDrawContext() override { return render_->GetDrawContext(); }
     void* GetCamera() override { return render_->GetCamera(); }
     void ForceFullRedraw() override { render_->ForceFullRedraw(); }
+    bool SetBackgroundPicture(cIGZBuffer* picture, bool visible) override { return render_->SetBackgroundPicture(picture, visible); }
     void Draw() override {
         // The window manager's 2-D drawing leaves its clip as the driver viewport and its own state on the device: hand the
         // device to the 3-D renderer for the frame (full viewport) and give it back afterwards.

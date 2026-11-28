@@ -427,6 +427,7 @@ public:
     virtual bool SetZoomAndRotation(int zoom, int rotation) = 0;   // vslot 0x148
     virtual bool PickTerrain(int x, int y, float* out3, bool always, bool arg5) = 0;   // vslot 0x1e8
     virtual bool Pick(int x, int y, cISC4OccupantFilter* filter, s3d::cIS3DModelInstance*& model) = 0;   // vslot 0x200
+    virtual bool SetBackgroundPicture(cIGZBuffer*, bool) { return false; }   // vslot 0x1a8 (i386 0xd4)
     // cISC43DRender vslots 0x40 / 0x48 (the SC4ViewUtilities / IS4LightingManager objects): what SL::OnView3DInit
     // stores in SL::spViewUtilities and SL::spLightingManager. A host renderer adapter answers them; null otherwise.
     virtual SC4ViewUtilities* ViewUtilities() { return nullptr; }
@@ -733,7 +734,10 @@ public:
         cRZString progress;               // GetProgressText(GetCurrentTargetIndex())
     };
     virtual bool MissionPanelStateNow(MissionPanelState& out) { (void)out; return false; }
-    virtual void AddBackgroundImage() { SC4_UNWIRED("IView3DWinHost::AddBackgroundImage: the background image is not added to the renderer (0x100787334)"); }                                // AddBackgroundImageToRenderer
+    // AddBackgroundImageToRenderer's services: the app's plug-in folder (cISC4App vslot 0xd4 GetPluginDirectory) and a picture
+    // loaded as color type 8 (the view's image factory, i386 +0x168 vslot 0x10); a counted reference, null when it fails.
+    virtual void PluginDirectory(cRZString& out) { out = cRZString(""); }
+    virtual cIGZBuffer* LoadBackgroundImage(const cRZString&) { return nullptr; }
     // --- HandleButtonActivated's services
     virtual void PlayUISound(std::uint32_t sound) { (void)sound; }      // SL::spSS vslot 0x50(1, sound, 0, 0, 0) (AddRef / Release around it)
     virtual bool SignsAndLabelsVisible() { return true; }               // SL::spPropDeveloper vslot 0x50 AreSignsAndLabelsVisible
@@ -1024,7 +1028,7 @@ public:
     void UpdateAmbientLightLevel();                                // @ 0x100788bfc (PARTIAL: host)
     void UpdateMayorRatingBar();                                   // @ 0x100788084 (PARTIAL: host)
     void UpdateMissionProgress(cIGZUnknown* mission, std::uint32_t state);   // @ 0x100787b66 (i386 0x005285e6)
-    void AddBackgroundImageToRenderer();                           // @ 0x100787334 (PARTIAL: host)
+    bool AddBackgroundImageToRenderer();                           // @ 0x100787334 (i386 0x005232b4)
     // --- the panel commands (PARTIAL: the menu builders behind HandleButtonActivated / DoPanelCommandGUI)
     void HandleButtonActivated(cIGZWin* window, cGZMessage& message);   // @ 0x10078afde (PARTIAL)
     void DoPanelCommandGUI(std::uint32_t command);                 // @ 0x10078c2dc (PARTIAL)
@@ -1048,6 +1052,7 @@ protected:
     float frameTimeThreshold_ = 0.0f;                   // +0x198 seconds
     cRZTimer frameTimer_{cRZTimer::kMicroseconds};      // +0x1a0
     std::uint8_t focusState_ = 0;                       // +0x1b8
+    int backgroundKind_ = 0;                            // i386 +0x170: the player's background picture, 0 not found yet, 1 2-D, 2 3-D
     std::uint32_t lastMessageModifiers_ = 0;            // +0x1bc
     cIGZWinKeyAccelerator* keyAccelerator_ = nullptr;   // +0x1c0 (referenced)
     std::uint16_t unknown1c8_ = 0x0100;                 // +0x1c8 (bytes 0x00, 0x01)
