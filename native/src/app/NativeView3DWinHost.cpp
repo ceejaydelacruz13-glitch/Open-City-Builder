@@ -27,6 +27,7 @@
 #include "sc4/AdvisorUIImageWinProc.h"
 #include "sc4/Advisor.h"
 #include "sc4/AnimationTickManager.h"
+#include "sc4/ViewInputControlGameOfLife.h"
 #include "sc4/DrawContext.h"
 #include "sc4/Render3D.h"
 #include "app/NativeAnimationCoordinator.h"
@@ -107,6 +108,9 @@ namespace native { void GoToNextDisaster(); bool NativeDisasterOngoing(); }   //
 #include "app/NativeDisasterTools.h"
 namespace native {
 extern sc4::cSTETerrainView3D* g_terrainView;   // NativeTerrainView.cpp
+sc4::IWinMapViewMarkedCells* NativeCreateMarkedCells();          // app/NativeMarkedCells.cpp
+bool NativeAddMarkedCells(sc4::IWinMapViewMarkedCells* cells);
+bool NativeRemoveMarkedCells(sc4::IWinMapViewMarkedCells* cells);
 sc4::INewsTickerWindow* CreateNewsTickerWindow();     // app/NativeWinHtml.cpp
 void ShutdownNewsTickerWindow(cIGZUnknown* proc);
 sc4::IAdvisorPopupQueue* CreateAdvisorPopupQueue();
@@ -135,6 +139,39 @@ public:
     bool ShowSelection(bool show) override { return g_terrainView ? g_terrainView->SetAutomaticCellCursorUpdateStatus(show) : false; }
 } g_levelTerrainHost;
 struct LevelTerrainHostInstaller { LevelTerrainHostInstaller() { sc4::SetLevelTerrainHost(&g_levelTerrainHost); } } g_levelTerrainHostInstaller;
+
+// The GOL cheat's tool (sc4/ViewInputControlGameOfLife.h): the city's terrain and terrain view, the marked-cell view the data
+// maps use (app/NativeMarkedCells.cpp), the animation tick manager and the city view.
+class GameOfLifeHost final : public sc4::IGameOfLifeHost {
+public:
+    float TerrainCellWidth() override { return sc4::cSTETerrain::CellWidth(); }
+    std::uint32_t TerrainCellCountX() override { sc4::cSTETerrain* t = Terrain(); return t ? t->CellCountX() : 0; }
+    std::uint32_t TerrainCellCountZ() override { sc4::cSTETerrain* t = Terrain(); return t ? t->CellCountZ() : 0; }
+    void SetAutomaticCellCursorUpdate(bool on) override { if (g_terrainView) g_terrainView->SetAutomaticCellCursorUpdateStatus(on); }
+    sc4::IWinMapViewMarkedCells* CreateMarkedCells() override { return NativeCreateMarkedCells(); }
+    void AddMarkedCellsView(sc4::IWinMapViewMarkedCells* cells) override { NativeAddMarkedCells(cells); }
+    void RemoveMarkedCellsView(sc4::IWinMapViewMarkedCells* cells) override { NativeRemoveMarkedCells(cells); }
+    void ReleaseMarkedCells(sc4::IWinMapViewMarkedCells* cells) override { delete cells; }   // the port's view is not counted
+    void AddTickTarget(cIGZMessageTarget2* target, std::uint32_t flags) override {
+        if (sc4::cSC4AnimationTickManager* atm = AnimationTickManager()) atm->AddTickableObject(target, flags);
+    }
+    void RemoveTickTarget(cIGZMessageTarget2* target, std::uint32_t flags) override {
+        if (sc4::cSC4AnimationTickManager* atm = AnimationTickManager()) atm->RemoveTickableObject(target, flags);
+    }
+    bool PickTerrain(int x, int y, float out[3], bool useWater) override {
+        sc4::cSC4View3DWin* view = CityView3DWin();
+        return view && view->PickTerrain(x, y, out, useWater);
+    }
+    void ClearCursorText(std::uint32_t id) override { if (sc4::cSC4View3DWin* view = CityView3DWin()) view->ClearCursorText(id); }
+    void LoadString(std::uint32_t group, std::uint32_t instance, cRZString& out) override { LoadLocalizedString(group, instance, out); }
+private:
+    sc4::cSTETerrain* Terrain() {
+        sc4::cSC4City* city = HostCity();
+        cIGZUnknown* object = city ? city->GetComponent(sc4::CityComponent::Terrain) : nullptr;
+        return object ? dynamic_cast<sc4::cSTETerrain*>(object) : nullptr;
+    }
+} g_gameOfLifeHost;
+struct GameOfLifeHostInstaller { GameOfLifeHostInstaller() { sc4::SetGameOfLifeHost(&g_gameOfLifeHost); } } g_gameOfLifeHostInstaller;
 }  // namespace
 // The city view's control stack for the MySim tools (NativeMySim.cpp): spView3D vslot 0x60 current, 0x64 set, 0x68 remove.
 sc4::cSC4ViewInputControl* NativeViewCurrentControl() {
@@ -621,6 +658,7 @@ struct StubView3DWin final : IView3DWinHost {
     cSC4ViewInputControl* CreateLabelTool() override { return native::CreateLabelTool(); }   // NativeSignLabel.cpp
     cSC4ViewInputControl* CreateSignLabelDemolishTool() override { return native::CreateSignLabelDemolishTool(); }   // NativeSignLabel.cpp
     cSC4ViewInputControl* CreateObliterateCityTool() override { return native::CreateObliterateCityTool(); }   // NativeObliterate.cpp
+    cSC4ViewInputControl* CreateGameOfLifeTool() override { return new sc4::cSC4ViewInputControlGameOfLife(); }
     cSC4ViewInputControl* CreateFloraTool(std::uint32_t type) override { return native::CreateFloraTool(type); }
     cSC4ViewInputControl* CreateNetworkIntxTool(std::uint32_t rule) override { return native::CreateNetworkIntxTool(rule); }   // the puzzle pieces
     bool CursorOverView(cIGZWin* view, int& x, int& y) override {

@@ -3520,10 +3520,19 @@ bool cSC4View3DWin::ProcessCheatCode(std::uint32_t id, const cRZCmdLine& line) {
         }
         return true;
     }
+    case kCheatGameOfLife: {   // "GOL": a game of life over the city cells
+        cSC4ViewInputControl* tool = host_ ? host_->CreateGameOfLifeTool() : nullptr;
+        if (tool) {
+            tool->AddRef();
+            SetCurrentViewInputControl(tool, 2);
+            tool->Release();
+        }
+        return true;
+    }
     default:
-        // GOL (cSC4ViewInputControlGameOfLife), Recorder (cSC4WinAnimationRecorder) and toll are not ported yet.
-        if (id == kCheatGameOfLife || id == kCheatAnimationRecorder || id == kCheatTollBooth)
-            SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: GOL / Recorder / toll cheats not ported");
+        // Recorder (cSC4WinAnimationRecorder) and toll (cSC4ViewInputControlTollBooth) are not ported yet.
+        if (id == kCheatAnimationRecorder || id == kCheatTollBooth)
+            SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: Recorder / toll cheats not ported");
         return false;
     }
 }

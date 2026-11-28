@@ -180,6 +180,10 @@ public:
     // SetMarkedCells<SC4Point<int>> (i386 0x0069108c): clear, then add.
     virtual void SetMarkedCells(const std::vector<WinMapCell>& cells) { ClearMarkedCells(); AddMarkedCells(cells); }
     virtual void SetCellColors(const std::vector<std::uint32_t>& colors) = 0;   // 0x10077c40e
+    // SetCellColor (i386 0x0051b182): one colour for every cell (RGBA floats through ColorToColorARGB8); the per-cell colours go.
+    virtual void SetCellColor(const float rgba[4]) = 0;
+    // AddMarkedCell (i386 0x0051af3e): one more cell.
+    virtual void AddMarkedCell(int x, int z) { AddMarkedCells({WinMapCell{x, z}}); }
     virtual void SetCellSize(float x, float z) = 0;                             // 0x10077c42e
 };
 

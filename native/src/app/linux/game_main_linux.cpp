@@ -101,6 +101,8 @@
 #include "app/NativeJobs.h"
 #include "app/NativeRuntimeWire.h"
 #include "sc4/View3DWin.h"
+#include "sc4/ViewInputControlGameOfLife.h"
+namespace native { sc4::cSC4ViewInputControl* NativeViewCurrentControl(); }   // NativeView3DWinHost.cpp
 #include "sc4/ViewInputControlQuery.h"
 #include "gz/FontServices.h"
 #include "sc4/App.h"
@@ -1969,6 +1971,17 @@ int RunScenario(const std::string& path) {
             std::string id; words >> id;
             native::PlayGameSound(static_cast<std::uint32_t>(std::strtoul(id.c_str(), nullptr, 16)));
             std::printf("sound %s\n", id.c_str());
+        } else if (command == "gol") {   // gol: the GOL cheat's tool when it is the current one (board size, live cells, marked cells)
+            sc4::cSC4ViewInputControl* control = native::NativeViewCurrentControl();
+            auto* gol = dynamic_cast<sc4::cSC4ViewInputControlGameOfLife*>(control);
+            if (!gol) {
+                std::printf("gol: current tool %08x is not the game of life\n", control ? control->GetID() : 0u);
+            } else {
+                const sc4::cSC4GameOfLifeSimulator& life = gol->Simulator();
+                std::uint32_t live = 0;
+                for (std::uint32_t i = 0; life.cells && i < life.width * life.height; ++i) live += life.cells[i] != 0;
+                std::printf("gol: board %ux%u live %u marked %zu\n", life.width, life.height, live, gol->MarkedCellCount());
+            }
         } else if (command == "cheats") {   // every registered cheat string, as the cheat code box's list has them
             auto* cheats = native::GameCheatCodeManager();
             std::uint32_t none = 0;

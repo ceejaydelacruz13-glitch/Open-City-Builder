@@ -682,6 +682,7 @@ public:
     virtual cSC4ViewInputControl* CreatePlaceLotTool(std::uint32_t lot) { (void)lot; return nullptr; }         // cSC4ViewInputControlPlaceLot(0, lot, 0, false) @ 0x1003bb93c
     // the LotPlop (kind 0) / BuildingPlop (kind 1) cheats: cSC4ViewInputControlPlaceLot(kind, 0, 0, false), the pick dialog picks
     virtual cSC4ViewInputControl* CreatePlopTool(int toolKind) { (void)toolKind; return nullptr; }
+    virtual cSC4ViewInputControl* CreateGameOfLifeTool() { return nullptr; }          // new cSC4ViewInputControlGameOfLife @ 0x00238b88
     // RZ::WM() cursor position in the view's coordinates, true when the window under it (GetChildWindowForCursorPosRecursive) is the view
     virtual bool CursorOverView(cIGZWin* view, int& x, int& y) { (void)view; (void)x; (void)y; return false; }
     // cSC4View3DWin::InvokeDisaster @ 0x100783e2a (i386 0x00521612): the menu item's tool becomes the view's current one

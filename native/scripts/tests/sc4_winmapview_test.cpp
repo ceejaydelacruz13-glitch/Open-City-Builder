@@ -103,6 +103,7 @@ struct FakeMarkedCells final : IWinMapViewMarkedCells {
     void ClearCells() { cells.clear(); }
     void AddMarkedCells(const std::vector<WinMapCell>& more) override { ++added; cells.insert(cells.end(), more.begin(), more.end()); }
     void SetCellColors(const std::vector<std::uint32_t>& c) override { colors = c; }
+    void SetCellColor(const float*) override { colors.clear(); }
     void SetCellSize(float x, float z) override { cellX = x; cellZ = z; }
 };
 

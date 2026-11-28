@@ -6,6 +6,7 @@
 // types (flags 0x304); a piece with flag 0x100000 and no active edges leaves its cell out. The depth-inverted second pass
 // (SetCellColorDepthInvert) has no caller natively.
 #include <cmath>
+#include <cstring>
 #include <cstdint>
 #include <vector>
 
@@ -95,6 +96,21 @@ public:
     void ClearMarkedCells() override { cells_.clear(); }
     void AddMarkedCells(const std::vector<WinMapCell>& cells) override { cells_.insert(cells_.end(), cells.begin(), cells.end()); }
     void SetCellColors(const std::vector<std::uint32_t>& colors) override { colors_ = colors; }
+    // 0x0051b182: ColorToColorARGB8 (i386 0x0067fedc) rounds each channel to 1/256 by adding 49152 (0x47400000) and maps 256
+    // to 255; the bytes are R, G, B, A.
+    void SetCellColor(const float rgba[4]) override {
+        std::uint32_t color = 0;
+        for (int k = 0; k < 4; ++k) {
+            const float shifted = rgba[k] + 49152.0f;
+            std::int32_t bits = 0;
+            std::memcpy(&bits, &shifted, sizeof bits);
+            const std::int32_t n = bits - 0x47400000;
+            color |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(n - (n >> 8))) << (8 * k);
+        }
+        cellColor_ = color;
+        colors_.clear();
+    }
+    void AddMarkedCell(int x, int z) override { cells_.push_back({x, z}); }
     // 0x0051a48c: the cell size and its inverse (the original divides 1.0 by it).
     void SetCellSize(float x, float z) override {
         cellX_ = x;

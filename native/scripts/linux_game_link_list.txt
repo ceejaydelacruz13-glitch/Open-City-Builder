@@ -617,6 +617,8 @@ src/sc4/NetworkTool.cpp
 src/sc4/OverlayManager.cpp
 src/sc4/PolygonClipper.cpp
 src/sc4/ViewInputControlPlaceLot.cpp
+src/sc4/GameOfLifeSimulator.cpp
+src/sc4/ViewInputControlGameOfLife.cpp
 src/sc4/PlaceableObject.cpp
 src/sc4/PowerLineTool.cpp
 src/sc4/PropertyView.cpp
