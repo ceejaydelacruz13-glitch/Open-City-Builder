@@ -616,6 +616,7 @@ struct StubView3DWin final : IView3DWinHost {
     }
     cSC4ViewInputControl* CreateSignTool() override { return new cSC4ViewInputControlSignTool(); }
     cSC4ViewInputControl* CreatePlaceLotTool(std::uint32_t lot) override { return new cSC4ViewInputControlPlaceLot(0, lot, 0, false); }
+    cSC4ViewInputControl* CreatePlopTool(int toolKind) override { return new cSC4ViewInputControlPlaceLot(toolKind, 0, 0, false); }
     cSC4ViewInputControl* CreateDemolishTool() override { return native::CreateDemolishTool(); }
     cSC4ViewInputControl* CreateLabelTool() override { return native::CreateLabelTool(); }   // NativeSignLabel.cpp
     cSC4ViewInputControl* CreateSignLabelDemolishTool() override { return native::CreateSignLabelDemolishTool(); }   // NativeSignLabel.cpp

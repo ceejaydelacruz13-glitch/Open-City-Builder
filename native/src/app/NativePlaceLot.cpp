@@ -655,8 +655,10 @@ public:
         cSC4LotConfigurationManager* m = Plain<cSC4LotConfigurationManager>(CityComponent::LotConfigurationManager);
         return m ? m->GetLotConfiguration(id) : nullptr;
     }
-    int GetLotConfigurationIDsByFilter(std::unordered_set<std::uint32_t>&, IPlaceLotFilter*) override { return 0; }   // the LotPlop cheat only
-    IPlaceLotFilter* CreatePlopFilter(bool, std::uint32_t) override { return nullptr; }
+    int GetLotConfigurationIDsByFilter(std::unordered_set<std::uint32_t>& out, IPlaceLotFilter* filter) override {
+        return NativeLotConfigurationIDsByFilter(out, filter);   // the LotPlop / BuildingPlop cheats only
+    }
+    IPlaceLotFilter* CreatePlopFilter(bool isReward, std::uint32_t buildingType) override { return NativeCreatePlopFilter(isReward, buildingType); }
     void GetObjectIDArray(const cSC4LotConfigurationObject* object, std::vector<std::uint32_t>& out) override {
         cSC4LotConfigurationManager* m = Plain<cSC4LotConfigurationManager>(CityComponent::LotConfigurationManager);
         if (m && object) m->GetObjectIDArray(object, out);
@@ -715,7 +717,7 @@ public:
         auto* traffic = Component<cSC4TrafficSimulator>(CityComponent::TrafficSimulator, kGZCLSID_cSC4TrafficSimulator);
         return traffic && category < 3 ? traffic->GetFerryTerminalCount(category) : 0;
     }
-    IPlaceLotChooser* Chooser() override { return nullptr; }   // the debug pick dialogs (LotPlop / BuildingPlop cheats)
+    IPlaceLotChooser* Chooser() override { return NativePlaceLotChooser(); }   // the debug pick dialogs (LotPlop / BuildingPlop cheats)
 } g_host;
 
 }  // namespace

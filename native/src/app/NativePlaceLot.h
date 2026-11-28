@@ -4,8 +4,9 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <unordered_set>
 
-namespace sc4 { class cISC4CatalogItem; class cSC4View3DWin; }
+namespace sc4 { class cISC4CatalogItem; class cSC4View3DWin; class IPlaceLotChooser; class IPlaceLotFilter; }
 
 namespace native {
 
@@ -21,5 +22,12 @@ void NativePlaceLotAt(const std::string& id, int x, int z, int facing, int x1 = 
 
 // The IPlaceLotHost the place-lot tool runs on (replaces the city-load stub).
 void InstallPlaceLotHost(sc4::cSC4View3DWin& view);
+
+// The LotPlop / BuildingPlop cheats' pieces of the place-lot tool (NativePlaceLotChooser.cpp): the two modal pick dialogs, the
+// two lot configuration filters Init builds (cSC4LotConfigurationFilterMonopoly when no building type is given, else
+// cSC4LotConfigurationFilterByBuildingType; one reference) and the manager's GetLotConfigurationIDsByFilter through them.
+sc4::IPlaceLotChooser* NativePlaceLotChooser();
+sc4::IPlaceLotFilter* NativeCreatePlopFilter(bool isReward, std::uint32_t buildingType);
+int NativeLotConfigurationIDsByFilter(std::unordered_set<std::uint32_t>& out, sc4::IPlaceLotFilter* filter);
 
 }  // namespace native

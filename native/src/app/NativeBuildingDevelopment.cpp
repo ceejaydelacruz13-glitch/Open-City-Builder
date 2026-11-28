@@ -498,6 +498,10 @@ std::int32_t NativeDayOfLastSuccessfulBuild(std::uint32_t developerType) {
     return simulator ? simulator->GetDayOfLastSuccessfulBuild(static_cast<std::int32_t>(developerType)) : 0;
 }
 void NativeEnsureBuildingCatalogue() { cSC4BuildingDevelopmentSimulator::StaticInit(); }
+const char* NativeBuildingExemplarName(std::uint32_t type) {
+    auto* s = CityBuildingDevelopment();
+    return s ? s->GetExemplarName(type).ToChar() : "";
+}
 bool NativeIsBuildingType(std::uint32_t id) { auto* s = CityBuildingDevelopment(); return s && s->IsBuildingTypeValid(id); }
 bool NativeIsBuildingFamily(std::uint32_t id) { auto* s = CityBuildingDevelopment(); return s && s->IsBuildingFamilyTypeValid(id); }
 void NativeBuildingsInFamily(std::uint32_t family, std::vector<std::uint32_t>& out) {

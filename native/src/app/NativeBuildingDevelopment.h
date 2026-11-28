@@ -32,6 +32,7 @@ std::int32_t NativeDayOfLastSuccessfulBuild(std::uint32_t developerType);
 const sc4::DemandBuildingProfile* NativeDemandBuildingProfile(std::uint32_t buildingType);   // the census's copy of the profile
 void NativeEnsureBuildingCatalogue();   // cSC4BuildingDevelopmentSimulator::StaticInit (idempotent)
 bool NativeIsBuildingType(std::uint32_t id);                                           // IsBuildingTypeValid
+const char* NativeBuildingExemplarName(std::uint32_t type);                           // vslot 0x94 GetExemplarName ("" without a city)
 bool NativeIsBuildingFamily(std::uint32_t id);                                         // IsBuildingFamilyTypeValid
 void NativeBuildingsInFamily(std::uint32_t family, std::vector<std::uint32_t>& out);   // GetBuildingTypesByFamily
 bool NativeIsBuildingInFamily(std::uint32_t type, std::uint32_t family);

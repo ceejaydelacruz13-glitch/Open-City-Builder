@@ -3510,12 +3510,20 @@ bool cSC4View3DWin::ProcessCheatCode(std::uint32_t id, const cRZCmdLine& line) {
     case kCheatJackpot:   // "You don't deserve it": every reward building in the menus (the host keeps the menus' flag)
         if (host_) host_->ProcessCheatCode(id, line.argc() > 0 ? line[0].ToChar() : "");
         return true;
+    case kCheatLotPlop:        // "LotPlop": the place-lot tool over every lot configuration, picked in a dialog
+    case kCheatBuildingPlop: { // "BuildingPlop": ... over every building type, then its lot configurations
+        cSC4ViewInputControl* tool = host_ ? host_->CreatePlopTool(id == kCheatBuildingPlop ? 1 : 0) : nullptr;
+        if (tool) {
+            tool->AddRef();
+            SetCurrentViewInputControl(tool, 2);   // vslot 0x64 on i386
+            tool->Release();
+        }
+        return true;
+    }
     default:
-        // GOL (cSC4ViewInputControlGameOfLife), Recorder
-        // (cSC4WinAnimationRecorder) and the debug-only LotPlop / BuildingPlop / toll are not ported yet.
-        if (id == kCheatGameOfLife || id == kCheatAnimationRecorder ||
-            id == kCheatLotPlop || id == kCheatBuildingPlop || id == kCheatTollBooth)
-            SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: GOL / Recorder / LotPlop / BuildingPlop / toll cheats not ported");
+        // GOL (cSC4ViewInputControlGameOfLife), Recorder (cSC4WinAnimationRecorder) and toll are not ported yet.
+        if (id == kCheatGameOfLife || id == kCheatAnimationRecorder || id == kCheatTollBooth)
+            SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: GOL / Recorder / toll cheats not ported");
         return false;
     }
 }
