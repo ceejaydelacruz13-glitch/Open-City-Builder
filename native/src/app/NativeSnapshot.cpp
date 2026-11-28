@@ -317,6 +317,9 @@ struct BMPViewHost final : IWinBMPViewHost {
 }  // namespace
 
 void SetSnapshotFrameReader(FrameReader reader) { g_readFrame = reader; }
+bool NativeReadFrame(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height) {
+    return g_readFrame && g_readFrame(bgra, width, height);
+}
 
 void* SnapshotColorBufferExtension() {
     static DriverColorBuffer extension;

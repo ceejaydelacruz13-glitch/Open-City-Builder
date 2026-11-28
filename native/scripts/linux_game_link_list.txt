@@ -697,6 +697,7 @@ src/audio/platform/AudioPlatform.cpp
 src/sc4/ViewInputControlZone.cpp
 src/app/NativePlaceLot.cpp
 src/app/NativePlaceLotChooser.cpp
+src/app/NativeAnimationRecorder.cpp
 src/app/NativeZoneTool.cpp
 src/app/NativeZoneOverlay.cpp
 src/app/NativeZoneDeveloperHost.cpp

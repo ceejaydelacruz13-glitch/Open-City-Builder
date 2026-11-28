@@ -11,6 +11,8 @@ using FrameReader = bool (*)(std::vector<std::uint8_t>& bgra, std::uint32_t& wid
 void SetSnapshotFrameReader(FrameReader reader);
 // The driver color-buffer extension over that reader (an IWinAnimationColorBuffer*), for the GL driver's Punt(0xe69bfe2a).
 void* SnapshotColorBufferExtension();
+// The frame's pixels through the reader above (top-down BGRA); false without a reader or a frame.
+bool NativeReadFrame(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height);
 // Installs the snapshot host and the picture view's host.
 void InstallSnapshotHost();
 // cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, size): the frame over the city view (size 0), or over the region

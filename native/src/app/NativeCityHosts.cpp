@@ -116,6 +116,7 @@ void InstallNativeWeather();
 void InstallWinAdviceListStub();
 void InstallWinHtmlHosts();   // app/NativeWinHtml.cpp
 void InstallWinAnimationRecorderStub();
+void InstallWinAnimationRecorderHost();
 void InstallWinBMPViewStub();
 void InstallCatalogViewStub();
 void InstallLoadHeightFieldStub();
@@ -250,6 +251,7 @@ void InstallStubHosts() {
     InstallWinMapViewHost();              // the data-view map window's real host replaces the stub above
     InstallMiniMapStub();
     InstallResizableOutlineStub();
+    InstallWinAnimationRecorderHost();    // NativeAnimationRecorder.cpp: the recorder window's and its outline's real hosts replace the stubs
     InstallWinTertiaryMenuFrameStub();
     InstallZoneDeveloperStub();
     InstallTerrainStub();

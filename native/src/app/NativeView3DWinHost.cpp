@@ -111,6 +111,8 @@ extern sc4::cSTETerrainView3D* g_terrainView;   // NativeTerrainView.cpp
 sc4::IWinMapViewMarkedCells* NativeCreateMarkedCells();          // app/NativeMarkedCells.cpp
 bool NativeAddMarkedCells(sc4::IWinMapViewMarkedCells* cells);
 bool NativeRemoveMarkedCells(sc4::IWinMapViewMarkedCells* cells);
+cIGZWin* NativeCreateWinAnimationRecorder();                     // app/NativeAnimationRecorder.cpp (one reference)
+void NativeRecorderSetAnimationOutputDirectory(cIGZWin* recorder, const cIGZString& directory, bool create);
 sc4::INewsTickerWindow* CreateNewsTickerWindow();     // app/NativeWinHtml.cpp
 void ShutdownNewsTickerWindow(cIGZUnknown* proc);
 sc4::IAdvisorPopupQueue* CreateAdvisorPopupQueue();
@@ -497,8 +499,10 @@ struct StubView3DWin final : IView3DWinHost {
     void ShutdownCameraObject(cIGZUnknown* camera) override {}
     void ShutdownSimulationClock(cIGZUnknown* clock) override {}
     bool UserDataDirectory(cIGZString& out) override { SL::UserDataDirectory(out); return SL::spSC4 != nullptr; }   // SL::UserDataDirectory
-    cIGZWin* CreateWinAnimationRecorder() override { return {}; }
-    void RecorderSetAnimationOutputDirectory(cIGZWin* recorder, const cIGZString& directory, bool create) override {}
+    cIGZWin* CreateWinAnimationRecorder() override { return native::NativeCreateWinAnimationRecorder(); }
+    void RecorderSetAnimationOutputDirectory(cIGZWin* recorder, const cIGZString& directory, bool create) override {
+        native::NativeRecorderSetAnimationOutputDirectory(recorder, directory, create);
+    }
     ICityMouseRouter* CityMouseRouter() override { return native::NativeTutorialMouseRouter(); }   // SL::spCity vslot 0x290
     bool CanInvokeZoningTool() override {   // SL::spCity vslot 0xb0: GetEstablished
         sc4::cSC4City* city = native::HostCity();
@@ -766,11 +770,10 @@ struct StubView3DWin final : IView3DWinHost {
     bool FilterUiCommandMessage(cGZMessage& message) override { return native::NativeTutorialFilterUiCommand(message); }
     void TutorialCatalogOpened(cISC4WinCatalogView* catalog) override { native::NativeTutorialCatalogOpened(catalog); }
     bool HandleUrl(cIGZString* link) override { return link && native::NativeHtmlLinkDoURL(*link); }
-    // Only the reward cheat so far (it sets the view's +0x456 byte, ProcessCheatCode 0x10078526a); the other cheats are not ported.
-    void ProcessCheatCode(std::uint32_t id, const char* cmdLine) override {
+    // The view's ProcessCheatCode (0x10078526a) runs its cheats itself; only the reward cheat reaches the host, which keeps the
+    // view's +0x456 byte for the menus.
+    void ProcessCheatCode(std::uint32_t id, const char*) override {
         if (id == 0x4a82253eu) rewardsUnlocked_ = true;   // "You don't deserve it"
-        else if (id == 0xca7bc5b5u || id == 0xaa7a2746u || id == 0x6a7a276eu || id == 0x6976afa0u || id == 0x4a972f37u || id == 0x4ac096cau)
-            SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: the MagnifyView / ToggleZots / ToggleZones / AnimationRecorder / EnableAnimationStepping / BuildingPlop cheats are not ported");
     }
     void AddBuildingsToItemList(std::uint32_t menuId, const std::set<std::uint32_t>& include, const std::set<std::uint32_t>& exclude,
                                 std::multimap<int, cISC4CatalogItem*>& items) override {

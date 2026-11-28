@@ -3529,10 +3529,12 @@ bool cSC4View3DWin::ProcessCheatCode(std::uint32_t id, const cRZCmdLine& line) {
         }
         return true;
     }
+    case kCheatAnimationRecorder:   // "Recorder": the animation recorder window
+        AddWinAnimationRecorder(true);
+        return true;
     default:
-        // Recorder (cSC4WinAnimationRecorder) and toll (cSC4ViewInputControlTollBooth) are not ported yet.
-        if (id == kCheatAnimationRecorder || id == kCheatTollBooth)
-            SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: Recorder / toll cheats not ported");
+        // toll (cSC4ViewInputControlTollBooth) is not ported yet.
+        if (id == kCheatTollBooth) SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: the toll cheat is not ported");
         return false;
     }
 }
