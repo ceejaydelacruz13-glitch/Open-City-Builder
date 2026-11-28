@@ -345,6 +345,9 @@ bool cSC4AudioEventHandler::HandleMouseMessagesForModalWindow(cIGZMessage2* mess
                 const bool outside = position.x < area.left || position.y < area.top || area.right < position.x ||
                                      area.bottom < position.y;
                 if (outside) {
+                    if (std::getenv("SC4_AUDIODEBUG"))
+                        std::fprintf(stderr, "audio handler: mouse %u at %d,%d outside the modal window %d,%d..%d,%d: disabled click %08x\n", event,
+                                     position.x, position.y, area.left, area.top, area.right, area.bottom, kSoundIdDisabledClick);
                     auto* soundSystem = static_cast<cIGZSndSys*>(SL::spSS);
                     if (!soundSystem) {
                         result = false;

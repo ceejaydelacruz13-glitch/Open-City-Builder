@@ -85,6 +85,7 @@
 #include "gz/BufferFontRenderer.h"
 #include "gz/cGZMessageServer.h"
 #include "gz/cGZMessageServer2.h"
+#include "gz/cGZInputMessages.h"
 #include "gz/DrawFontRenderer.h"
 #include "gz/GZFont.h"
 #include "gz/GZFramework.h"
@@ -952,6 +953,27 @@ void DestroyCurrentScreen() {
     gAppWindow->DestroyCurrentScreen();
 }
 
+// The rest of the original's mouse path: cGZCanvasW32's OnMouseMove / OnLButtonDown / ... (i386 PostMouse) send every pointer
+// event as a cGZMouseMessage (type 0xfa0c6390) through message server 2. The window manager hears it there through
+// cGZWinMgrW32::cMouseMessageTarget (DoMessage -> ProcessMouseMessage, subscribed first, at the manager's Init); natively the
+// manager is called directly just before this, and the message reaches the other listeners in their order: the application
+// (cSC4App::DoMessage restarts its idle timer) and, while a modal window is open, the audio event handler (the disabled click
+// outside the dialog). The canvas clamps the point to the canvas; the wheel carries notches as a percentage (120 = 100).
+void SendCanvasMouseMessage(std::uint32_t type, int x, int y, std::uint32_t extra) {
+    if (!gMessages2) return;
+    x = std::clamp(x, 0, std::max(0, gW - 1));
+    y = std::clamp(y, 0, std::max(0, gH - 1));
+    std::int32_t wheel = 0;
+    if (type == kGZMsgMouseWheel) {
+        const int delta = static_cast<std::int16_t>(extra >> 16);
+        const int scaled = delta * 100;
+        wheel = scaled < 120000 ? scaled / 0x78 : 100;
+    }
+    cRZAutoRefCount<gz::cGZMouseMessage> message(new gz::cGZMouseMessage());
+    message->Initialize(type, cRZPoint{x, y}, Flags(), wheel);
+    gMessages2->MessageSend(message.get());
+}
+
 void PostMouse(std::uint32_t type, float x, float y, std::uint32_t extra = 0) {
     const Placement p = FramePlacement();   // window points -> the game's logical screen
     const int gx = int((x - p.x) * float(gW) / p.w), gy = int((y - p.y) * float(gH) / p.h);
@@ -965,6 +987,7 @@ void PostMouse(std::uint32_t type, float x, float y, std::uint32_t extra = 0) {
     }
     if (type != kGZMsgMouseMove) platform::Breadcrumb("mouse %#x at game %d,%d", type, gx, gy);
     gMgr->ProcessInputMouse(type, gx, gy, extra | Flags());   // the window system's input: the original's window procedure path
+    SendCanvasMouseMessage(type, gx, gy, extra);
 }
 
 // The Windows virtual-key code the game's windows test (VK_ESCAPE 0x1b, VK_RETURN 0x0d, letters and digits as upper-case ASCII).
@@ -2486,7 +2509,7 @@ int main(int argc, char** argv) {
         gGraphics->Services().Tick();
         Present();
         // debug: SC4_MODALINPUT="FRAME:X:Y,..." clicks inside the dialog at those frames of it (FRAME:type:TEXT, FRAME:key:VK type,
-        // FRAME:shot:NAME photographs it); SC4_MODALFRAMES its length (30)
+        // FRAME:shot:NAME photographs it, FRAME:sdlclick:X:Y clicks through SDL's event path in window points); SC4_MODALFRAMES its length (30)
         if (!interactive) {
             // each item fires once: a dialog's own popup (a combo's list) runs a nested modal loop that re-enters this pump at
             // the same frame, and a re-posted click would land outside the popup
@@ -2528,6 +2551,22 @@ int main(int argc, char** argv) {
                         if (at != current) continue;
                         fired.insert(entry);
                         WritePng(std::string("work/shots/") + text + ".png");
+                        continue;
+                    }
+                    if (std::sscanf(item.c_str(), "%d:sdlclick:%d:%d", &at, &x, &y) == 3) {   // a real SDL left click in window points
+                        if (at != current) continue;
+                        fired.insert(entry);
+                        SDL_Event e{};
+                        e.type = SDL_EVENT_MOUSE_MOTION; e.motion.windowID = SDL_GetWindowID(gWindow); e.motion.x = float(x); e.motion.y = float(y);
+                        SDL_PushEvent(&e);
+                        for (const SDL_EventType type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+                            SDL_Event b{};
+                            b.type = type; b.button.windowID = SDL_GetWindowID(gWindow); b.button.button = SDL_BUTTON_LEFT;
+                            b.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN; b.button.clicks = 1; b.button.x = float(x); b.button.y = float(y);
+                            SDL_PushEvent(&b);
+                        }
+                        PumpEvents();
+                        std::printf("modal input: sdlclick %d,%d at frame %d\n", x, y, at);
                         continue;
                     }
                     if (std::sscanf(item.c_str(), "%d:key:%d", &at, &x) == 2) {

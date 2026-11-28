@@ -395,6 +395,9 @@ public:
     void SetDefaultMusicListPreferences() override { Dialog::SetDefaultMusicListPreferences(); }
     void UpdateExclusionList(AudioMode mode) override { Dialog::UpdateExclusionList(mode); }
     bool CityEstablished() override { sc4::cSC4City* city = HostCity(); return city && city->GetEstablished(); }
+    // RZ::GS() vslot 0x3c GetCanvas -> QueryInterface(0x3ac7a210) -> vslot 0xc: the canvas's message server, which is
+    // message server 2 (cGZCanvasW32 takes the 0x04fa845b service); the platform layer sends the canvas's mouse messages there.
+    cIGZMessageServer2* MouseMessageServer() override { return SL::spMS2; }
     // A network occupant (it answers 0xa821ef94) by its occupant view's position.
     bool NetworkOccupantPosition(cIGZUnknown* networkOccupant, float* xyz) override {
         void* network = nullptr;

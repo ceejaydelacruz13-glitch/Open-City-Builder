@@ -101,7 +101,7 @@ constexpr std::uint32_t kGZIID_cISC4NetworkOccupantAudio = 0xa821ef94;   // cISC
 constexpr std::uint32_t kGZIID_cISC4OccupantAudio = 0x26bb767e;       // cISC4Occupant
 constexpr std::uint32_t kGZIID_cISC4FireOccupantAudio = 0x69d25c60;   // cISC4FireOccupant (sc4/FireOccupant.h)
 constexpr std::uint32_t kGZIID_cIGZMouseMessageAudio = 0x1a0c615f;    // gz::cIGZMouseMessage
-constexpr std::uint32_t kGZIID_cIGZGraphicsMessageServer = 0x3ac7a210;   // what RZ::GS() 0x78 answers
+constexpr std::uint32_t kGZIID_cIGZGraphicsMessageServer = 0x3ac7a210;   // the canvas (RZ::GS() 0x78 GetCanvas) answers it
 
 // ---- message types (see the header comment for the registration order) ----------------------
 constexpr std::uint32_t kMessageCityInit = 0x26d31ec1;
@@ -232,8 +232,8 @@ public:
 
     // SL::spSC4 vslot 0x130 (GetPreferences): the 0x1734-byte preference blob, or null.
     virtual std::uint8_t* PreferencesBlob();
-    // RZ::GS() vslot 0x78 -> QueryInterface(0x3ac7a210): the server that delivers mouse messages while a modal
-    // window is open. Borrowed; null when unavailable.
+    // RZ::GS() vslot 0x78 (i386 0x3c GetCanvas) -> QueryInterface(0x3ac7a210) -> vslot 0xc: the canvas's message
+    // server, which delivers the mouse messages while a modal window is open. Borrowed; null when unavailable.
     virtual cIGZMessageServer2* MouseMessageServer() { return nullptr; }
     // SL::spCity vslot 0xb0 (cSC4City::GetEstablished): may the city-init handler start the mayor music?
     virtual bool CityEstablished() { return false; }
