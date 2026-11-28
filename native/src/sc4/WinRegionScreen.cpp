@@ -1293,7 +1293,9 @@ bool cSC4WinRegionScreen::GZOnCommand(std::uint32_t command, std::uint64_t param
         if (getenv("SC4_DEBUG"))
             fprintf(stderr, "region screen: import city from region %d at %d,%d%s%s onto %d,%d\n", choice.regionIndex, choice.x, choice.z,
                     choice.path.empty() ? "" : " file ", choice.path.c_str(), selected->x, selected->z);
-        if (host->ImportCity(choice, selected->x, selected->z)) {
+        const bool imported = host->ImportCity(choice, selected->x, selected->z);
+        if (getenv("SC4_DEBUG")) fprintf(stderr, "region screen: import city -> %d\n", imported ? 1 : 0);
+        if (imported) {
             SetUserPreferencesToCurrentPosition();
             host->ReloadRegion();   // spSC4 vslot 0x30 (0)
         }
