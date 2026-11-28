@@ -329,6 +329,10 @@ int main() {
     CHECK(data->ClearCellRect(0, 0, 10, 10) && Text(data, 0, 0) == "<none>");
     SetText(data, 1, 1, "clear");
     CHECK(data->ClearAllCells() && data->GetSelectionCount() == 0);
+    // Cells far outside the view are cleared too (the clip is the used range, i386 0x001bef86).
+    SetText(data, 0, 0, "top");
+    SetText(data, 0, 500, "far");
+    CHECK(data->ClearAllCells() && Text(data, 0, 0) == "<none>" && Text(data, 0, 500) == "<none>");
 
     // --- sorting (0x10025b758 / 0x10025bd9e) ---
     auto* sorted = new Grid(&group.mgr, 0);

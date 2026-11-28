@@ -1643,12 +1643,14 @@ void cGZWinGrid::DisposeOfCellData(int column, int row, CellData* cell, bool fre
 
 bool cGZWinGrid::ClearCellRect(int column, int row, int columns, int rows) {   // @ 0x100256ed4
     if (columns <= 0 || rows <= 0) return true;
-    cRZRect visible{0, 0, 0, 0};
-    GetCellVisibleRange(visible);
-    const int firstColumn = std::max(column, static_cast<int>(visible.left));
-    const int lastColumn = std::min(column + columns, static_cast<int>(visible.right) + 1);
-    const int firstRow = std::max(row, static_cast<int>(visible.top));
-    const int lastRow = std::min(row + rows, static_cast<int>(visible.bottom) + 1);
+    // Clipped to the cells in use (i386 0x001bef86 calls slot 0xc8, GetCellUsedRange), not to the ones on screen: a list
+    // cleared while scrolled must lose its rows above and below the view too.
+    cRZRect used{0, 0, 0, 0};
+    GetCellUsedRange(used);
+    const int firstColumn = std::max(column, static_cast<int>(used.left));
+    const int lastColumn = std::min(column + columns, static_cast<int>(used.right) + 1);
+    const int firstRow = std::max(row, static_cast<int>(used.top));
+    const int lastRow = std::min(row + rows, static_cast<int>(used.bottom) + 1);
     bool cleared = false;
     for (int c = firstColumn; c < lastColumn; ++c) {
         for (int r = firstRow; r < lastRow; ++r) {
