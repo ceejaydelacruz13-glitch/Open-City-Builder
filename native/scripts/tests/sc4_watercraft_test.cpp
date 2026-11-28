@@ -345,7 +345,8 @@ int main() {
         CHECK(boat->GetGZCLSID() == kWatercraftIid);
         CHECK_NEAR(boat->GetRadius(), 0.0f);
         CHECK_NEAR(boat->GetDefaultSpeed(), 1.0f / 36.0f);
-        CHECK(boat->Position().x == 0.0f && boat->Position().y == 0.0f && boat->Position().z == 0.0f);
+        // cSC4Automaton's constructor: kUninit3DVector (-1, -2, -3), i386 0x000c96b3.
+        CHECK(boat->Position().x == -1.0f && boat->Position().y == -2.0f && boat->Position().z == -3.0f);
         CHECK(boat->SimulatedPosition().x == 0.0f);
         CHECK(boat->AnimationLoadCount() == 0);
         CHECK(host.createdReaders == 2);   // current route reader + neighbour route reader
@@ -522,7 +523,8 @@ int main() {
         FakeHost host;
         cSC4Watercraft* boat = MakeBoat(host);
         boat->Init();
-        boat->MoveTo(nullptr, nullptr);
+        const float origin[3] = {0.0f, 0.0f, 0.0f};   // a new boat stands at kUninit3DVector (-1, -2, -3), outside the city
+        boat->MoveTo(origin, nullptr);
         CHECK(!boat->OutOfBounds());
         host.cityCellsX = 0;
         host.cityCellsZ = 0;
@@ -566,6 +568,19 @@ int main() {
         CHECK_NEAR(position.z, 20.0f);
         CHECK_NEAR(transform.translation[0], 70.0f);
         CHECK((transform.flags & 1) != 0);
+        // i386 0x0038186c: the flattened heading is normalised first, then scaled by the step (step * (inv * z)); the old
+        // (step * inv) * z rounding gave 62.8974724 here. A zero heading has no guard: the position is NaN.
+        boat->SetSimulatedPosition(cS3DVector3{10.0f, -3.5f, 20.0f});
+        boat->SetSimulatedOrientation(cS3DVector3{0.24580338597297668f, 0.0f, 0.4835739731788635f});
+        boat->SetSpeed(0.2406061291694641f);
+        boat->Movement_PositionStraight(1000.0f, transform, position);
+        CHECK(position.z == 62.89747619628906f);
+        CHECK(position.x == 31.805028915405273f);
+        CHECK(position.y == -3.5f);
+        boat->SetSimulatedOrientation(cS3DVector3{0.0f, 0.0f, 0.0f});
+        boat->Movement_PositionStraight(1000.0f, transform, position);
+        CHECK(std::isnan(position.x) && std::isnan(position.z));
+        boat->SetSpeed(0.3f);
 
         // Movement_Pitch writes an orthonormal rotation and marks the transform.
         cS3DTransform pitch;
@@ -971,10 +986,36 @@ int main() {
         neighbour.position[1] = -3.5f;
         neighbour.position[2] = 88.0f;
         boat->SetNeighbour(&neighbour);
-        boat->SetSimulatedPosition(cS3DVector3{92.0f, -3.5f, 88.0f});
-        boat->SetSimulatedOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
+        // i386 0x00389602: the goal is twice the radius (20) from the neighbour along the line away from it; the step is
+        // ms * dock turn scale (100) capped by the gap, so the boat lands on the goal at once (the old port moved by the
+        // 4 m distance to 96). The automaton position (+0x40) moves, at sea level, and the simulated one follows MoveTo.
+        host.terrainY = -3.5f;
+        {
+            const float position[3] = {92.0f, -3.5f, 88.0f};
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+        }
         CHECK(boat->DoUndockingTick(100.0f));
-        CHECK(boat->SimulatedPosition().x > 92.0f);
+        CHECK(boat->SimulatedPosition().x == 108.0f);
+        CHECK(boat->SimulatedPosition().z == 88.0f);
+        CHECK(boat->PreviousPosition().x == 92.0f);
+        CHECK(!boat->DoUndockingTick(100.0f));   // 20 m away: not nearer than twice the radius
+        {
+            const float position[3] = {107.5f, -3.5f, 88.0f};   // a 0.5 m gap to the goal: the tick ends
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+        }
+        CHECK(!boat->DoUndockingTick(100.0f));
+        CHECK(boat->SimulatedPosition().x == 107.5f);
+        {
+            const float position[3] = {92.0f, -3.5f, 88.0f};
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+        }
+        boat->SetNeighbour(nullptr);   // no neighbour: nothing to back away from
+        CHECK(!boat->DoUndockingTick(100.0f));
+        CHECK(boat->SimulatedPosition().x == 92.0f);
+        boat->SetNeighbour(&neighbour);
 
         // Following uses the tower's tail; without a tower it reports false.
         CHECK(!boat->DoFollowingTick(100.0f));

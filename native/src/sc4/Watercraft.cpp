@@ -39,22 +39,11 @@ float Length(const cS3DVector3& v) {
     return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
-float Length2D(const cS3DVector3& v) {
-    return std::sqrt(v.x * v.x + v.z * v.z);
-}
-
 cS3DVector3 Normalize(const cS3DVector3& v) {
     const float length = Length(v);
     if (length == 0.0f) return cS3DVector3{0.0f, 0.0f, 0.0f};
     const float inverse = 1.0f / length;
     return cS3DVector3{v.x * inverse, v.y * inverse, v.z * inverse};
-}
-
-cS3DVector3 Normalize2D(const cS3DVector3& v) {
-    const float length = Length2D(v);
-    if (length == 0.0f) return cS3DVector3{0.0f, 0.0f, 0.0f};
-    const float inverse = 1.0f / length;
-    return cS3DVector3{v.x * inverse, 0.0f, v.z * inverse};
 }
 
 // ---- the S3D primitives the watercraft calls, as the i386 build has them (no zero guards, the original sum orders) ----
@@ -189,10 +178,12 @@ cSC4Watercraft::cSC4Watercraft(IWatercraftHost* host, const cGZPersistResourceKe
         currentRoute_.reset(watercraftHost_->CreateRouteReader());
         neighbourRouteReader_.reset(watercraftHost_->CreateRouteReader());
     }
-    previousPosition_ = position_;
-    simulatedPosition_ = position_;
-    previousOrientation_ = orientation_;
-    simulatedOrientation_ = orientation_;
+    // i386 0x003859f6: the previous / simulated position and orientation are default-constructed (0, 0, 0); Init copies
+    // the automaton's own into them.
+    previousPosition_ = cS3DVector3{0.0f, 0.0f, 0.0f};
+    simulatedPosition_ = cS3DVector3{0.0f, 0.0f, 0.0f};
+    previousOrientation_ = cS3DVector3{0.0f, 0.0f, 0.0f};
+    simulatedOrientation_ = cS3DVector3{0.0f, 0.0f, 0.0f};
 }
 
 // @ 0x1004fdf0a / 0x1004fdf14 (thunks), body @ 0x1004fe50e. The members are RAII in the port (auto-refcounts and
@@ -1030,13 +1021,14 @@ void cSC4Watercraft::Movement_PositionTurning(float milliseconds, cS3DTransform&
 }
 
 // @ 0x1004fd4c4.
+// i386 0x0038186c: the heading flattened (y = 0) and normalised without a zero guard, times ms * speed * movement scale.
 void cSC4Watercraft::Movement_PositionStraight(float milliseconds, cS3DTransform& transform, cS3DVector3& position) {
-    const float horizontal = Length2D(simulatedOrientation_);
-    const float inverse = horizontal != 0.0f ? 1.0f / horizontal : 0.0f;
+    cS3DVector3 heading{simulatedOrientation_.x, 0.0f, simulatedOrientation_.z};
+    NormalizeInPlace(heading);
     const float step = milliseconds * speed_ * driveParameters_.movementScale;
-    position.x = simulatedOrientation_.x * inverse * step + simulatedPosition_.x;
-    position.y = inverse * 0.0f * step + simulatedPosition_.y;
-    position.z = step * inverse * simulatedOrientation_.z + simulatedPosition_.z;
+    position.x = step * heading.x + simulatedPosition_.x;
+    position.y = step * heading.y + simulatedPosition_.y;
+    position.z = step * heading.z + simulatedPosition_.z;
     transform.translation[0] = position.x;
     transform.translation[1] = position.y;
     transform.translation[2] = position.z;
@@ -1147,35 +1139,37 @@ bool cSC4Watercraft::Helper_OrientationCloseEnough(cS3DVector3 direction) {
 }
 
 // ---- AI location picking ---------------------------------------------------------------------------------------------
-// @ 0x1004fca96: turn the heading into one of the eight directions (0 = north-west is the unused one). The original
-// computes the two acos angles from +x and -x; reproduced exactly.
+// @ 0x1004fca96 (i386 0x00381916): turn the heading into one of the eight directions (0 = north-west). The simulated
+// orientation is normalised without a zero guard; the dot products with +x / +z / -x keep the original's sum order, and
+// the angles are acosf of the unclamped dots (a dot past +-1 gives NaN, which falls to the far branch of each test).
 int cSC4Watercraft::Assist_PickInitialDir() {
-    const cS3DVector3 direction = Normalize(simulatedOrientation_);
-    const float anglePlusX = std::acos(Clamp(direction.x, -1.0f, 1.0f)) * kRadiansToDegrees;
-    const float angleMinusX = std::acos(Clamp(-direction.x, -1.0f, 1.0f)) * kRadiansToDegrees;
-    if (direction.x > 0.0f) {
-        int result = 3;
-        if (direction.z != 0.0f || std::isnan(direction.z)) {
-            if (direction.z <= 0.0f) {
-                if (anglePlusX >= 22.5f) result = (anglePlusX < 67.5f) + 1;
-            } else if (anglePlusX >= 22.5f) {
-                result = 5 - (anglePlusX < 67.5f);
-            }
+    cS3DVector3 d = simulatedOrientation_;
+    NormalizeInPlace(d);
+    const float dotX = (d.x + d.y * 0.0f) + d.z * 0.0f;
+    const float dotZ = (d.x * 0.0f + d.y * 0.0f) + d.z;
+    const float anglePlusX = std::acos(dotX) * kRadiansToDegrees;
+    const float dotMinusX = (d.y * -0.0f - d.x) + d.z * -0.0f;
+    const float angleMinusX = std::acos(dotMinusX) * kRadiansToDegrees;
+    // ucomiss: "a < b" and "a >= b" are both false for NaN; jbe / jb take the unordered case.
+    const auto below = [](float a, float b) { return a < b; };
+    const auto notBelow = [](float a, float b) { return !(a < b); };   // jae or jp
+    if (dotX == 0.0f) return dotZ > 0.0f ? 5 : 1;
+    if (dotX > 0.0f) {
+        if (dotZ == 0.0f) return 3;
+        if (dotZ > 0.0f) {
+            if (below(anglePlusX, 22.5f)) return 3;
+            return notBelow(anglePlusX, 67.5f) ? 5 : 4;
         }
-        return result;
+        if (below(anglePlusX, 22.5f)) return 3;
+        return notBelow(anglePlusX, 67.5f) ? 1 : 2;
     }
-    if (direction.x < 0.0f) {
-        int result = 7;
-        if (direction.z != 0.0f || std::isnan(direction.z)) {
-            if (direction.z <= 0.0f) {
-                if (angleMinusX >= 22.5f) result = angleMinusX >= 67.5f ? 1 : 0;
-            } else if (angleMinusX >= 22.5f) {
-                result = (angleMinusX < 67.5f) + 5;
-            }
-        }
-        return result;
+    if (dotZ == 0.0f) return 7;
+    if (dotZ > 0.0f) {
+        if (below(angleMinusX, 22.5f)) return 7;
+        return notBelow(angleMinusX, 67.5f) ? 5 : 6;
     }
-    return (direction.z > 0.0f ? 4 : 0) + 1;
+    if (below(angleMinusX, 22.5f)) return 7;
+    return notBelow(angleMinusX, 67.5f) ? 1 : 0;
 }
 
 // @ 0x1004fcc3c: rotate `direction` by the offset of `option` and wrap modulo 8. Option >= 8 leaves the output
@@ -1915,37 +1909,54 @@ bool cSC4Watercraft::DoFollowingTick(float milliseconds) {
     return true;
 }
 
-// @ 0x1004f72aa: back away from the neighbour boat until the boat is in open water past twice its radius.
+// @ 0x1004f72aa (i386 0x00389602): back away from the neighbour occupant. The water test asks the surface water at the
+// automaton's position (i386 +0x40) with the lot under the neighbour when a neighbour route is set (otherwise the original
+// passes an uninitialised register; the port passes null). Without a neighbour the tick ends. The goal is the point twice
+// the boat's radius from the neighbour (at sea level) along the horizontal line from it; the boat stays only while it is
+// nearer than that (3D distance, the neighbour's height taken as sea level), steps toward the goal by at most
+// ms * dock turn scale (a horizontal gap under 1 ends the tick) and lands at sea level. Then the simulated position and
+// orientation become the previous ones and MoveTo(position, orientation) (vslot 0x40) places the boat.
 bool cSC4Watercraft::DoUndockingTick(float milliseconds) {
     if (!Engine_MovementPossible()) return false;
     if (!watercraftHost_) return false;
     cSC4Lot* lot = nullptr;
-    if (neighbour_) {
+    if (neighbourRouteSet_ && neighbour_) {
         float neighbourPosition[3] = {0.0f, 0.0f, 0.0f};
         neighbour_->GetPosition(neighbourPosition);
         lot = watercraftHost_->LotAtPosition(neighbourPosition);
     }
-    if (!watercraftHost_->IsWaterAtPosition(simulatedPosition_.x, simulatedPosition_.z, 2, lot)) return false;
-    cS3DVector3 target = simulatedPosition_;
-    if (neighbour_) {
-        float neighbourPosition[3] = {0.0f, 0.0f, 0.0f};
-        neighbour_->GetPosition(neighbourPosition);
-        target = cS3DVector3{neighbourPosition[0], neighbourPosition[1], neighbourPosition[2]};
-    }
-    if (OnLand()) PushState(kWatercraftStateRemoveNow, nullptr, -1.0f, false, 0, 0, nullptr);
-    const cS3DVector3 delta = simulatedPosition_ - target;
-    const float distance = Length2D(delta);
-    if (!(distance < GetRadius() * 2.0f)) return false;
-    const cS3DVector3 direction = Normalize2D(delta);
+    if (!watercraftHost_->IsWaterAtPosition(position_.x, position_.z, 2, lot)) return false;
+    if (!neighbour_) return false;
+    float neighbourPosition[3] = {0.0f, 0.0f, 0.0f};
+    neighbour_->GetPosition(neighbourPosition);
+    const float seaLevel = watercraftHost_->TerrainHeight(position_.x, position_.z);   // i386 0x74 GetSeaLevel
+    const cS3DVector3 target{neighbourPosition[0], seaLevel, neighbourPosition[2]};
+    cS3DVector3 away{position_.x - target.x, 0.0f, position_.z - target.z};
+    NormalizeInPlace(away);
+    const float dx = position_.x - target.x, dy = position_.y - target.y, dz = position_.z - target.z;
+    const float distance = std::sqrt((dx * dx + dy * dy) + dz * dz);
+    const float reach = GetRadius() * 2.0f;
+    const cS3DVector3 goal{reach * away.x + target.x, seaLevel, reach * away.z + target.z};
+    if (OnLand()) SetStateInternal(kChangeIdle);
+    if (!(reach > distance)) return false;
     const float step = milliseconds * driveParameters_.dockTurnScale;
-    const float travel = distance <= step ? distance : step;
-    simulatedPosition_ = simulatedPosition_ + direction * travel;
-    if (watercraftHost_) simulatedPosition_.y = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z);
+    cS3DVector3 move{goal.x - position_.x, 0.0f, goal.z - position_.z};
+    const float gap = std::sqrt((move.x * move.x + 0.0f) + move.z * move.z);
+    if (gap < 1.0f) return false;   // a NaN gap goes on
+    const float travel = 0.0f > gap ? 0.0f : (step < gap ? step : gap);   // minss(step, gap)
+    if (gap != 0.0f) {
+        NormalizeInPlace(move);
+        move.x = travel * move.x;
+        move.y = travel * move.y;
+        move.z = travel * move.z;
+        position_.x = position_.x + move.x;
+        position_.y = position_.y + move.y;
+        position_.z = position_.z + move.z;
+        position_.y = watercraftHost_->TerrainHeight(position_.x, position_.z);
+    }
     previousPosition_ = simulatedPosition_;
     previousOrientation_ = simulatedOrientation_;
-    position_ = simulatedPosition_;
-    orientation_ = simulatedOrientation_;
-    cSC4Automaton::MoveTo(&simulatedPosition_.x, &simulatedOrientation_.x);
+    MoveTo(&position_.x, &orientation_.x);   // vslot 0x40
     return true;
 }
 

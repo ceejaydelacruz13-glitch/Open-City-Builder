@@ -241,14 +241,11 @@ void cSC4TrailerVehicle::TickFollowingCars(float milliseconds) {
         car->SetPath(occupant, pathKey, path, true);
         cS3DVector3 turn{segmentEnd.x - point.x, segmentEnd.y - point.y, segmentEnd.z - point.z};
         nS3D::Normalize(turn);
-        // Port guard: a car that has not been placed yet has no previous heading (the vehicle's unset vector); the
-        // original averages with it all the same, which throws a new car far off for its first ticks.
+        // The previous heading is averaged in even for a car not placed yet (it still holds kUninit3DVector, (-1, -2, -3)).
         const cS3DVector3& previous = car->GetPrevOrient();
-        if (previous.x > kAutomatonUnsetCoordinate + 1.0f) {
-            turn.z = (turn.z + previous.z) * 0.5f;
-            turn.y = (turn.y + previous.y) * 0.5f;
-            turn.x = (turn.x + previous.x) * 0.5f;
-        }
+        turn.z = (turn.z + previous.z) * 0.5f;
+        turn.y = (turn.y + previous.y) * 0.5f;
+        turn.x = (turn.x + previous.x) * 0.5f;
         const float back = radius_ * 0.5f;
         const cS3DVector3 place{found.x - back * turn.x, found.y - back * turn.y, found.z - turn.z * back};
         car->MoveTo(&place.x, &turn.x);

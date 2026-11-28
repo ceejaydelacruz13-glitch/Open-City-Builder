@@ -21,16 +21,6 @@ namespace sc4 {
 
 namespace {
 
-constexpr float kUnsetX = -10000.0f;   // the first float of cSC4Automaton::kUninit3DVector (0x100b22550)
-constexpr std::uint32_t kUnsetYBits = 0x01ffffffu;
-constexpr std::uint32_t kUnsetZBits = 0x4f5f4090u;
-
-float BitsToFloat(std::uint32_t bits) {
-    float value = 0.0f;
-    std::memcpy(&value, &bits, sizeof(value));
-    return value;
-}
-
 cS3DVector3 MakeVector(float x, float y, float z) {
     cS3DVector3 v;
     v.x = x;
@@ -45,11 +35,9 @@ float Length3(const cS3DVector3& v) { return std::sqrt(v.z * v.z + v.y * v.y + v
 float Distance3(const cS3DVector3& a, const cS3DVector3& b) { return Length3(Sub(a, b)); }
 float Dot3(const cS3DVector3& a, const cS3DVector3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
-// The original's "is this vector still the uninitialised sentinel" test (kUninit3DVector, three hand-picked words).
-bool IsUnsetVector(const cS3DVector3& v) {
-    return std::fabs(v.x - kUnsetX) < 0.0001f && std::fabs(v.y - BitsToFloat(kUnsetYBits)) < 0.0001f &&
-           std::fabs(v.z - BitsToFloat(kUnsetZBits)) < 0.0001f;
-}
+// The original's "is this vector still unset" test: cS3DVector3::operator== against cSC4Automaton::kUninit3DVector
+// (i386 0x00c1e540 = (-1, -2, -3); DoPathTick 0x000a45c2, StartTrip 0x000a5191, DoPlayerDriveTick 0x000a5ddf).
+bool IsUnsetVector(const cS3DVector3& v) { return IsUninit3DVector(v); }
 
 // world coordinate -> cell: the original's float->int idiom with the -0.5 bias and the 12582912 rounding constant is
 // floor() for every finite input (the disassembly at 0x1000dfa15 and elsewhere).
@@ -101,7 +89,7 @@ cSC4Vehicle::cSC4Vehicle(ITrafficAutomatonHost* host, IAutomatonHost* automatonH
     type_ = kVehicleOccupantType;
     headlightTimer_ = 0.0f;
     pathRemaining_ = 0.0f;
-    pathPos_ = MakeVector(kUnsetX, BitsToFloat(kUnsetYBits), BitsToFloat(kUnsetZBits));
+    pathPos_ = Uninit3DVector();   // i386 0x000a40ca: +0x274 and +0x280 from kUninit3DVector
     prevOrient_ = pathPos_;
     const VehicleTuning& tuning = Tuning();
     float speed = 0.0f;
@@ -505,7 +493,7 @@ bool cSC4Vehicle::Write(cIGZOStream& stream) const {
     }
     stream.SetUint32(0);
     stream << pathPos_;
-    stream << MakeVector(kUnsetX, BitsToFloat(kUnsetYBits), BitsToFloat(kUnsetZBits));
+    stream << Uninit3DVector();   // i386 0x000a26fd
     stream.SetFloat32(pathRemaining_);
     return true;
 }

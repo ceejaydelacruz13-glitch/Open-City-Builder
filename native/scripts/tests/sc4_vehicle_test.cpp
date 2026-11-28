@@ -583,14 +583,19 @@ void TestTrailerVehicle() {
         CHECK(!lead->AddCarAtEnd() && world.manager.created == 1);   // the new tail stands on the remembered position
 
         // following on the road: the car's path position is the lead's rear (70 - 4) on the path, the car half the
-        // lead's radius behind it; a car without a previous heading takes the segment's
+        // lead's radius behind it along the segment heading averaged with the previous one; a new car's previous heading
+        // is still kUninit3DVector (-1, -2, -3) and the original averages it in all the same (i386 0x00392ea0):
+        // ((1, 0, 0) + (-1, -2, -3)) / 2 = (0, -1, -1.5), so the car stands at (66, 2, 53) for its first tick
         lead->TickFollowingCars(16.0f);
         CHECK_NEAR(car->GetPathPos().x, 66.0f);
         CHECK_NEAR(car->GetPathPos().z, 50.0f);
         car->GetPosition(p);
-        CHECK_NEAR(p[0], 64.0f);
-        CHECK_NEAR(p[2], 50.0f);
-        CHECK_NEAR(car->GetPrevOrient().x, 1.0f);
+        CHECK_NEAR(p[0], 66.0f);
+        CHECK_NEAR(p[1], 2.0f);
+        CHECK_NEAR(p[2], 53.0f);
+        CHECK_NEAR(car->GetPrevOrient().x, 0.0f);
+        CHECK_NEAR(car->GetPrevOrient().y, -1.0f);
+        CHECK_NEAR(car->GetPrevOrient().z, -1.5f);
         CHECK(car->CurrentPath() == &stored->points);
         // the heading turns halfway from the previous one
         car->SetPrevOrient(Vec(0, 0, 1));
@@ -1090,6 +1095,16 @@ void TestConstructionAndQueries() {
     CHECK(vehicle->HeadlightModel() == nullptr);
     CHECK(vehicle->MotionBlurModel(0) == nullptr);
     CHECK(vehicle->GetPathHistory().empty());
+    // cSC4Automaton::kUninit3DVector is (-1, -2, -3) (i386 static initializer 0x00a78941): the automaton constructor puts it
+    // in the position and the destination (0x000c96b3), the vehicle constructor in the path position and the previous
+    // heading (0x000a40ca). The port used -10000 and two NaN-pattern words before 2026-11-28.
+    CHECK(vehicle->Position().x == -1.0f && vehicle->Position().y == -2.0f && vehicle->Position().z == -3.0f);
+    CHECK(vehicle->Destination().x == -1.0f && vehicle->Destination().y == -2.0f && vehicle->Destination().z == -3.0f);
+    CHECK(vehicle->GetPathPos().x == -1.0f && vehicle->GetPathPos().y == -2.0f && vehicle->GetPathPos().z == -3.0f);
+    CHECK(vehicle->GetPrevOrient().x == -1.0f && vehicle->GetPrevOrient().y == -2.0f && vehicle->GetPrevOrient().z == -3.0f);
+    CHECK(IsUninit3DVector(cS3DVector3{-1.00009f, -2.0f, -2.99991f}));   // operator==: within 0.0001 per component
+    CHECK(!IsUninit3DVector(cS3DVector3{-1.0f, -2.0f, -3.0002f}));
+    CHECK(!vehicle->SnapToPath());   // never placed: SnapToPath gives up (i386 0x000d20b2)
     CHECK(vehicle->GetGZCLSID() == kVehicleIID);
 
     void* out = reinterpret_cast<void*>(1);

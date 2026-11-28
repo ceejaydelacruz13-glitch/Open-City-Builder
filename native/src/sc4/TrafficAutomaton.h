@@ -54,9 +54,8 @@
 //  * InterpolateAlongPath clamps a negative index to 0 and returns false (writing the remaining distance) when the index
 //    already points past the last segment; at the last segment it writes the remaining distance before moving.
 //  * GetPathOffset is a float at +0x334 but the original stores/reads it through a 32-bit word.
-//  * SnapToPath gives up when the position still equals the base class' "uninitialized" sentinel
-//    (kUninit3DVector: bits 0xffffffff / 0x01ffffff / 0x4f5f4090 in the binary); the port's base constructor starts
-//    automata at (0,0,0), so the guard only fires when someone stores those bits explicitly.
+//  * SnapToPath gives up when the position still equals cSC4Automaton::kUninit3DVector ((-1, -2, -3), what the base
+//    constructor stores): an automaton that was never placed.
 //  * CheckIntersectionDensity rounds `density * weight * 10` with the float->int magic bias and compares the followed
 //    automaton count against it; a leader chain entry that is not a traffic automaton is skipped.
 //  * FindBestNeighborConnection runs the traffic simulator's path finder (FindPath, slot 0xb8) to each neighbor connection
@@ -354,9 +353,5 @@ protected:
     ITrafficAutomatonOccupant* tunnelOccupant_ = nullptr;          // +0xa0 counted
     std::uint8_t drivingFlag254_ = 0;                              // +0x254 (write-only in the recovered code)
 };
-
-// The "never moved" position sentinel the original compares against in SnapToPath (cSC4Automaton::kUninit3DVector at
-// 0x100b22550: the raw words 0xffffffff, 0x01ffffff, 0x4f5f4090 - uninitialized-looking values kept verbatim).
-constexpr std::uint32_t kTrafficUninitPositionBits[3] = {0xffffffffu, 0x01ffffffu, 0x4f5f4090u};
 
 }  // namespace sc4

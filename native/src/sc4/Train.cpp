@@ -26,14 +26,9 @@ cS3DVector3 Vec(float x, float y, float z) {
 cS3DVector3 Sub(const cS3DVector3& a, const cS3DVector3& b) { return Vec(a.x - b.x, a.y - b.y, a.z - b.z); }
 float Length3(const cS3DVector3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 
-// cSC4Automaton::kUninit3DVector: the vehicle's "never set" path position and previous heading.
-bool IsUnset(const cS3DVector3& v) {
-    float y = 0.0f, z = 0.0f;
-    const std::uint32_t yBits = 0x01ffffffu, zBits = 0x4f5f4090u;
-    std::memcpy(&y, &yBits, sizeof(y));
-    std::memcpy(&z, &zBits, sizeof(z));
-    return std::fabs(v.x - kAutomatonUnsetCoordinate) < 0.0001f && std::fabs(v.y - y) < 0.0001f && std::fabs(v.z - z) < 0.0001f;
-}
+// cS3DVector3::operator== against cSC4Automaton::kUninit3DVector ((-1, -2, -3); TickFollowingCars i386 0x0039545f,
+// DoPathTick 0x003958e5, DoPlayerDriveTick 0x00396de6): the vehicle's "never set" path position and previous heading.
+bool IsUnset(const cS3DVector3& v) { return IsUninit3DVector(v); }
 
 // DoPlayerDriveTick's step count (0x00396b5e): the float `x + 0.5 + 1.5 * 2^23` read as an integer rounds to nearest even;
 // one less is taken when it equals x, which makes it ceil(x) for small positive x. The result is used unsigned, so a

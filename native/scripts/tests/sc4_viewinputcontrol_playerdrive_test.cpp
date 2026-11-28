@@ -337,6 +337,8 @@ int main() {
 
     auto* car = new cSC4Automaton(&automatonHost);
     car->AddRef();
+    const float atOrigin[3] = {0.0f, 0.0f, 0.0f};   // a new automaton stands at kUninit3DVector (-1, -2, -3)
+    car->SetPosition(atOrigin);
     Callback exitWatcher;
     tool->AddCallbackTarget(&exitWatcher);
     tool->AddCallbackTarget(&exitWatcher);   // once only

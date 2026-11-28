@@ -79,6 +79,14 @@ constexpr std::uint32_t kAutomatonDefaultModelKey = 0;
 constexpr float kAutomatonSpeedScale = 0.0002777778f;                // 1 / 3600 (0x3991a2b5, Mac i386 0x00a707c0)
 constexpr float kAutomatonInitialSpeed = 1.0f / 36.0f;               // 0x3ce38e39
 constexpr float kAutomatonUnsetCoordinate = -10000.0f;               // 0xc61c4000 (six fields at +0x98)
+// cSC4Automaton::kUninit3DVector (i386 0x00c1e540): its static initializer (0x00a78941) stores (-1, -2, -3). The
+// constructor copies it into the position (+0x40) and the destination (+0x4c); vehicles and trains test their path
+// vectors against it with cS3DVector3::operator== (i386 0x0062d38a: |a - b| < 0.0001 per component).
+inline cS3DVector3 Uninit3DVector() { return cS3DVector3{-1.0f, -2.0f, -3.0f}; }
+inline bool IsUninit3DVector(const cS3DVector3& v) {
+    const auto close = [](float a, float b) { const float d = a - b; return (d < 0.0f ? -d : d) < 0.0001f; };
+    return close(v.x, -1.0f) && close(v.y, -2.0f) && close(v.z, -3.0f);
+}
 constexpr float kAutomatonCollisionSpeedScale = 1500.0f;             // AddToCollisionSystem
 
 // Occupant flag bits the automaton uses (the occupant's own flags byte, +0x53 in cSC4Occupant / +0x5b here).

@@ -214,8 +214,8 @@ cSC4Automaton::cSC4Automaton(IAutomatonHost* host, const cGZPersistResourceKey& 
     type_ = kAutomatonOccupantType;            // +0x50
     flags_ = static_cast<std::uint8_t>(flags_ | 0x10);   // +0x5b: the automaton's own occupant flag bit
     saved_ = false;                            // +0x70
-    position_ = MakeVector(0.0f, 0.0f, 0.0f);
-    destination_ = MakeVector(0.0f, 0.0f, 0.0f);
+    position_ = Uninit3DVector();      // i386 0x000c96b3: +0x40 and +0x4c from kUninit3DVector
+    destination_ = Uninit3DVector();
     orientation_ = MakeVector(1.0f, 0.0f, 0.0f);   // +0x8c = (1, 0, 0)
     for (float& value : unset_) value = kAutomatonUnsetCoordinate;
     radius_ = 0.0f;

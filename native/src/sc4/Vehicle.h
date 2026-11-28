@@ -336,8 +336,8 @@ protected:
     float headlightTimer_ = 0.0f;                                            // +0x398
     IAutomatonModel* headlights_[2] = {nullptr, nullptr};                    // +0x3a0 / +0x3a8
     float pathRemaining_ = 0.0f;                                             // +0x3b0
-    cS3DVector3 pathPos_{kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate};   // +0x3b4
-    cS3DVector3 prevOrient_{kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate};   // +0x3c0
+    cS3DVector3 pathPos_{-1.0f, -2.0f, -3.0f};      // +0x3b4 (i386 +0x274), kUninit3DVector
+    cS3DVector3 prevOrient_{-1.0f, -2.0f, -3.0f};   // +0x3c0 (i386 +0x280), kUninit3DVector
     std::deque<tLookaheadNode> pathHistory_;                                 // +0x3d0
     IAutomatonModel* motionBlur_[kVehicleMotionBlurCount] = {nullptr, nullptr, nullptr, nullptr};   // +0x400
     std::uint8_t motionBlurCursor_ = 0;                                      // +0x420

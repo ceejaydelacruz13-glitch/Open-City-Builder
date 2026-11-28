@@ -450,7 +450,8 @@ int main() {
         loaded->GetPosition(loadedPosition);
         CHECK_NEAR(loadedPosition[0], 10.0f);
         CHECK_NEAR(loadedPosition[2], 20.0f);
-        CHECK_NEAR(loaded->SavedPosition().x, 0.0f);
+        // Init stored the position the constructor gave it: kUninit3DVector (-1, -2, -3), i386 0x000c96b3.
+        CHECK_NEAR(loaded->SavedPosition().x, -1.0f);
         CHECK(loaded->GetCallNumber() == 0);      // the call number is not part of the record
         CHECK(loaded->Release() == 0);
         // Airplane version 2 is refused before anything else is read.

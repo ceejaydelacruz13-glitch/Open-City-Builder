@@ -705,14 +705,7 @@ void cSC4TrafficAutomaton::SetPath(ITrafficAutomatonOccupant* occupant, std::uin
 // (GetEdgeFromVector); GetBestPath then finds the path key, SnapPointToPath the index, and the first / last segment
 // gives the heading (the fallback is the current orientation).
 bool cSC4TrafficAutomaton::SnapToPath() {
-    const std::uint32_t sentinelX = kTrafficUninitPositionBits[0];
-    const std::uint32_t sentinelY = kTrafficUninitPositionBits[1];
-    const std::uint32_t sentinelZ = kTrafficUninitPositionBits[2];
-    if (std::fabs(position_.x - FloatFromBits(sentinelX)) < 0.0001f &&
-        std::fabs(position_.y - FloatFromBits(sentinelY)) < 0.0001f &&
-        std::fabs(position_.z - FloatFromBits(sentinelZ)) < 0.0001f) {
-        return false;
-    }
+    if (IsUninit3DVector(position_)) return false;   // i386 0x000d20b2
     cSC4TrafficNetworkMap* map = trafficHost_ ? trafficHost_->TrafficNetworkMap() : nullptr;
     ITrafficAutomataManager* manager = Manager();
     if (!map || !manager) return false;
