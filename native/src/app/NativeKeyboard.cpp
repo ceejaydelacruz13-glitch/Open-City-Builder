@@ -22,8 +22,11 @@ cIGZWinKeyAccelerator* CreateGameKeyAccelerator(std::uint32_t instance) {
         gz::cRZWinKeyAcceleratorRes table;
         table.SerialRead(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         table.ApplyTo(accelerator);
-        if (std::getenv("SC4_KEYDEBUG"))
+        if (std::getenv("SC4_KEYDEBUG")) {
             std::printf("keys: table %08x: %zu bindings\n", instance, table.Bindings().size());
+            for (const auto& [code, bound] : table.Bindings())   // the key code (modifiers in the high bits) -> the message
+                std::printf("keys: table %08x: key %08x -> %08x %08llx\n", instance, code, bound.type, static_cast<unsigned long long>(bound.param1));
+        }
     } else if (std::getenv("SC4_KEYDEBUG")) {
         std::printf("keys: table %08x: not in the data\n", instance);
     }

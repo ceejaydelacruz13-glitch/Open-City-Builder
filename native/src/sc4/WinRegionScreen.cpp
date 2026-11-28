@@ -4,6 +4,8 @@
 #include "sc4/RegionDialogs.h"
 
 #include <algorithm>
+
+#include "rz/cRZFile.h"
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -811,12 +813,42 @@ void cSC4WinRegionScreen::SetCitySnapshotsToDefault(RegionViewCity& city) {   //
     }
 }
 
-void cSC4WinRegionScreen::MakeWholeRegion() {   // @ 0x10023a66c (PARTIAL)
-    // PARTIAL: the 1855-byte function opens cSC4WinLoadHeightField, validates the chosen bitmap against the region
-    // size (^64 cells + 1) and then copies it cell by cell into a fresh cISC4RegionalCity per city. It needs
-    // cSC4WinLoadHeightField's location saver / file browser wiring and the regional-city image API (vslots
-    // 0x800/0x8080/0xc0), which are not recovered.
-    SC4_UNWIRED("cSC4WinRegionScreen::MakeWholeRegion: build the region from a height-field bitmap not ported");
+// The developer key (Ctrl+Alt+Shift+R, command 0x6a9757c2): the whole region from one gray picture of (64 x cells + 1) pixels a
+// side. Every city of the region goes, then each tile's square of the picture (64, 128 or 256 pixels for a small, medium or large
+// city) becomes a new city, saved and closed; the region view is built again at the end.
+void cSC4WinRegionScreen::MakeWholeRegion() {   // @ 0x10023a66c (i386 0x001a3f1c)
+    IRegionScreenHost* host = RegionScreenHost();
+    if (!host) return;
+    cRZString path;
+    if (!host->RunLoadHeightFieldDialog(path) || !cRZFile::FileExists(path)) return;
+    int width = 0, height = 0;
+    if (!host->LoadHeightFieldBitmap(path, width, height)) return;
+    // The view's cities as they are now (making a city replaces the screen, and its list with it).
+    const std::vector<RegionViewCity> cities(cities_.begin(), cities_.end());
+    int cellsX = 0, cellsZ = 0;
+    for (const RegionViewCity& city : cities) {
+        cellsX = std::max(cellsX, city.left + 1);
+        cellsZ = std::max(cellsZ, city.top + 1);
+    }
+    const int wantWidth = cellsX * 64 + 1, wantHeight = cellsZ * 64 + 1;
+    if (width != wantWidth || height != wantHeight) {
+        cRZString text;
+        text.Sprintf("Region bitmap size is incorrect -- %dx%d, should be %dx%d", width, height, wantWidth, wantHeight);
+        host->ShowMessageBox(text, cRZString("Region generation error"));
+        host->ReleaseHeightFieldBitmap();
+        return;
+    }
+    for (const RegionViewCity& city : cities) host->DeleteCity(city);   // region vslot 0x2c GetCity, then 0x38 DeleteCity
+    AddRef();
+    for (const RegionViewCity& city : cities) {
+        const int side = 0x100 >> (2 - (city.size & 0x1f));
+        RegionCityRef* regional = GetOrCreateRegionalCity(city, true);
+        const bool made = regional && host->NewCityFromHeightField(regional, city.x * 64, city.z * 64, side);
+        if (getenv("SC4_DEBUG")) fprintf(stderr, "region screen: whole region city %d,%d (%d px) -> %d\n", city.x, city.z, side, made ? 1 : 0);
+    }
+    Release();
+    host->ReleaseHeightFieldBitmap();
+    host->ReloadRegion();   // cISC4App vslot 0x30 (0)
 }
 
 // ===================================================================================================================

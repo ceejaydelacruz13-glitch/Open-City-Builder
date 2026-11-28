@@ -6,11 +6,12 @@
 // and column layout, per-column fonts / colours / alignment, gutters, background), the directory operations
 // (GoToParentDirectory, ChangeDirectory, CreateNewDirectory, DeleteDirectory), the selection handlers and the message
 // protocol (0x7abe7203/4/5), FitStringIntoWidth, the reference counting and QueryInterface.
-// NOT RECOVERED (blocked on cGZWinGrid / the control classes / the draw-context ABI, see notes/todo_pending):
-// Init, AddControls, LoadDefaultIcon, CreateDefaultIcon, CreateDefaultButtonBuffer, CreateComboDownArrowBuffer,
-// EnableChildControl, GetChildControl, GZPaint, Refresh, DoMessage, PullDriveListDown, UpdateDirectoryList, UpdateFileList.
-// The controls the recovered functions touch are reached through the small seams below (IFileBrowserGrid /
-// IFileBrowserCombo / IFileBrowserTextEdit); they are optional (null = the control was not created).
+// The controls (gz/WinFileBrowserControls.cpp, from the Mac i386 build): Init, Shutdown, AddControls, LoadDefaultIcon,
+// CreateDefaultButtonBuffer, CreateComboDownArrowBuffer, EnableChildControl, GetChildControl, GZPaint, Refresh, DoMessage,
+// PullDriveListDown, UpdateDirectoryList, UpdateFileList. CreateDefaultIcon (the drawn fallback for a missing icon sheet,
+// WCM picture 0xa8963eea, which the game data has) is not ported. The older code reaches the controls through the small seams
+// below (IFileBrowserGrid / IFileBrowserCombo / IFileBrowserTextEdit), which AddControls points at adapters over the real
+// controls; they are optional (null = the control was not created).
 //
 // Quirks kept: SetDefaultDirectoryLocation writes the CURRENT directory (0x1002ad5bc); GetDefaultDirectoryLocation and
 // GetCurrentDirectoryLocation are the same function body; GetDefaultSelection never fills its last argument
@@ -44,6 +45,8 @@ constexpr std::uint32_t kFileBrowserCtlDriveList = 0xbaa55d50 + 0, kFileBrowserC
 enum FileBrowserFlags : int { kFBShowParent = 1, kFBFlag2 = 2, kFBShowDirectories = 4, kFBShowFiles = 8 };
 
 class cIGZBuffer;
+namespace gz { class IWinFont; }
+using IWinFontHandle = gz::IWinFont*;
 
 // cIGZWinFileBrowser::Selection: what the user picked.
 struct FileBrowserSelection {
@@ -134,10 +137,10 @@ public:
     // a flag byte and the alignment byte.
     struct FieldFormat {
         cIGZFont* font = nullptr;
-        std::uint32_t colors[6] = {};
-        bool flag = false;
-        std::int8_t alignment = 0;
-        std::int8_t extra = 0;
+        std::uint32_t colors[6] = {0x40000000, 0x40000000, 0x40000000, 0x40000000, 0x40000000, 0x40000000};   // CellFormat::CellFormat: unset
+        bool flag = false;               // +0x1c (the constructor clears the grid default 0xff)
+        std::int8_t alignment = 0;       // +0x1d horizontal (2 left, 3 center, 4 right)
+        std::int8_t extra = 0;           // +0x1e vertical (5 top, 6 middle, 7 bottom)
     };
     struct FilterListEntry {         // 0x38 bytes
         std::uint32_t id = 0;
@@ -181,8 +184,19 @@ public:
     void ClearFlag(int flag) override;                             // @ 0x1002ac576
     bool IsFlagSet(int flag) override { return (flags_browser_ & flag) != 0; }   // @ 0x1002ac596
     int GetFlags() override { return flags_browser_; }             // @ 0x1002ac5a6
-    void* GetChildControl(std::uint32_t) override { return nullptr; }   // 0x1002ac5b2 is a tail call to cGZWin::GetChildWindowFromID; the id->control table is not recovered
-    void EnableChildControl(std::uint32_t, bool) override {}        // 0x1002ac5c8 not recovered (see WINFB-1)
+    void* GetChildControl(std::uint32_t id) override;              // @ 0x1002ac5b2 (i386 0x001f3006): cGZWin::GetChildWindowFromID
+    void EnableChildControl(std::uint32_t id, bool enable) override;   // @ 0x1002ac5c8 (i386 0x001f301e)
+    // the window
+    bool Init() override;                                          // i386 0x001f944c
+    bool Shutdown() override;                                      // i386 0x001f0774
+    bool GZPaint() override;                                       // i386 0x001f460c
+    bool DoMessage(cGZMessage& message) override;                  // i386 0x001f40ac
+    virtual bool Refresh() { return GZPaint(); }                   // i386 0x001f46fe
+    virtual bool AddControls();                                    // i386 0x001f66be
+    virtual bool PullDriveListDown();                              // i386 0x001f4928
+    bool LoadDefaultIcon(int which);                               // i386 0x001f6270
+    bool CreateDefaultButtonBuffer(int which, cIGZBuffer*& out);   // i386 0x001f4f76
+    bool CreateComboDownArrowBuffer(cIGZBuffer*& out);             // i386 0x001f644e
     void SetIconBuffer(std::uint32_t which, cIGZBuffer* buffer) override;     // @ 0x1002aa7b4
     void SetButtonBuffer(std::uint32_t which, cIGZBuffer* buffer) override;   // @ 0x1002aa80e
     void SetArea(int l, int t, int r, int b) override;             // @ 0x1002ad4d2 (+ thunk 0x1002ad52a)
@@ -282,8 +296,8 @@ public:
     virtual bool ClearFileList();                                  // @ 0x1002b2102
     virtual bool ClearDirectoryList();                             // @ 0x1002b218a
     // hooks for the unrecovered list builders (called by the recovered functions that the original routes there)
-    virtual bool UpdateDirectoryList() { return true; }            // 0x1002b05da not recovered
-    virtual bool UpdateFileList() { return true; }                 // 0x1002b0c58 not recovered
+    virtual bool UpdateDirectoryList();                            // @ 0x1002b05da (i386 0x001f8c82)
+    virtual bool UpdateFileList();                                 // @ 0x1002b0c58 (i386 0x001fa92c)
 
     // state for tests / the future control code
     std::vector<FileListEntry*>& FileEntries() { return files_; }
@@ -346,4 +360,13 @@ private:
     bool dirty_ = false;                                      // +0x4c0
     FileBrowserSelection selection_;                          // kind +0x4c8, field +0x4cc
     cRZString selectionFull_, selectionDir_, selectionName_;  // +0x4d0, +0x4f8, +0x520
+
+    // ---- the controls (i386 +0xf4..+0x124, one reference each; enabled bytes +0x128..+0x134, ids 0xbaa55d50 + index) ----
+    struct Controls;
+    Controls* controls_ = nullptr;
+    bool controlEnabled_[13] = {true, true, true, true, true, true, true, true, true, true, true, true, true};
+    IWinFontHandle winDefaultFont_ = nullptr;                 // i386 +0x2b0: the control manager's font 0x68963c4c
+    int driveRows_ = 0;                                       // i386 +0x21c: the drive pop-up's indent columns
+    std::uint32_t defaultIconColumnWidth_ = 20, defaultTypeColumnWidth_ = 20;   // i386 +0x2d0 / +0x2d4
+    std::uint32_t scrollBarWidth_ = 20;                       // i386 +0x2fc
 };

@@ -33,6 +33,7 @@
 #include "sc4/ISC4City.h"
 #include "sc4/ISC4RegionalCity.h"
 
+class cIGZBuffer;
 class cIGZFrameWork;
 class cRZCOMDllDirector;
 class cIGZFont;
@@ -246,6 +247,11 @@ public:
     // The obliteration template (SC4NewCitySpecification.obliteratedCityDBSegment): set by DoCityObliteration around NewCity;
     // the new city's terrain and flora restore themselves from it.
     cIGZPersistDBSegment* ObliterationSegment() const { return obliterationSegment_; }
+    // SC4NewCitySpecification's name (+0: the height-field file the establish dialog chose, empty for none) and its height
+    // image (+0x200: the 8-bit picture cSC4WinRegionScreen::MakeWholeRegion sets around RequestNewCity; one reference held).
+    const char* NewCityHeightFieldPath() const { return reinterpret_cast<const char*>(newCitySpecification_); }
+    cIGZBuffer* NewCityHeightImage() const { return newCityHeightImage_; }
+    void SetNewCityHeightImage(cIGZBuffer* image);
     void GetAppDirectory(cIGZString& out) override { out.AssignFromCString(appDirectory_.ToChar()); }               // @ 0x10001236e
     void GetCDAppDirectory(cIGZString& out) override { out.AssignFromCString(cdAppDirectory_.ToChar()); }          // @ 0x1000123d6
     void GetDataDirectory(cIGZString& out, int language) override;       // @ 0x10001243e
@@ -483,6 +489,7 @@ private:
     // the new-city specification's obliterated segment (DoCityObliteration parks the temporary segment here around NewCity;
     // read through ObliterationSegment())
     cIGZPersistDBSegment* obliterationSegment_ = nullptr;
+    cIGZBuffer* newCityHeightImage_ = nullptr;
     static bool sMacQuitDialogIsShowing_;
     std::map<std::string, ServiceFactory> serviceFactories_;
     std::uint32_t requestedGraphicsDriver_ = 0;          // +0x7b8 (set by the -d switch)

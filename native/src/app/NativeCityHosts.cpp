@@ -1,4 +1,6 @@
 // Installs the generated neutral stub hosts (src/app/hosts, scripts/gen_stub_hosts.py).
+#include "app/NativeBoot.h"
+#include "app/NativeHeightField.h"
 #include "app/NativeObliterate.h"
 #include "app/NativeSignLabel.h"
 #include "app/NativeTips.h"
@@ -240,6 +242,7 @@ void InstallStubHosts() {
     InstallTipOfTheDayHost();             // NativeTips.cpp: the tip of the day dialog's host                // NativeSnapshot.cpp: the snapshot frame and album; the picture view's real host replaces the stub above
     InstallCatalogViewStub();
     InstallLoadHeightFieldStub();
+    InstallLoadHeightFieldHost(BootApplication());   // NativeHeightField.cpp: the real host replaces the stub above
     InstallWinLotConfigurationEditorStub();
     InstallWinMapViewStub();
     InstallWinMapViewHost();              // the data-view map window's real host replaces the stub above

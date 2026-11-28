@@ -1,3 +1,4 @@
+#include "app/NativeHeightField.h"
 #include "app/NativeSnapshot.h"
 #include "app/NativeRegionScreen.h"
 #include "platform/Unwired.h"
@@ -761,6 +762,7 @@ void InstallRegionServices(cSC4App& app, const RegionCallbacks& callbacks) {
     sc4::SetNeighborConnectionHost(&g_connectionHost);
     // The snapshot frame and album: the region screen's snapshot button needs them before any city has loaded.
     InstallSnapshotHost();
+    InstallLoadHeightFieldHost(&app);   // the load-height-field dialog (MakeWholeRegion, the establish dialog's button)
     auto& services = sc4::GetSaveGameServices();
     services.createCitySegment = []() -> cIGZPersistDBSegment* {
         auto* segment = new sc4::cSC4DBSegment();

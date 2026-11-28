@@ -1,3 +1,8 @@
+#include "gz/GimexFactory.h"
+#include "gz/Buffer.h"
+#include "app/NativeWinMgr.h"
+#include "app/NativeCity.h"
+#include "app/NativeHeightField.h"
 #include "app/NativeSnapshot.h"
 #include "app/NativeAudio.h"
 #include "app/NativeJobs.h"
@@ -573,7 +578,57 @@ public:
         return moved;
     }
     void CreateSnapshotTaker(cIGZWin* parent) override { native::CreateSnapshotTaker(parent, 1); }
+    // MakeWholeRegion (i386 0x001a3f1c): the dialog, the 8-bit picture (cSLBuffer(path, 2, 0)), the error box and the
+    // per-city step.
+    bool RunLoadHeightFieldDialog(cRZString& path) override { return native::RunLoadHeightFieldDialog(path); }
+    bool LoadHeightFieldBitmap(const cRZString& path, int& width, int& height) override {
+        ReleaseHeightFieldBitmap();
+        auto* factory = new cGZGimexFactory();
+        factory->AddRef();
+        const bool loaded = factory->LoadFromFile(path, &heightBitmap_, 2);
+        factory->Release();
+        if (!loaded || !heightBitmap_) return false;
+        const cRZRect* area = heightBitmap_->GetBufferArea();
+        width = area->right - area->left;
+        height = area->bottom - area->top;
+        return true;
+    }
+    void ReleaseHeightFieldBitmap() override {
+        if (heightBitmap_) heightBitmap_->Release();
+        heightBitmap_ = nullptr;
+    }
+    void ShowMessageBox(const cRZString& text, const cRZString& title) override {
+        if (WinMgr* manager = ActiveWinMgr()) manager->GZMsgBox(text, title, 0, true, 0);
+    }
+    bool NewCityFromHeightField(RegionCityRef* ref, int left, int top, int size) override {
+        auto* adapter = ref ? dynamic_cast<CityAdapter*>(ref->get()) : nullptr;
+        cISC4Region* region = ActiveRegion();
+        if (!adapter || !region || !heightBitmap_ || !g_services.app || size <= 0) return false;
+        int x = 0, z = 0;
+        adapter->GetPosition(x, z);
+        cRZAutoRefCount<cISC4RegionalCity>* holder = region->GetCity(x, z);
+        if (!holder || !holder->get()) return false;
+        // The tile's square of the picture, pixel for pixel (i386 0x001a4441: a (size x size) 8-bit buffer, GetPixel / SetPixel).
+        auto* square = new cGZBuffer();
+        square->AddRef();
+        bool made = false;
+        if (square->Init(static_cast<std::uint32_t>(size), static_cast<std::uint32_t>(size), cGZBufferColorType{2, 8}) &&
+            heightBitmap_->Lock(static_cast<cIGZBuffer::eLockFlags>(0x800))) {
+            if (square->Lock(static_cast<cIGZBuffer::eLockFlags>(0x8080))) {
+                for (int i = 0; i < size; ++i)
+                    for (int j = 0; j < size; ++j)
+                        square->SetPixel(static_cast<std::uint32_t>(i), static_cast<std::uint32_t>(j),
+                                         heightBitmap_->GetPixel(static_cast<std::uint32_t>(left + i), static_cast<std::uint32_t>(top + j)));
+                square->Unlock(static_cast<cIGZBuffer::eLockFlags>(0x8080));
+            }
+            heightBitmap_->Unlock(static_cast<cIGZBuffer::eLockFlags>(0x800));
+            made = native::NewRegionCityFromHeightField(*g_services.app, holder, square);
+        }
+        square->Release();
+        return made;
+    }
     bool LaunchRegionCityByName(const cRZString&, RegionCityRef*) override { return false; }
+    cIGZBuffer* heightBitmap_ = nullptr;   // MakeWholeRegion's picture while it runs
     void ClearRegionViewSlot() override {}
     std::uint32_t LaunchCityFromRegion(RegionCityRef* ref) override {
         auto* adapter = ref ? dynamic_cast<CityAdapter*>(ref->get()) : nullptr;

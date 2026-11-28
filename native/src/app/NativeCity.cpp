@@ -263,99 +263,104 @@ public:
 } g_citySave;
 }  // namespace
 
-bool LoadCityFile(cSC4App& app, const std::string& path, cRZAutoRefCount<cISC4RegionalCity>* holder) {
-    static CityHost cityHost;
-    static Factory factory;
+CityHost g_cityHostObject;
+Factory g_factoryObject;
+
+// The city hooks, the serializer factory and the city's hosts, once, before the first city is loaded or made.
+void InstallCityServices(cSC4App& app) {
     static bool installed = false;
-    if (!installed) {
-        installed = true;
-        sc4::SetSerializableFactory(&factory);
-        g_serFactory = &factory;
-        g_missingClasses = &factory.missing;
-        auto& hooks = app.CityHooks();
-        hooks.createCity = []() -> cISC4City* { auto* city = new sc4::cSC4City(&cityHost); city->AddRef(); g_hostCity = city; SetTerrainHostCity(city); return city; };
-        hooks.createCitySegment = []() -> cIGZPersistDBSegment* {
-            auto* segment = new sc4::cSC4DBSegment();
-            segment->AddRef();
-            return segment->AsIGZPersistDBSegment();
-        };
-        hooks.readLoadSaveVersion = [](cIGZPersistDBSegment* segment) { return sc4::SC4ReadAppLoadSaveVersion(segment); };
-        hooks.writeLoadSaveVersion = [](cIGZPersistDBSegment* segment) { return sc4::SC4WriteAppLoadSaveVersion(segment); };
-        hooks.writeRegionalCity = [](cIGZPersistDBSegment* segment, cISC4RegionalCity* city) { return sc4::SC4WriteRegionalCity(segment, city); };
-        // SaveCity's last step (i386 SaveCity: SL::spNeighborsSim vslot 0x50 GetAdjacentCities(list, true), then each city's
-        // SC4WriteRegionalCity(path, city)): the neighbors' records, with the connection changes queued for them, go into their files.
-        hooks.connectedCities = [](std::vector<cISC4RegionalCity*>& out) {
-            out.clear();
-            sc4::cSC4NeighborsSimulator* neighbors = native::CityNeighborsSimulator();
-            if (!neighbors) return;
-            std::list<cRZAutoRefCount<cISC4RegionalCity>> cities;
-            neighbors->GetAdjacentCities(cities, true);
-            for (auto& city : cities) if (city.get()) out.push_back(city.get());   // the region keeps them alive
-        };
-        hooks.writeRegionalCityFile = [](const cRZString& path, cISC4RegionalCity* city) {
-            const bool ok = sc4::SC4WriteRegionalCity(path, city);
-            if (std::getenv("SC4_DEBUG")) std::printf("save: neighbor record %s %s\n", path.ToChar(), ok ? "written" : "FAILED");
-            return ok;
-        };
-        hooks.readRegionalCity = [](cIGZPersistDBSegment* segment, cRZAutoRefCount<cISC4RegionalCity>& out) { return sc4::SC4ReadRegionalCity(segment, out); };
-        // SC4CreateSavePathForCity (0x1001e98a4 -> 0x1001e9aa9): "City - <name>.sc4", sanitised, resolved in the current region's
-        // directory (natively the directory the open city was read from), " (n)" appended while another city's file holds the name.
-        hooks.createSavePathForCity = [](const cRZString& cityName, std::uint32_t, cRZString& out) {
-            out = cRZString("");
-            cRZString current;
-            if (g_hostCity) g_hostCity->GetCitySaveFilePath(current);
-            const std::string currentPath = current.ToChar();
-            const std::size_t slash = currentPath.rfind('/');
-            if (slash == std::string::npos) { out = current; return; }   // no directory known: the file it came from
-            const std::string directory = currentPath.substr(0, slash + 1);
-            // The city's own file already carries its name ("City - <name>.sc4" or "City - <name> (n).sc4"): it is kept.
-            // Only a renamed city moves to a new file.
-            cRZString ownName;
-            sc4::SC4SanitizeFileName(cRZString((std::string("City - ") + cityName.ToChar()).c_str()), ownName);
-            const std::string stem = ownName.ToChar(), file = currentPath.substr(slash + 1);
-            if (file.size() > stem.size() + 4 && file.compare(0, stem.size(), stem) == 0 && file.compare(file.size() - 4, 4, ".sc4") == 0) {
-                const std::string rest = file.substr(stem.size(), file.size() - 4 - stem.size());
-                const bool numbered = rest.size() > 3 && rest.compare(0, 2, " (") == 0 && rest.back() == ')' &&
-                                      rest.find_first_not_of("0123456789", 2) == rest.size() - 1;
-                if (rest.empty() || numbered) { out = current; return; }
-            }
-            for (unsigned copy = 1;; ++copy) {
-                std::string name = std::string("City - ") + cityName.ToChar();
-                if (copy > 1) name += " (" + std::to_string(copy) + ")";
-                name += ".sc4";
-                cRZString sanitized;
-                sc4::SC4SanitizeFileName(cRZString(name.c_str()), sanitized);
-                const std::string candidate = directory + sanitized.ToChar();
-                if (candidate == currentPath || !std::filesystem::exists(candidate)) { out = cRZString(candidate.c_str()); return; }
-            }
-        };
-        hooks.notify = [](const std::string& title, const std::string& text) { std::printf("notify: %s - %s\n", title.c_str(), text.c_str()); };
-        hooks.loadText = [](std::uint32_t group, std::uint32_t instance) {
-            cRZString text;
-            return LoadLocalizedString(group, instance, text) ? std::string(text.ToChar()) : std::string();
-        };
-        hooks.busy = [](bool) {};
-        hooks.flushGraphics = [] {};
-        hooks.destroyCurrentScreen = [] { if (g_screens.destroyCurrentScreen) g_screens.destroyCurrentScreen(); };
-        hooks.createCityScreen = [] { if (g_screens.createCityScreen) g_screens.createCityScreen(); };
-        hooks.createRegionScreen = [] { if (g_screens.createRegionScreen) g_screens.createRegionScreen(); };
-        static bool subscribed = false;
-        if (std::getenv("SC4_DEBUG")) std::printf("save: message server %p\n", static_cast<void*>(SL::spMS2));
-        if (!subscribed && SL::spMS2) subscribed = SL::spMS2->AddNotification(&g_citySave, kMessageSaveStarted);
-        RegisterExemplarFactories();
-        InstallStubHosts();
-        InstallAdvisorHosts();              // the advisor system, advisors, advices and the scripts' advice API
-        InstallCityProbeBindings();
-        InstallNativeSimHosts();            // land value (more simulators move off the probe bindings here)
-        InstallLotConstructionHosts();      // the lot developer's terrain host and construction services
-        InstallPropHosts();                 // the prop catalogue and the props' occupant manager
-        InstallBuildingDevelopmentHost();   // the real hosts replace the generated stubs before the components Init
-        InstallGrowthDeveloperHost();
-        InstallTractDeveloperHost();
-        InstallDemandSimulatorHost();
-        InstallLotConfigurationHosts();
-        InstallMiniMapHost();               // the corner minimap's terrain, zones, networks and camera
-    }
+    if (installed) return;
+    installed = true;
+    sc4::SetSerializableFactory(&g_factoryObject);
+    g_serFactory = &g_factoryObject;
+    g_missingClasses = &g_factoryObject.missing;
+    auto& hooks = app.CityHooks();
+    hooks.createCity = []() -> cISC4City* { auto* city = new sc4::cSC4City(&g_cityHostObject); city->AddRef(); g_hostCity = city; SetTerrainHostCity(city); return city; };
+    hooks.createCitySegment = []() -> cIGZPersistDBSegment* {
+        auto* segment = new sc4::cSC4DBSegment();
+        segment->AddRef();
+        return segment->AsIGZPersistDBSegment();
+    };
+    hooks.readLoadSaveVersion = [](cIGZPersistDBSegment* segment) { return sc4::SC4ReadAppLoadSaveVersion(segment); };
+    hooks.writeLoadSaveVersion = [](cIGZPersistDBSegment* segment) { return sc4::SC4WriteAppLoadSaveVersion(segment); };
+    hooks.writeRegionalCity = [](cIGZPersistDBSegment* segment, cISC4RegionalCity* city) { return sc4::SC4WriteRegionalCity(segment, city); };
+    // SaveCity's last step (i386 SaveCity: SL::spNeighborsSim vslot 0x50 GetAdjacentCities(list, true), then each city's
+    // SC4WriteRegionalCity(path, city)): the neighbors' records, with the connection changes queued for them, go into their files.
+    hooks.connectedCities = [](std::vector<cISC4RegionalCity*>& out) {
+        out.clear();
+        sc4::cSC4NeighborsSimulator* neighbors = native::CityNeighborsSimulator();
+        if (!neighbors) return;
+        std::list<cRZAutoRefCount<cISC4RegionalCity>> cities;
+        neighbors->GetAdjacentCities(cities, true);
+        for (auto& city : cities) if (city.get()) out.push_back(city.get());   // the region keeps them alive
+    };
+    hooks.writeRegionalCityFile = [](const cRZString& path, cISC4RegionalCity* city) {
+        const bool ok = sc4::SC4WriteRegionalCity(path, city);
+        if (std::getenv("SC4_DEBUG")) std::printf("save: neighbor record %s %s\n", path.ToChar(), ok ? "written" : "FAILED");
+        return ok;
+    };
+    hooks.readRegionalCity = [](cIGZPersistDBSegment* segment, cRZAutoRefCount<cISC4RegionalCity>& out) { return sc4::SC4ReadRegionalCity(segment, out); };
+    // SC4CreateSavePathForCity (0x1001e98a4 -> 0x1001e9aa9): "City - <name>.sc4", sanitised, resolved in the current region's
+    // directory (natively the directory the open city was read from), " (n)" appended while another city's file holds the name.
+    hooks.createSavePathForCity = [](const cRZString& cityName, std::uint32_t, cRZString& out) {
+        out = cRZString("");
+        cRZString current;
+        if (g_hostCity) g_hostCity->GetCitySaveFilePath(current);
+        const std::string currentPath = current.ToChar();
+        const std::size_t slash = currentPath.rfind('/');
+        if (slash == std::string::npos) { out = current; return; }   // no directory known: the file it came from
+        const std::string directory = currentPath.substr(0, slash + 1);
+        // The city's own file already carries its name ("City - <name>.sc4" or "City - <name> (n).sc4"): it is kept.
+        // Only a renamed city moves to a new file.
+        cRZString ownName;
+        sc4::SC4SanitizeFileName(cRZString((std::string("City - ") + cityName.ToChar()).c_str()), ownName);
+        const std::string stem = ownName.ToChar(), file = currentPath.substr(slash + 1);
+        if (file.size() > stem.size() + 4 && file.compare(0, stem.size(), stem) == 0 && file.compare(file.size() - 4, 4, ".sc4") == 0) {
+            const std::string rest = file.substr(stem.size(), file.size() - 4 - stem.size());
+            const bool numbered = rest.size() > 3 && rest.compare(0, 2, " (") == 0 && rest.back() == ')' &&
+                                  rest.find_first_not_of("0123456789", 2) == rest.size() - 1;
+            if (rest.empty() || numbered) { out = current; return; }
+        }
+        for (unsigned copy = 1;; ++copy) {
+            std::string name = std::string("City - ") + cityName.ToChar();
+            if (copy > 1) name += " (" + std::to_string(copy) + ")";
+            name += ".sc4";
+            cRZString sanitized;
+            sc4::SC4SanitizeFileName(cRZString(name.c_str()), sanitized);
+            const std::string candidate = directory + sanitized.ToChar();
+            if (candidate == currentPath || !std::filesystem::exists(candidate)) { out = cRZString(candidate.c_str()); return; }
+        }
+    };
+    hooks.notify = [](const std::string& title, const std::string& text) { std::printf("notify: %s - %s\n", title.c_str(), text.c_str()); };
+    hooks.loadText = [](std::uint32_t group, std::uint32_t instance) {
+        cRZString text;
+        return LoadLocalizedString(group, instance, text) ? std::string(text.ToChar()) : std::string();
+    };
+    hooks.busy = [](bool) {};
+    hooks.flushGraphics = [] {};
+    hooks.destroyCurrentScreen = [] { if (g_screens.destroyCurrentScreen) g_screens.destroyCurrentScreen(); };
+    hooks.createCityScreen = [] { if (g_screens.createCityScreen) g_screens.createCityScreen(); };
+    hooks.createRegionScreen = [] { if (g_screens.createRegionScreen) g_screens.createRegionScreen(); };
+    static bool subscribed = false;
+    if (std::getenv("SC4_DEBUG")) std::printf("save: message server %p\n", static_cast<void*>(SL::spMS2));
+    if (!subscribed && SL::spMS2) subscribed = SL::spMS2->AddNotification(&g_citySave, kMessageSaveStarted);
+    RegisterExemplarFactories();
+    InstallStubHosts();
+    InstallAdvisorHosts();              // the advisor system, advisors, advices and the scripts' advice API
+    InstallCityProbeBindings();
+    InstallNativeSimHosts();            // land value (more simulators move off the probe bindings here)
+    InstallLotConstructionHosts();      // the lot developer's terrain host and construction services
+    InstallPropHosts();                 // the prop catalogue and the props' occupant manager
+    InstallBuildingDevelopmentHost();   // the real hosts replace the generated stubs before the components Init
+    InstallGrowthDeveloperHost();
+    InstallTractDeveloperHost();
+    InstallDemandSimulatorHost();
+    InstallLotConfigurationHosts();
+    InstallMiniMapHost();               // the corner minimap's terrain, zones, networks and camera
+}
+
+bool LoadCityFile(cSC4App& app, const std::string& path, cRZAutoRefCount<cISC4RegionalCity>* holder) {
+    InstallCityServices(app);
     ForgetLotSerializables();
     const bool loaded = app.LoadCity(cRZString(path.c_str()), holder);
     // the weather simulator's catch-up ran on the city's "init done" message (0x26d31ec1) during the load: report it
@@ -381,11 +386,31 @@ bool LoadCityFile(cSC4App& app, const std::string& path, cRZAutoRefCount<cISC4Re
             return reloaded;
         }
     }
-    std::printf("city: %s %s (%zu classes missing)\n", path.c_str(), loaded ? "loaded" : "FAILED", factory.missing.size());
+    std::printf("city: %s %s (%zu classes missing)\n", path.c_str(), loaded ? "loaded" : "FAILED", g_factoryObject.missing.size());
     return loaded;
 }
 
 // The city being loaded or played (the one cSC4City::Init runs on, before the application publishes it).
+// cSC4WinRegionScreen::MakeWholeRegion's per-city step (i386 0x001a4467..0x001a4592): the picture goes into the new city
+// specification, the app makes the city for the regional city (RequestNewCity, vslot 0x18), the picture is let go, the city is
+// saved to its own file (GetCity vslot 0x94 -> GetCitySaveFilePath, SaveCity vslot 0x40) and closed (CloseCity vslot 0x38).
+bool NewRegionCityFromHeightField(cSC4App& app, cRZAutoRefCount<cISC4RegionalCity>* holder, cIGZBuffer* heights) {
+    InstallCityServices(app);
+    ForgetLotSerializables();
+    app.SetNewCityHeightImage(heights);
+    const bool made = app.RequestNewCity(holder);
+    app.SetNewCityHeightImage(nullptr);
+    bool saved = false;
+    if (cISC4City* city = app.GetCity()) {
+        cRZString path;
+        city->GetCitySaveFilePath(path);
+        saved = app.SaveCity(path, false);
+        app.CloseCity();
+        if (std::getenv("SC4_DEBUG")) std::printf("region: whole region city %s made %d saved %d\n", path.ToChar(), made ? 1 : 0, saved ? 1 : 0);
+    }
+    return made && saved;
+}
+
 sc4::cSC4City* HostCity() { return dynamic_cast<sc4::cSC4City*>(g_hostCity); }
 sc4::cSC4CitySituationManager* HostCitySituations() {
     sc4::cSC4City* city = HostCity();

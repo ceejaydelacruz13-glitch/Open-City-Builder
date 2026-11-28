@@ -346,6 +346,17 @@ public:
     // active one, region vslot 0x2c GetCity) or read from its file (SC4ReadRegionalCity, SetFilePath vslot 0x80); the active
     // region's vslot 0x40 MoveCity answers.
     virtual bool ImportCity(const ImportCityChoice& choice, int toX, int toZ) { (void)choice; (void)toX; (void)toZ; return false; }
+    // MakeWholeRegion's pieces (i386 0x001a3f1c). The load-height-field dialog (cSC4WinLoadHeightField, private buffer, centered
+    // over the main window, its place kept by spWinLocationSaver, RunPopup): the chosen file, false when none.
+    virtual bool RunLoadHeightFieldDialog(cRZString& path) { (void)path; return false; }
+    // cSLBuffer(path, 2, 0): the picture as an 8-bit buffer, its width and height; false when it does not load.
+    virtual bool LoadHeightFieldBitmap(const cRZString& path, int& width, int& height) { (void)path; (void)width; (void)height; return false; }
+    virtual void ReleaseHeightFieldBitmap() {}
+    // The window manager's message box (vslot 0xb0: text, title, 0, 1, 0).
+    virtual void ShowMessageBox(const cRZString& text, const cRZString& title) { (void)text; (void)title; }
+    // One city of the loaded picture: its (n x n) square from (left, top) becomes the new city of the tile's regional city,
+    // saved and closed (the app's specification +0x200, RequestNewCity, SaveCity, CloseCity).
+    virtual bool NewCityFromHeightField(RegionCityRef* city, int left, int top, int size) { (void)city; (void)left; (void)top; (void)size; return false; }
     // cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, 1): the region snapshot frame.
     virtual void CreateSnapshotTaker(cIGZWin* parent) { (void)parent; }
     virtual bool LaunchRegionCityByName(const cRZString& name, RegionCityRef* city) = 0;   // cISC4App vslot 0x68

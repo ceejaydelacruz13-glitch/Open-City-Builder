@@ -536,8 +536,8 @@ public:
     virtual cRZString NewCityName() = 0;
     virtual ITerrainHeightImage* NewCityHeightImage() = 0;
     virtual cIGZPersistDBSegment* NewCityObliteratedTerrainSegment() = 0;
-    // cISC4App vslot 0x118 GetRegion() -> region vslot 0xa0: the new city's base altitude, multiplied by
-    // kImageImportScaleFactor when there is no image and no name.
+    // cISC4App vslot 0x118 GetRegion() -> region vslot 0xa0: the region's base terrain height (the terrain multiplies it by
+    // kImageImportScaleFactor for a new city with no image and no name).
     virtual bool NewCityBaseAltitude(float& out) = 0;
     // GZCOM CreateInstance(0xa2ffb5d3, 0x2ffbb60) -> vslot 0x20(path, &buffer, 2): the named height image.
     virtual ITerrainHeightImage* LoadHeightImage(const cRZString& path) = 0;

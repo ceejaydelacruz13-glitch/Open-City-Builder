@@ -1,3 +1,4 @@
+#include "gz/Buffer.h"
 #include "sc4/App.h"
 
 #include <cctype>
@@ -55,7 +56,14 @@ cSC4App::cSC4App(const char* moduleName, IGZAppFramework* framework) : cGZApp(mo
     // (the original also builds the tutorial registry here)
 }
 
+void cSC4App::SetNewCityHeightImage(cIGZBuffer* image) {
+    if (image) image->AddRef();
+    if (newCityHeightImage_) newCityHeightImage_->Release();
+    newCityHeightImage_ = image;
+}
+
 cSC4App::~cSC4App() {
+    SetNewCityHeightImage(nullptr);
     instanceMutex_.Unlock();
     for (cIGZUnknown* object : {luaInterpreter_, field788_, miscCommandSupport_, toolCommandSupport_, winCommandSupport_,
                                  static_cast<cIGZUnknown*>(renderProperties_), field668_}) {

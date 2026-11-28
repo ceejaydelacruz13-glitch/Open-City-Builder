@@ -623,7 +623,7 @@ public:
     cIGZPersistDBSegment* NewCityObliteratedTerrainSegment() override { return newCityObliteratedSegment; }
     bool NewCityBaseAltitude(float& out) override {
         if (!hasRegion) return false;
-        out = static_cast<float>(region.GetBaseTerrainHeight()) * 1.5f;
+        out = static_cast<float>(region.GetBaseTerrainHeight());   // the terrain applies kImageImportScaleFactor
         return true;
     }
     ITerrainHeightImage* LoadHeightImage(const cRZString& path) override {
@@ -2880,6 +2880,8 @@ int main() {
         {
             host.hasRegion = true;
             host.region.bounds = {0, 0, 1, 1};
+            const float savedScale = cSTETerrain::Statics().imageImportScaleFactor;
+            cSTETerrain::Statics().imageImportScaleFactor = 1.5f;   // the base height times the import scale
             cSTETerrain created;
             created.Init(4, 4, createTuning);
             host.newCityName.clear();
@@ -2889,6 +2891,7 @@ int main() {
             CHECK(created.CreateDone());
             for (const cSTETerrain::Vertex& vertex : created.Vertices()) CHECK(Near(vertex.altitude, 12.0f));
             CHECK(Near(created.MinHeight(), 12.0f) && Near(created.MaxHeight(), 12.0f));
+            cSTETerrain::Statics().imageImportScaleFactor = savedScale;
             CHECK(Near(created.GetSeaLevel(), 20.0f));
         }
         // a height image through the spec

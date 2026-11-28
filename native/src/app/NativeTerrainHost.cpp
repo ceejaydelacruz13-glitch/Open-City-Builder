@@ -11,6 +11,9 @@
 #include <vector>
 #include "app/NativeBoot.h"
 #include "sc4/App.h"
+#include "sc4/Region.h"
+#include "gz/GimexFactory.h"
+#include "gz/Buffer.h"
 #include "app/NativeAnimationTicks.h"
 #include "sc4/AnimationTickManager.h"
 #include "app/NativeUi.h"
@@ -188,6 +191,20 @@ struct NativeMySimAgentHost final : IMySimAgentHost {
     }
 };
 // A brush shape as the terrain samples it (cS3DTextureBufferInfo: the size and the byte plane at +0x20).
+// An 8-bit (color type 2) picture as the terrain's height image: the gray level of a pixel is its value. The terrain releases it
+// when the import is done; the buffer keeps its own reference until then.
+class BufferHeightImage final : public ITerrainHeightImage {
+public:
+    explicit BufferHeightImage(cIGZBuffer* buffer) : buffer_(buffer) { buffer_->AddRef(); }
+    ~BufferHeightImage() override { buffer_->Release(); }
+    std::uint32_t Width() const override { const cRZRect* a = buffer_->GetBufferArea(); return static_cast<std::uint32_t>(a->right - a->left); }
+    std::uint32_t Height() const override { const cRZRect* a = buffer_->GetBufferArea(); return static_cast<std::uint32_t>(a->bottom - a->top); }
+    std::uint8_t Gray(std::uint32_t x, std::uint32_t y) const override { return static_cast<std::uint8_t>(buffer_->GetPixel(x, y) & 0xff); }
+    void Release() override { delete this; }
+private:
+    cIGZBuffer* buffer_;
+};
+
 struct BrushTexture { std::uint32_t width = 0, height = 0; std::vector<std::uint8_t> pixels; };
 
 struct NativeTerrainHost final : ITerrainHost {
@@ -434,14 +451,37 @@ struct NativeTerrainHost final : ITerrainHost {
     }
     void ListBrushResources(std::vector<cGZPersistResourceKey>& out) override { ListResources(out, 0x6534284a, 0x6a01fc2a); }
     ITerrainEffect* CreateTerrainEffect(std::uint32_t id0, std::uint32_t id1) override { return native::CreateTerrainEffect(id0, id1); }
-    cRZString NewCityName() override { return {}; }
-    ITerrainHeightImage* NewCityHeightImage() override { return {}; }
+    cRZString NewCityName() override {   // the specification's name: the height-field file chosen in the establish dialog
+        cSC4App* app = BootApplication();
+        return app ? cRZString(app->NewCityHeightFieldPath()) : cRZString();
+    }
+    ITerrainHeightImage* NewCityHeightImage() override {   // the specification's height image (MakeWholeRegion's per-city picture)
+        cSC4App* app = BootApplication();
+        cIGZBuffer* image = app ? app->NewCityHeightImage() : nullptr;
+        return image ? new BufferHeightImage(image) : nullptr;
+    }
     cIGZPersistDBSegment* NewCityObliteratedTerrainSegment() override {   // the obliteration template (DoCityObliteration)
         cSC4App* app = BootApplication();
         return app ? app->ObliterationSegment() : nullptr;
     }
-    bool NewCityBaseAltitude(float& out) override { return {}; }
-    ITerrainHeightImage* LoadHeightImage(const cRZString& path) override { return {}; }
+    bool NewCityBaseAltitude(float& out) override {   // cISC4App vslot 0x118 GetRegion() -> region vslot 0xa0 GetBaseTerrainHeight
+        cSC4App* app = BootApplication();
+        cISC4Region* region = app ? app->GetRegion() : nullptr;
+        if (!region) return false;
+        out = static_cast<float>(region->GetBaseTerrainHeight());
+        return true;
+    }
+    ITerrainHeightImage* LoadHeightImage(const cRZString& path) override {   // GZCOM 0xa2ffb5d3 LoadFromFile(path, &buffer, 2): 8-bit
+        auto* factory = new cGZGimexFactory();
+        factory->AddRef();
+        cIGZBuffer* buffer = nullptr;
+        const bool loaded = factory->LoadFromFile(path, &buffer, 2);
+        factory->Release();
+        if (!loaded || !buffer) return nullptr;
+        auto* image = new BufferHeightImage(buffer);
+        buffer->Release();
+        return image;
+    }
     std::mt19937 rng_{12345};
     cISC4RegionalCity* RegionalCity() override { return {}; }
     bool CityLoadInProgress() override { return {}; }

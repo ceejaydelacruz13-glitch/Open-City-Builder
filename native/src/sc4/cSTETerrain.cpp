@@ -4091,7 +4091,7 @@ bool cSTETerrain::Create() {
             if (!image) {
                 float height = Statics().defaultTerrainHeight;
                 float base = 0.0f;
-                if (host->NewCityBaseAltitude(base)) height = base;
+                if (host->NewCityBaseAltitude(base)) height = base * Statics().imageImportScaleFactor;   // i386 0x004e9690
                 for (Vertex& vertex : vertices_) vertex.altitude = height;
                 minHeight_ = height;                          // +0x90 / +0x94
                 maxHeight_ = height;
@@ -4238,7 +4238,7 @@ void cSTETerrain::ComputeEdgeVerticesToReconcile(TerrainEdgeHeights& heights, bo
     host->RegionalCityPosition(*city, cityX, cityZ);          // vslot 0x28
     host->RegionalCitySize(*city, cityWidth, cityHeight);     // vslot 0x38
     float defaultHeight = 0.0f;
-    host->NewCityBaseAltitude(defaultHeight);
+    if (host->NewCityBaseAltitude(defaultHeight)) defaultHeight *= Statics().imageImportScaleFactor;   // i386 0x004e7816
     for (int edge = 0; edge < 4; ++edge) {
         std::int32_t count = 0, x = cityX, z = cityZ;
         if ((edge | 2) == 2) {

@@ -228,6 +228,7 @@ src/app/NativeBoot.cpp
 src/app/NativeAppServices.cpp
 src/app/NativeUi.cpp
 src/app/NativeUiMakers.cpp
+src/app/NativeHeightField.cpp
 src/sc4/View3DWin.cpp
 src/sc4/ViewInputControlCitySituations.cpp
 src/sc4/ViewInputControlLevelTerrain.cpp
@@ -237,6 +238,8 @@ src/sc4/WinSplashScreen.cpp
 src/gz/LegacyControl.cpp
 src/gz/LegacyControlGrid.cpp
 src/gz/LegacyControlTreeView.cpp
+src/gz/WinFileBrowser.cpp
+src/gz/WinFileBrowserControls.cpp
 src/gz/WinTreeView.cpp
 src/gz/ScriptableControlSet.cpp
 src/gz/UIScriptService.cpp

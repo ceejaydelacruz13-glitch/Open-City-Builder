@@ -17,6 +17,7 @@ class cIGZUnknown;
 class cIGZMessageTarget2;
 namespace sc4 { enum class CityComponent : std::uint8_t; class cSC4City; class cSC4Simulator; class cSC4CitySituationManager; class IAdvisorWindow; class cSC4AdvisorUIAdvisorWinProc; }
 
+class cIGZBuffer;
 namespace native {
 
 // Installs a neutral stub for every host interface the recovered classes reach (the real hosts replace them as they are written).
@@ -48,6 +49,8 @@ void SetCityScreenCallbacks(CityScreenCallbacks callbacks);
 void RegisterExemplarFactories();
 // holder = the region's slot of the city (its regional record is read into it on load and written from it on save)
 bool LoadCityFile(cSC4App& app, const std::string& path, cRZAutoRefCount<cISC4RegionalCity>* holder = nullptr);
+// A new city for `holder` with the 8-bit picture as its terrain, saved to its file and closed (MakeWholeRegion's step).
+bool NewRegionCityFromHeightField(cSC4App& app, cRZAutoRefCount<cISC4RegionalCity>* holder, cIGZBuffer* heights);
 // One framework tick for the services the simulator host registered (NativeSimulatorHost.cpp): cSC4Simulator::OnTick.
 void TickSimulatorServices(std::uint32_t tickNumber);
 // SL::spSimulator vslot 0x98 / 0xa8 (AddAgent / RemoveAgent) on the city's cSC4Simulator: what every simulator's Init / Shutdown
