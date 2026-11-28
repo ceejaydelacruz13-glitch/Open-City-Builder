@@ -526,7 +526,7 @@ void NativePlayerDriveCommand(const std::string& line) {
         words >> groupText >> x >> z >> radius;
         const std::uint32_t group = static_cast<std::uint32_t>(std::stoul(groupText, nullptr, 0));
         cSC4AutomataManager* manager = nullptr;
-        for (int i = 0; i < 3 && !manager; ++i)
+        for (int i = 0; i < 4 && !manager; ++i)
             if (cSC4AutomataManager* m = ManagerAt(i); m && m->CanCreateGroup(group)) manager = m;
         if (!manager) {
             std::printf("udi start: no manager takes group 0x%x\n", group);
