@@ -221,6 +221,14 @@ void NativeZoneRect(int type, int x0, int z0, int x1, int z1) {
     tool->Release();
 }
 
+void NativeZoneAlpha(int alpha) {
+    sc4::cSC4ZoneManager* zones = Zones();
+    if (!zones) { std::printf("zonealpha: no zone manager\n"); return; }
+    const int before = zones->GetZoneDisplayAlpha();
+    zones->SetZoneDisplayAlpha(static_cast<std::uint8_t>(alpha < 0 ? zones->GetDefaultZoneDisplayAlpha() : alpha));
+    std::printf("zonealpha: %d -> %d (default %d)\n", before, int(zones->GetZoneDisplayAlpha()), int(zones->GetDefaultZoneDisplayAlpha()));
+}
+
 sc4::cSC4ViewInputControl* CreateZoneTool(int type) {
     auto* tool = new sc4::cSC4ViewInputControlZone(type);
     tool->AddRef();

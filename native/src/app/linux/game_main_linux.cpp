@@ -1499,6 +1499,9 @@ int RunScenario(const std::string& path) {
             int type = 0, x0 = 0, z0 = 0, x1 = 0, z1 = 0;
             words >> type >> x0 >> z0 >> x1 >> z1;
             native::NativeZoneRect(type, x0, z0, x1, z1);
+        } else if (command == "zonealpha") {   // zonealpha N: the zone overlay's alpha as a data view sets it (-1: back to the default)
+            int alpha = -1; words >> alpha;
+            native::NativeZoneAlpha(alpha);
         } else if (command == "netline") {   // netline TYPE X1 Z1 X2 Z2: a network tool lays a line as the drag's release does (neighbor connections too)
             std::uint32_t type = 0;
             int x1 = 0, z1 = 0, x2 = 0, z2 = 0;

@@ -20,5 +20,6 @@ void StopToolTick(cIGZMessageTarget2* target);
 // Kit verb `zonerect TYPE X0 Z0 X1 Z1`: a zoning tool of that type places the inclusive cell rectangle as its mouse-up does
 // (cSC4ViewInputControlZone::PlaceZone on the selected area; no input events, no sound).
 void NativeZoneRect(int type, int x0, int z0, int x1, int z1);
+void NativeZoneAlpha(int alpha);   // the kit's `zonealpha N`: SetZoneDisplayAlpha(N) as a data view's 0x4a0b47e6 would (-1: the default)
 
 }  // namespace native

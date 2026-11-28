@@ -598,6 +598,27 @@ public:
         default: return nullptr;
         }
     }
+    // SetZoneDisplayAlpha (i386 0x00130122), after storing the new alpha: SL::spBuildingDevelopmentSim vslot 0x90 GetLotDeveloper;
+    // SL::spLotManager vslot 0x1c GetLotsInCellRect(list, 0, 0, CellCountX, CellCountZ, false); every lot whose vslot 0x84
+    // GetState() is 1 gets the lot developer's vslot 0xac SetEmptyLotBaseTexture (its zone colour at the new alpha).
+    void OnZoneDisplayAlphaChanged() override {
+        cSC4LotDeveloper* developer = LotDeveloper();
+        cSC4ZoneDeveloper* lots = Developer();
+        cSC4City* city = CurrentCity();
+        if (!developer || !lots || !city) return;
+        std::list<cRZAutoRefCount<cSC4Lot>> found;
+        lots->GetLotsInCellRect(found, 0, 0, city->CellCountX(), city->CellCountZ(), false);
+        int relit = 0;
+        for (const cRZAutoRefCount<cSC4Lot>& lot : found) {
+            if (lot->GetState() != 1) continue;
+            developer->SetEmptyLotBaseTexture(lot.get());
+            ++relit;
+        }
+        if (std::getenv("SC4_ZONEDEBUG")) {
+            cSC4ZoneManager* zones = Zones();
+            std::printf("zone manager: display alpha %d, %d of %zu lots relit\n", zones ? int(zones->GetZoneDisplayAlpha()) : -1, relit, found.size());
+        }
+    }
 private:
     cISCResExemplar* held_ = nullptr;
 } g_zoneManagerHost;
