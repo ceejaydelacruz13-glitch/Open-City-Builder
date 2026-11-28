@@ -57,7 +57,9 @@ struct FakeBase : cISC4Occupant {
     bool Shutdown() override { return true; }
     bool IsInitialized() const override { return true; }
     cISCPropertyHolder* AsPropertyHolder() override { return nullptr; }
-    std::uint32_t GetType() const override { return 0; }
+    std::uint32_t type = kTrafficNetworkOccupantType;   // a network piece unless a check says otherwise
+    std::set<std::uint32_t> groups;
+    std::uint32_t GetType() const override { return type; }
     void GetPosition(float* xyz) override { for (int i = 0; i < 3; ++i) xyz[i] = position[i]; }
     void SetPosition(const float*) override {}
     void GetBoundingBox(float*, float*) override {}
@@ -72,7 +74,7 @@ struct FakeBase : cISC4Occupant {
     cISC43DPlaceableObject* GetPlaceableObject() const override { return nullptr; }
     cISC43DPlaceableObject* GetOrCreatePlaceableObject() override { return nullptr; }
     void SetPlaceableObject(cISC43DPlaceableObject*) override {}
-    bool IsOccupantGroup(std::uint32_t) const override { return false; }
+    bool IsOccupantGroup(std::uint32_t group) const override { return groups.count(group) != 0; }
     void AddOccupantGroup(std::uint32_t) override {}
     bool GetOccupantGroups(std::set<std::uint32_t>&) const override { return false; }
     bool GetOccupantManagerBBox(std::uint8_t*) const override { return false; }
@@ -149,6 +151,8 @@ struct FakeAutomaton : ITrafficNetworkMapAutomaton {
     bool IsRemoved() override { return removed; }
     std::uint32_t GetLane() override { return lane; }
     std::uint32_t PathTypeWord() const override { return pathType; }
+    cISC4Occupant* occupant = nullptr;
+    cISC4Occupant* MapOccupantOfAutomaton() override { return occupant; }
 };
 
 struct FakeProp : ITrafficNetworkMapProp {
@@ -376,6 +380,71 @@ int main() {
     CHECK(first->green == 0);
     CHECK(first->timeLeft == first->otherDuration);
     CHECK(intersection.dirty == 0);
+
+    // ---- DoMessage 0x99ef1142 / 0x99ef1143 for occupants outside the network filter (i386 0x001ecdf2 / 0x001ece8b): an
+    // inserted stoplight prop (type 0xa823821e, group 0x5002 or 0x5003) refreshes the props of the intersection at its cell
+    // (UpdateIntersectionProps, flag 1); a removed train (type 0xc7cc75f1, group 0x4005) leaves the intersections' train
+    // lists and a list it empties marks the intersection dirty ----
+    {
+        FakeOccupant junctionPiece;
+        FakeProp light;
+        FakeBase lightOccupant, otherProp, trainOccupant, carOccupant;
+        FakeAutomaton train, car;
+        Host lightHost;
+        cSC4TrafficNetworkMap lights(&lightHost, &tuning);
+        CHECK(lights.Init());
+        InitStreet(junctionPiece, 5, 1);
+        CHECK(lights.HandleNetworkOccupantUsable(&junctionPiece, false));
+        junctionPiece.pathInfo.intersections[kPathTypeCar] = true;
+        lights.AddIntersection(&junctionPiece);
+        lightHost.props.push_back(&light);
+        lights.UpdateIntersection(&junctionPiece);
+        auto& array = const_cast<TrafficIntersectionArray&>(lights.GetIntersectionMap().at(&junctionPiece));
+        CHECK(array.props.size() == 1);
+        const auto send = [&lights](std::uint32_t type, cISC4Occupant* occupant) {
+            auto* message = new cRZMessage2Standard();
+            message->AddRef();
+            message->SetType(type);
+            message->SetVoid1(occupant);
+            lights.DoMessage(static_cast<cIGZMessage2*>(message));
+            message->Release();
+        };
+        otherProp.type = kTrafficPropOccupantType;
+        otherProp.groups = {0x5001};
+        otherProp.position[0] = 5 * 16.0f + 4.0f;
+        otherProp.position[2] = 1 * 16.0f + 4.0f;
+        light.state = 9;
+        array.dirty = 1;
+        send(kTrafficMessageOccupantInserted, &otherProp);   // not a stoplight prop: nothing
+        CHECK(light.state == 9 && array.dirty == 1);
+        lightOccupant.type = kTrafficPropOccupantType;
+        lightOccupant.groups = {0x5003};
+        lightOccupant.position[0] = 5 * 16.0f + 4.0f;
+        lightOccupant.position[2] = 1 * 16.0f + 4.0f;
+        send(kTrafficMessageOccupantInserted, &lightOccupant);
+        CHECK(light.state == 2);   // approach 0 starts red: UpdateIntersectionProps ran
+        CHECK(array.dirty == 0);
+
+        trainOccupant.type = kTrafficAutomatonOccupantType;
+        trainOccupant.groups = {0x4005};
+        carOccupant.type = kTrafficAutomatonOccupantType;   // a traffic automaton outside group 0x4005
+        train.occupant = &trainOccupant;
+        car.occupant = &carOccupant;
+        lights.MarkTrainInCell(&train, 5, 1);
+        CHECK(array.automata.size() == 1 && train.refs == 2);
+        array.automata.push_back(&car);
+        car.AddRef();
+        send(kTrafficMessageOccupantRemoved, &carOccupant);   // not a train: stays
+        CHECK(array.automata.size() == 2 && car.refs == 2);
+        array.automata.pop_back();
+        car.Release();
+        array.dirty = 0;
+        send(kTrafficMessageOccupantRemoved, &trainOccupant);
+        CHECK(array.automata.empty() && train.refs == 1);
+        CHECK(array.dirty == 1);   // set only, no props update
+        CHECK(lights.HandleRemoveNetworkOccupant(&junctionPiece));
+        CHECK(lights.Shutdown());
+    }
 
     // ---- CheckIntersection (i386 0x001ed956): a piece next to a junction asks for its approach; a red stoplight answers 2,
     // a green one 0 (the port answered 2 for green too, and cars waited at green lights forever); a stop sign red 1, green 0

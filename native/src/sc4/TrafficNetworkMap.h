@@ -85,6 +85,11 @@ constexpr std::uint32_t kTrafficMessageAnimationTick = 0x86ad10ee;          // 0
 constexpr std::uint32_t kTrafficMessageOccupantInserted = 0x99ef1142;       // 0x-6610eebe
 constexpr std::uint32_t kTrafficMessageOccupantRemoved = 0x99ef1143;        // 0x-6610eebd
 
+// Occupant types the map's message handler tests (cISC4Occupant::GetType).
+constexpr std::uint32_t kTrafficNetworkOccupantType = 0xc772bf98;
+constexpr std::uint32_t kTrafficPropOccupantType = 0xa823821e;
+constexpr std::uint32_t kTrafficAutomatonOccupantType = 0xc7cc75f1;
+
 // Network edge order used by the map: 0 west, 1 north, 2 east, 3 south (kEdgeDeltas at 0x100a1bfd0).
 constexpr int kTrafficEdgeDeltaX[4] = {-1, 0, 1, 0};
 constexpr int kTrafficEdgeDeltaZ[4] = {0, -1, 0, 1};
@@ -181,6 +186,8 @@ public:
     virtual std::uint32_t GetLane() = 0;              // 0x478
     virtual std::uint32_t PathTypeWord() const = 0;   // +0x308
     virtual bool IsTrain() const { return false; }    // 0x4a0 (i386 0x250): the manager keeps trains apart when it spawns one
+    // i386 vslot 0x18 cSC4Automaton::AsOccupant: the occupant a removal message names (null for map-only fakes).
+    virtual cISC4Occupant* MapOccupantOfAutomaton() { return nullptr; }
 };
 
 // ---- tuning ---------------------------------------------------------------------------------------

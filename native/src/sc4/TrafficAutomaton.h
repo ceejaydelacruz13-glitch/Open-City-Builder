@@ -320,6 +320,7 @@ public:
     bool IsRemoved() override { return GetMarkedForRemove(); }
     std::uint32_t GetLane() override { return pathKey_; }
     std::uint32_t PathTypeWord() const override { return populateLayer_; }
+    cISC4Occupant* MapOccupantOfAutomaton() override { return AsOccupant(); }
 
     // ---- ITrafficAutomatonPeer ----
     bool CheckAutomataFlag(std::uint32_t flag) const override { return cSC4Automaton::CheckAutomataFlag(flag); }

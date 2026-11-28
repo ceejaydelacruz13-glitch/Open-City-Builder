@@ -197,12 +197,11 @@ bool cSC4TrafficNetworkMap::DoMessage(::cGZMessage&) {
     return false;
 }
 
-// @ i386 0x001ecbd6. Network pieces inserted / removed reach the tiles (a subway or tunnel piece as usable-changed), the
-// city's post-init builds the intersections, 0x69247dc7 marks the tile occupancy dirty and the camera's move refreshes the
-// intersections in view.
-//   PARTIAL: a removed train leaving the
-//   intersections' train lists and the stoplight props' update on a prop insert are not ported; the scroll granularity test
-//   is reduced to "not while scrolling".
+// @ i386 0x001ecbd6. Network pieces inserted / removed reach the tiles (a subway or tunnel piece as usable-changed), a
+// stoplight prop inserted refreshes the props of the intersection under it, a removed train leaves the intersections'
+// train lists, the city's post-init builds the intersections, 0x69247dc7 marks the tile occupancy dirty and the camera's
+// move refreshes the intersections in view.
+//   PARTIAL: the scroll granularity test is reduced to "not while scrolling".
 bool cSC4TrafficNetworkMap::DoMessage(cIGZMessage2* message) {
     if (!message) return true;
     auto* standard = static_cast<cIGZMessage2Standard*>(message);
@@ -213,21 +212,62 @@ bool cSC4TrafficNetworkMap::DoMessage(cIGZMessage2* message) {
     case kTrafficMessageOccupantInserted:
     case kTrafficMessageOccupantRemoved: {
         auto* occupant = static_cast<cISC4Occupant*>(standard->GetVoid1());
-        ITrafficNetworkMapOccupant* network = occupant && host_ ? host_->AsMapOccupant(occupant) : nullptr;
-        if (!network) break;
-        if (type == kTrafficMessageOccupantInserted) {
-            bool special = network->IsOfType(7);   // subway
-            if (!special) {
-                void* raw = nullptr;
-                special = network->QueryInterface(0x8a4bd52b, &raw) && raw;   // a tunnel piece
-                if (raw) static_cast<cIGZUnknown*>(raw)->Release();
+        if (!occupant || !host_) break;
+        // The network filter (+0xa4c, cTrafficNetworkFilter_NetworkMap::IsOccupantIncluded i386 0x006c22ba): a network
+        // occupant (type 0xc772bf98) that answers the network iid and carries any of the network flags 0x1fcf.
+        ITrafficNetworkMapOccupant* network =
+            occupant->GetType() == kTrafficNetworkOccupantType ? host_->AsMapOccupant(occupant) : nullptr;
+        if (network && network->HasAnyNetworkFlag(0x1fcf)) {
+            if (type == kTrafficMessageOccupantInserted) {
+                bool special = network->IsOfType(7);   // subway
+                if (!special) {
+                    void* raw = nullptr;
+                    special = network->QueryInterface(0x8a4bd52b, &raw) && raw;   // a tunnel piece
+                    if (raw) static_cast<cIGZUnknown*>(raw)->Release();
+                }
+                if (special) HandleNetworkOccupantUsable(network, true);
+                else HandleInsertNetworkOccupant(network);
+            } else {
+                HandleRemoveNetworkOccupant(network);
             }
-            if (special) HandleNetworkOccupantUsable(network, true);
-            else HandleInsertNetworkOccupant(network);
-        } else {
-            HandleRemoveNetworkOccupant(network);
+            network->Release();
+            break;
         }
-        network->Release();
+        if (network) network->Release();
+        if (type == kTrafficMessageOccupantInserted) {
+            // i386 0x001ecdf2: the stoplight prop filter (+0xa50, cStoplightPropFilter::IsOccupantIncluded 0x006c231a:
+            // a prop in group 0x5002 or 0x5003) takes it -> the intersection at the prop's cell updates its props.
+            if (occupant->GetType() != kTrafficPropOccupantType ||
+                !(occupant->IsOccupantGroup(0x5002) || occupant->IsOccupantGroup(0x5003))) {
+                break;
+            }
+            float position[3] = {0.0f, 0.0f, 0.0f};
+            occupant->GetPosition(position);
+            int cellX = 0, cellZ = 0;
+            host_->PositionToCell(position[0], position[2], cellX, cellZ);
+            ITrafficNetworkMapOccupant* piece = FindNetworkOccupant(cellX, cellZ);   // vslot 0x1c
+            if (!piece) break;
+            if (TrafficIntersectionArray* intersections = FindIntersection(piece)) {
+                UpdateIntersectionProps(piece, *intersections, true);
+            }
+            break;
+        }
+        // i386 0x001ece8b: a removed train (a traffic automaton, type 0xc7cc75f1, in group 0x4005) leaves every
+        // intersection's train list (one reference each); a list it empties marks its intersection dirty.
+        if (occupant->GetType() != kTrafficAutomatonOccupantType || !occupant->IsOccupantGroup(0x4005)) break;
+        for (auto& entry : intersections_) {
+            std::list<ITrafficNetworkMapAutomaton*>& automata = entry.second.automata;
+            for (auto it = automata.begin(); it != automata.end();) {
+                ITrafficNetworkMapAutomaton* automaton = *it;
+                if (automaton->MapOccupantOfAutomaton() != occupant) {
+                    ++it;
+                    continue;
+                }
+                automaton->Release();
+                it = automata.erase(it);
+                if (automata.empty()) entry.second.dirty = 1;
+            }
+        }
         break;
     }
     case kTrafficMessageNetworkUsableChanged: {
