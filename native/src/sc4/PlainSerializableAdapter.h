@@ -1,8 +1,7 @@
-// city_probe_plain - probe tooling, not part of the game: wraps a recovered "plain" serializable
-// (a class that kept Write/Read/GetGZCLSID but dropped the cIGZUnknown base) in a real cIGZSerializable
-// so the probe's factory can return it. Shared by the probe creators translation units, which cannot all
-// include the same sc4 headers (LotConfigurationManager.h and BuildingDevelopmentSimulator.h define the
-// same constant name).
+// PlainSerializableAdapter: wraps a recovered "plain" serializable (a class that kept Write/Read/GetGZCLSID but dropped
+// the cIGZUnknown base) in a real cIGZSerializable so the city's serializable factory can return it. Shared by the
+// factory's translation units (app/NativeCityClasses*.cpp and the probe's creators), which cannot all include the same
+// sc4 headers (LotConfigurationManager.h and BuildingDevelopmentSimulator.h define the same constant name).
 #pragma once
 #include <concepts>
 #include <cstdint>

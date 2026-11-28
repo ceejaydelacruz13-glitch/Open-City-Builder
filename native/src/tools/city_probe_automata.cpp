@@ -3,7 +3,7 @@
 #include <cstdint>
 
 #include "sc4/AircraftManager.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 cIGZSerializable* CreateCityProbeWatercraft(std::uint32_t classId);   // city_probe_automata2.cpp
 // the repository's further probe creators (city_probe_creators2..7.cpp), which its city_probe.cpp does not call yet

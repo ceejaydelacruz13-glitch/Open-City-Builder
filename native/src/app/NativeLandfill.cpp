@@ -30,7 +30,7 @@
 #include "sc4/TrafficNetworkMap.h"
 #include "sc4/VisualEffect.h"
 #include "sc4/TrafficSimulator.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 #include "sc4/cSC4City.h"
 #include "sc4/ZoneDeveloper.h"
 #include "sc4/cSC4ZoneManager.h"

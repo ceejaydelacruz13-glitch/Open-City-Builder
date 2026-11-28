@@ -33,9 +33,9 @@
 #include "sc4/ZoneDeveloper.h"
 #include "sc4/cSC4City.h"
 #include "sc4/cSC4ZoneManager.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
+#include "app/NativeCityClasses.h"
 
-namespace sc4 { void SetCityProbeCrimeHost(ICrimeHost* host); }   // tools/city_probe_bindings.cpp: the host the creator hands out
 
 namespace native {
 void NativeStartArson(sc4::cISC4Occupant* building);   // app/NativeDisasters.cpp
@@ -408,7 +408,7 @@ constexpr std::uint32_t kNotifications[4] = {kCrimeMsgOccupantAdded, kCrimeMsgOc
 
 }  // namespace
 
-void InstallCrimeHost() { sc4::SetCityProbeCrimeHost(&g_crimeHost); }
+void InstallCrimeHost() { SetCityClassCrimeHost(&g_crimeHost); }
 
 // The police power and the crime at a cell (the getaway van's question, app/NativeDispatch.cpp); false without the two grids
 // or outside the city.

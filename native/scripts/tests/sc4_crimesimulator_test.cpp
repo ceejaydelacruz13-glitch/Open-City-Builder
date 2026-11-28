@@ -9,7 +9,7 @@
 #include "rz/PortMemoryStreams.h"
 #include "rz/cRZString.h"
 #include "sc4/CrimeSimulator.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)

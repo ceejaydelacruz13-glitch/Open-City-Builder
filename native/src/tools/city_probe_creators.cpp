@@ -7,7 +7,7 @@
 // Two kinds of recovered class are handled here:
 //  * COM-compatible: the class really derives from cIGZSerializable, so it is returned directly.
 //  * "plain" serializables: the decompilation kept Write/Read/GetGZCLSID but dropped the cIGZUnknown base.
-//    Those are wrapped in PlainSerializableAdapter (tools/city_probe_plain.h) so the factory can return them.
+//    Those are wrapped in PlainSerializableAdapter (sc4/PlainSerializableAdapter.h) so the factory can return them.
 //
 // Simulators whose Read/Write is not yet recovered (cSC4PowerSimulator, cSC4PlumbingSimulator, ...) are not
 // constructed here: there is no serialization to run, so they stay on the probe's uncreatable list.
@@ -40,7 +40,7 @@
 #include "tools/city_probe_hosts.h"
 #include "rz/cRZString.h"
 #include "sc4/DBSegment.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 namespace sc4 {
 extern cIGZSerializable* (*g_createLoadedGenerator)();   // set by app/NativeAutomataGenerator.cpp; null in the load-only probe

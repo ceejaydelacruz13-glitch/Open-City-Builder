@@ -1,7 +1,7 @@
 #include <cstdint>
 
 #include "sc4/AircraftManager.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 cIGZSerializable* CreateCityProbeSerializable6(std::uint32_t classId) {
     switch (classId) {

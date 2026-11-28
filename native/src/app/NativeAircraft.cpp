@@ -543,6 +543,14 @@ cIGZSerializable* NativeCreateAircraftSerializable(std::uint32_t classId) {
         case kGZCLSID_cSC4Helicopter: return NewAircraft<cSC4Helicopter>(static_cast<IAircraftHost*>(&g_aircraftHost), static_cast<IHelicopterHost*>(&g_helicopterHost));
         case kGZCLSID_cSC4Airplane: return NewAircraft<cSC4Airplane>(static_cast<IAircraftHost*>(&g_aircraftHost));
         case kGZCLSID_cSC4Aircraft: return NewAircraft<cSC4Aircraft>(static_cast<IAircraftHost*>(&g_aircraftHost));
+        case kGZCLSID_cSC4AircraftManager: {   // the manager answers its host through SetAircraftManagerHost
+            auto* manager = new cSC4AircraftManager();
+            manager->AddRef();
+            cIGZSerializable* serializable = nullptr;
+            if (!manager->QueryInterface(kGZIID_cIGZSerializable, reinterpret_cast<void**>(&serializable))) serializable = nullptr;
+            manager->Release();
+            return serializable;
+        }
         default: return nullptr;
     }
 }

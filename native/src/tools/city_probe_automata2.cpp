@@ -2,7 +2,7 @@
 #include <cstdint>
 
 #include "sc4/WatercraftManager.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 cIGZSerializable* CreateCityProbeWatercraft(std::uint32_t classId) {
     return classId == 0xa98f9d28 ? sc4::WrapPlain(new sc4::cSC4WatercraftManager()) : nullptr;

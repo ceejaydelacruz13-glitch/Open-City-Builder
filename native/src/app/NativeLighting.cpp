@@ -25,8 +25,8 @@
 #include "sc4/Simulator.h"
 #include "sc4/ViewUtilities.h"
 #include "sc4/cSTETerrain.h"
+#include "app/NativeCityClasses.h"
 
-namespace sc4 { void SetCityProbeClockHost(IClockHost* host); }   // tools/city_probe_bindings.cpp
 
 namespace native {
 namespace {
@@ -209,7 +209,7 @@ void SetCityDayNightMode(int mode) {
 int NativeVisualTimeMode() { return g_clock ? static_cast<int>(g_clock->GetVisualTimeMode()) : 0; }
 
 // The city's 24-hour clock is made by the city's class factory with this host (its messages reach the message server).
-void InstallClockHost() { sc4::SetCityProbeClockHost(&g_clockHost); }
+void InstallClockHost() { SetCityClassClockHost(&g_clockHost); }
 
 void SetLightingClock(sc4::cSC424HourClock* clock) {
     g_clock = clock;

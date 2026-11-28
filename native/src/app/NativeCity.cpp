@@ -41,17 +41,9 @@
 #include "sc4/CitySituationManager.h"
 #include "sc4/CommonIIDs.h"
 #include "sc4/Simulator.h"
+#include "app/NativeCityClasses.h"
 #include "rz/cRZFile.h"
 #include "rz/cRZMessage2Standard.h"
-
-cIGZSerializable* CreateCityProbeSerializable(std::uint32_t classId);   // city_probe_creators.cpp
-cIGZSerializable* CreateCityProbeSerializable2(std::uint32_t classId);
-cIGZSerializable* CreateCityProbeSerializable3(std::uint32_t classId);
-cIGZSerializable* CreateCityProbeSerializable4(std::uint32_t classId);
-cIGZSerializable* CreateCityProbeSerializable5(std::uint32_t classId);
-cIGZSerializable* CreateCityProbeSerializable6(std::uint32_t classId);
-cIGZSerializable* CreateCityProbeSerializable7(std::uint32_t classId);
-cIGZSerializable* CreateCityProbeSerializable8(std::uint32_t classId);
 
 namespace native {
 void SetTerrainHostCity(cISC4City* city);   // NativeTerrainHost.cpp
@@ -156,12 +148,10 @@ struct Factory final : sc4::ISerializableFactory {
             return city;
         }
         // Classes the decompilation kept as plain C++ (no cIGZUnknown base) have a GZCOM creator that returns a raw
-        // object, which is not a COM pointer; the probe's wrapper takes priority for those.
-        if (cIGZSerializable* wrapped = CreateCityProbeSerializable(classId)) return wrapped;
-        if (cIGZSerializable* aircraft = NativeCreateAircraftSerializable(classId)) return aircraft;   // the helicopter, airplane and aircraft classes
+        // object, which is not a COM pointer; the game's own creators (app/NativeCityClasses*.cpp) take priority.
+        if (cIGZSerializable* object = CreateCityClass(classId)) return object;
+        if (cIGZSerializable* aircraft = NativeCreateAircraftSerializable(classId)) return aircraft;   // the aircraft manager and its classes
         if (cIGZSerializable* boats = NativeCreateWatercraftSerializable(classId)) return boats;      // the watercraft manager and the boat
-        for (auto create : {CreateCityProbeSerializable2, CreateCityProbeSerializable3, CreateCityProbeSerializable4, CreateCityProbeSerializable5, CreateCityProbeSerializable6, CreateCityProbeSerializable7, CreateCityProbeSerializable8})
-            if (cIGZSerializable* wrapped = create(classId)) return wrapped;
         const gzcom::ClassFactoryInfo* info = gzcom::FindClassFactory(classId);
         void* object = info && info->create ? info->create() : nullptr;
         cIGZSerializable* serializable = nullptr;

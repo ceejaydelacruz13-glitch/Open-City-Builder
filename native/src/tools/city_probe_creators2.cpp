@@ -3,7 +3,7 @@
 #include <cstdint>
 
 #include "sc4/CitySituationManager.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 cIGZSerializable* CreateCityProbeSerializable2(std::uint32_t classId) {
     switch (classId) {

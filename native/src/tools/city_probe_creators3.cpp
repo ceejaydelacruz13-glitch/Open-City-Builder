@@ -1,7 +1,7 @@
 #include <cstdint>
 
 #include "sc4/WatercraftManager.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 namespace sc4 { void ConnectNeutralWatercraftServices(cSC4WatercraftManager& manager); }   // tools/watercraft_neutral.cpp
 

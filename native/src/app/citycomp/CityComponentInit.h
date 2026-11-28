@@ -1,7 +1,7 @@
 // One component's Init / Shutdown by its recovered class (NativeCityComponents.cpp dispatches over the list below).
 #pragma once
 
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 class cIGZUnknown;
 

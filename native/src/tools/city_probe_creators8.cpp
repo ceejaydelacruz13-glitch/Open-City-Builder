@@ -6,7 +6,7 @@
 #include "sc4/Ambulance.h"
 #include "sc4/FireTruck.h"
 #include "sc4/PatrolCar.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 namespace sc4 {
 ITrafficAutomatonHost* NewStubITrafficAutomatonHost();   // app/hosts/IfaceITrafficAutomatonHost.cpp

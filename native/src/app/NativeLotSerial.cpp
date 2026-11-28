@@ -4,7 +4,7 @@
 
 #include "rz/cRZAutoRefCount.h"
 #include "sc4/Lot.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 namespace native {
 namespace {

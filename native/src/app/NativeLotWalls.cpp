@@ -29,7 +29,7 @@
 #include "sc4/ZoneDeveloper.h"
 #include "sc4/cSC4City.h"
 #include "sc4/cSTETerrain.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 namespace native {
 sc4::cSC4BuildingDevelopmentSimulator* NativeBuildingDevelopmentSimulator();   // app/NativeBuildingDevelopment.cpp

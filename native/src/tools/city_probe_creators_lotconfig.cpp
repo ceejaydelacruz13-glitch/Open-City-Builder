@@ -3,7 +3,7 @@
 // LotConfigurationManager.h and BuildingDevelopmentSimulator.h both define the same constant name
 // (kGZCLSID_cSC4BuildingDevelopmentSimulator), so they cannot be included in one file.
 #include "sc4/LotConfigurationManager.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 cIGZSerializable* CreateCityProbeLotConfigurationManager() {
     return sc4::WrapPlain(new sc4::cSC4LotConfigurationManager());

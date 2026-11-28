@@ -291,9 +291,8 @@ src/sc4/TutorialRegistry.cpp
 src/sc4/SmallWinProcs.cpp
 src/app/NativeCity.cpp
 src/app/NativeRegionThumbnail.cpp
-src/tools/city_probe_bindings.cpp
-src/tools/city_probe_creators.cpp
-src/tools/city_probe_creators_lotconfig.cpp
+src/app/NativeCityClasses.cpp
+src/app/NativeCityClassesLotConfig.cpp
 src/gz/GZCOM.cpp
 src/gz/GZCOMCreators7.cpp
 src/sc4/DispatchManager.cpp
@@ -646,10 +645,7 @@ src/gz/PieGraph.cpp
 src/gz/WinTextEdit.cpp
 src/sc4/OccupantFilters.cpp
 src/sc4/TrafficFilters.cpp
-src/tools/city_probe_creators2.cpp
-src/tools/city_probe_creators3.cpp
-src/tools/city_probe_creators4.cpp
-src/tools/city_probe_creators5.cpp
+src/app/NativeCityClassesVehicles.cpp
 src/sc4/SpecialVehicles.cpp
 src/sc4/Tank.cpp
 src/app/NativeTank.cpp
@@ -663,7 +659,6 @@ src/gz/gzcom_creators/cSC4PowerPoleOccupant.cpp
 src/gz/gzcom_creators/cSC4CityDetailManager.cpp
 src/gz/gzcom_creators/cSC4MyStreetSim.cpp
 src/gz/gzcom_creators/cSC4AdvisorCitySituations.cpp
-src/tools/city_probe_creators6.cpp
 src/sc4/PipeOccupant.cpp
 src/sc4/PipeOccupantGeometry.cpp
 src/sc4/PowerPoleOccupant.cpp
@@ -683,7 +678,7 @@ src/sc4/SubwayConnectionOccupant.cpp
 src/gz/gzcom_creators/cSC4SubwayOccupant.cpp
 src/gz/gzcom_creators/cSC4SubwayConnectionOccupant.cpp
 src/gz/gzcom_creators/cSC4CitySituationAdvice.cpp
-src/tools/city_probe_creators7.cpp
+src/app/NativeCityClassesAutomata.cpp
 src/app/hosts/IfaceITrafficAutomatonHost.cpp
 src/app/hosts/IfaceIAutomatonHost.cpp
 src/app/hosts/IfaceIVehicleHost.cpp
@@ -780,15 +775,12 @@ src/app/NativeRuntimeWire.cpp
 src/runtime/engine_lifecycle_wire.cpp
 src/app/NativeBudgetUi.cpp
 src/app/NativeCitySystems.cpp
-src/tools/watercraft_neutral.cpp
-src/tools/automata_base_handle.cpp
 src/app/NativeAutomata.cpp
 src/app/NativeAutomataViews.cpp
 src/app/NativeTrafficNetworkMap.cpp
 src/app/NativeTrafficAutomata.cpp
 src/app/NativeAutomataManagerHost.cpp
 src/app/NativeAutomataList.cpp
-src/tools/city_probe_creators8.cpp
 src/sc4/EmergencyVehicle.cpp
 src/sc4/FireTruck.cpp
 src/sc4/PatrolCar.cpp
@@ -872,7 +864,7 @@ src/app/NativeCityViewQueries.cpp
 src/sc4/GamePreferencesWinProc.cpp
 src/sc4/AudioPreferencesWinProc.cpp
 src/sc4/VideoPreferencesWinProc.cpp
-src/tools/city_probe_hostglobals.cpp
+src/app/NativeCityClassHosts.cpp
 src/render/gd/GLGDriver.cpp
 src/app/linux/GameAudioSDL.cpp
 src/app/linux/StubClock.cpp

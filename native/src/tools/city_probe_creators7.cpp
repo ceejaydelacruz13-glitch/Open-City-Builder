@@ -2,7 +2,7 @@
 
 #include "sc4/Pedestrian.h"
 #include "sc4/RiotPolice.h"
-#include "tools/city_probe_plain.h"
+#include "sc4/PlainSerializableAdapter.h"
 
 namespace sc4 {
 IPedestrianHost* NewStubIPedestrianHost();   // app/hosts/IfaceIPedestrianHost.cpp
