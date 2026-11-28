@@ -59,6 +59,7 @@
 #include "sc4/ResourceAsFile.h"
 #include "sc4/SCPropertyHelp.h"
 #include "sc4/ServiceLocator.h"
+#include "sc4audio/AudioAEMSEventSystem.h"
 #include "sc4/Simulator.h"
 #include "sc4/ViewUtilities.h"
 #include "sc4/cSC4City.h"
@@ -491,6 +492,14 @@ void AudioPreAppInit(cGZFramework& framework) {
 }
 
 bool AudioPostAppInit(cGZFramework& framework) {
+    // The framework's PostAppInit (before its HookPostAppInit) starts the services below priority -2999999; of those the native
+    // boot has the AEMS event system (priority INT32_MIN), which cSC4App::AddSystemServices added.
+    if (auto* aems = Service<cIGZSystemService>(framework, cSC4AudioAEMSEventSystem::kServiceId, kGZIID_cIGZSystemService);
+        aems && !aems->IsServiceRunning()) {
+        const bool ok = aems->Init();
+        if (ok) aems->SetServiceRunning(true);
+        if (Trace()) std::fprintf(stderr, "audio: AEMS event system Init %d\n", int(ok));
+    }
     if (!g_installed) return false;
     // Sound.dat (the samples and the track definitions) joins the game's resource manager.
     {

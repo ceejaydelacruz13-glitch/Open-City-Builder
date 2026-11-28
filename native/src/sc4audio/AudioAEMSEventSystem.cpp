@@ -8,6 +8,7 @@
 #include "sc4/AudioAEMSSoundBank.h"
 #include "sc4/SCPropertyHelp.h"
 #include "sc4audio/AEMSEvents.h"
+#include "platform/Unwired.h"
 
 namespace {
 
@@ -298,6 +299,7 @@ bool cSC4AudioAEMSEventSystem::Init() {
                                 0x72b00) >= 0 &&
              engine->SndFxInitBus(0, Trunc32(tuningBusVolume_), static_cast<std::int32_t>(tuningBusFlags_), 0, 0) >= 0;
     }
+    if (!engine) SC4_UNWIRED("cSC4AudioAEMSEventSystem::Init: no AEMS engine (the EA SNDSYS/AEMS library, i386 0x00588d98..0x0059ab8c, is not ported)");
     if (!ok) {
         Shutdown();   // virtual call in the original; it clears the flag and unwinds the engine
         return false;

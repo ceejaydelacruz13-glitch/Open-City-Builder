@@ -28,6 +28,7 @@
 #include "sc4/WinSC4App.h"
 #include "sc4/ToolTipManager.h"
 #include "sc4/WinCalloutBox.h"
+#include "sc4audio/AudioAEMSEventSystem.h"
 #include "sc4/WinLocationSaver.h"
 #include "gz/Buffer.h"
 
@@ -89,6 +90,11 @@ void InstallAppServices(cSC4App& app) {
         return std::string(text.ToChar(), text.Strlen());
     };
     app.SetServiceFactory("cSLWinLocationSaver", []() -> cIGZUnknown* { return new cSLWinLocationSaver(); });
+    // cSC4App::AddSystemServices (i386 0x0000ae9f): new cSC4AudioAEMSEventSystem, added to the framework as a service (its Init
+    // runs with the post-app services and needs the AEMS engine, SC4Audio::SetAemsEngineHost).
+    app.SetServiceFactory("cSC4AudioAEMSEventSystem", []() -> cIGZUnknown* {
+        return static_cast<cIGZSndEventHandler*>(new cSC4AudioAEMSEventSystem());   // the +0 base (the original AddRefs that view)
+    });
     app.SetServiceFactory("cSC4FeatureManager", []() -> cIGZUnknown* { return static_cast<sc4::cISC4FeatureManager*>(new sc4::cSC4FeatureManager()); });
     app.StartupHooks().initializeManager = [](const char* name, cIGZUnknown* object) {
         std::printf("  init %s\n", name);
