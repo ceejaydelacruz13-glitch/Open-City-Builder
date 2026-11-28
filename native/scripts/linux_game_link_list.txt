@@ -619,6 +619,7 @@ src/sc4/PolygonClipper.cpp
 src/sc4/ViewInputControlPlaceLot.cpp
 src/sc4/GameOfLifeSimulator.cpp
 src/sc4/ViewInputControlGameOfLife.cpp
+src/sc4/ViewInputControlTollBooth.cpp
 src/sc4/PlaceableObject.cpp
 src/sc4/PowerLineTool.cpp
 src/sc4/PropertyView.cpp
@@ -698,6 +699,7 @@ src/sc4/ViewInputControlZone.cpp
 src/app/NativePlaceLot.cpp
 src/app/NativePlaceLotChooser.cpp
 src/app/NativeAnimationRecorder.cpp
+src/app/NativeTollBooth.cpp
 src/app/NativeZoneTool.cpp
 src/app/NativeZoneOverlay.cpp
 src/app/NativeZoneDeveloperHost.cpp

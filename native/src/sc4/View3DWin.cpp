@@ -3532,9 +3532,16 @@ bool cSC4View3DWin::ProcessCheatCode(std::uint32_t id, const cRZCmdLine& line) {
     case kCheatAnimationRecorder:   // "Recorder": the animation recorder window
         AddWinAnimationRecorder(true);
         return true;
+    case kCheatTollBooth: {   // "toll": the toll booth preview tool
+        cSC4ViewInputControl* tool = host_ ? host_->CreateTollBoothTool() : nullptr;
+        if (tool) {
+            tool->AddRef();
+            SetCurrentViewInputControl(tool, 2);
+            tool->Release();
+        }
+        return true;
+    }
     default:
-        // toll (cSC4ViewInputControlTollBooth) is not ported yet.
-        if (id == kCheatTollBooth) SC4_UNWIRED("cSC4View3DWin::ProcessCheatCode: the toll cheat is not ported");
         return false;
     }
 }

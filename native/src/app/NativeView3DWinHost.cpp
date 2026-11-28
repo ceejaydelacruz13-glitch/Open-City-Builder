@@ -112,6 +112,7 @@ sc4::IWinMapViewMarkedCells* NativeCreateMarkedCells();          // app/NativeMa
 bool NativeAddMarkedCells(sc4::IWinMapViewMarkedCells* cells);
 bool NativeRemoveMarkedCells(sc4::IWinMapViewMarkedCells* cells);
 cIGZWin* NativeCreateWinAnimationRecorder();                     // app/NativeAnimationRecorder.cpp (one reference)
+sc4::cSC4ViewInputControl* CreateTollBoothTool();                 // app/NativeTollBooth.cpp
 void NativeRecorderSetAnimationOutputDirectory(cIGZWin* recorder, const cIGZString& directory, bool create);
 sc4::INewsTickerWindow* CreateNewsTickerWindow();     // app/NativeWinHtml.cpp
 void ShutdownNewsTickerWindow(cIGZUnknown* proc);
@@ -663,6 +664,7 @@ struct StubView3DWin final : IView3DWinHost {
     cSC4ViewInputControl* CreateSignLabelDemolishTool() override { return native::CreateSignLabelDemolishTool(); }   // NativeSignLabel.cpp
     cSC4ViewInputControl* CreateObliterateCityTool() override { return native::CreateObliterateCityTool(); }   // NativeObliterate.cpp
     cSC4ViewInputControl* CreateGameOfLifeTool() override { return new sc4::cSC4ViewInputControlGameOfLife(); }
+    cSC4ViewInputControl* CreateTollBoothTool() override { return native::CreateTollBoothTool(); }   // NativeTollBooth.cpp
     cSC4ViewInputControl* CreateFloraTool(std::uint32_t type) override { return native::CreateFloraTool(type); }
     cSC4ViewInputControl* CreateNetworkIntxTool(std::uint32_t rule) override { return native::CreateNetworkIntxTool(rule); }   // the puzzle pieces
     bool CursorOverView(cIGZWin* view, int& x, int& y) override {

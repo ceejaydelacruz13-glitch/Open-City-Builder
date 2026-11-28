@@ -102,6 +102,7 @@
 #include "app/NativeRuntimeWire.h"
 #include "sc4/View3DWin.h"
 #include "sc4/ViewInputControlGameOfLife.h"
+#include "sc4/ViewInputControlTollBooth.h"
 namespace native { sc4::cSC4ViewInputControl* NativeViewCurrentControl(); }   // NativeView3DWinHost.cpp
 #include "sc4/ViewInputControlQuery.h"
 #include "gz/FontServices.h"
@@ -1971,6 +1972,12 @@ int RunScenario(const std::string& path) {
             std::string id; words >> id;
             native::PlayGameSound(static_cast<std::uint32_t>(std::strtoul(id.c_str(), nullptr, 16)));
             std::printf("sound %s\n", id.c_str());
+        } else if (command == "toll") {   // toll: the toll cheat's tool when it is the current one (cursor state, lot, preview prop, effect)
+            sc4::cSC4ViewInputControl* control = native::NativeViewCurrentControl();
+            auto* toll = dynamic_cast<sc4::cSC4ViewInputControlTollBooth*>(control);
+            if (!toll) std::printf("toll: current tool %08x is not the toll booth tool\n", control ? control->GetID() : 0u);
+            else std::printf("toll: state %d lot %08x prop %d effect %d\n", toll->State(), toll->LotConfiguration(), toll->HasPreviewProp() ? 1 : 0,
+                             toll->HasEffect() ? 1 : 0);
         } else if (command == "gol") {   // gol: the GOL cheat's tool when it is the current one (board size, live cells, marked cells)
             sc4::cSC4ViewInputControl* control = native::NativeViewCurrentControl();
             auto* gol = dynamic_cast<sc4::cSC4ViewInputControlGameOfLife*>(control);

@@ -1819,7 +1819,9 @@ int main() {
             message.param2 = reinterpret_cast<std::uint64_t>(static_cast<cIGZString*>(&cheatText));
             return view->DoMessage(message);
         };
-        CHECK(!cheat(0x8973a69c, "GOL"));                       // the Game of Life control is not ported: not taken
+        // the tool cheats are taken whether or not the host makes the tool (GOL, LotPlop, BuildingPlop, toll)
+        CHECK(cheat(0x8973a69c, "GOL"));
+        CHECK(cheat(0x4ac096c6, "LotPlop") && cheat(0x4ac096ca, "BuildingPlop") && cheat(0x0bfd8064, "toll"));
         CHECK(host.cheatRuns.empty());
         CHECK(cheat(0x4a82253e, "You don't deserve it"));       // the reward menus' flag lives in the host
         CHECK(host.cheatRuns.size() == 1 && host.cheatRuns[0] == 0x4a82253e);
