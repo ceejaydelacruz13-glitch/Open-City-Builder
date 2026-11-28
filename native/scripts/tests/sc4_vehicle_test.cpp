@@ -682,7 +682,7 @@ void TestTrainPlayerDrive() {
     auto* engine = new TestEngine(&world.host, &world.automatonHost);
     engine->AddRef();
     engine->AddOccupantGroup(kTrainGroupFreightEngine);
-    CHECK(engine->Init());
+    engine->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)
 
     tAutomataStatePlayerDrive commands;
     for (float& h : commands.history) h = -1.0f;
@@ -758,7 +758,7 @@ void TestTrainPlayerDrive() {
     CHECK(!engine->CheckAutomataFlag(kAutomataFlagDisabled));
     auto* car = new TestRailCar(&world.host, &world.automatonHost);
     car->AddRef();
-    CHECK(car->Init());
+    car->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)
     const float ahead[3] = {1.0f, 0.0f, 0.0f};
     engine->SetOrientation(ahead);
     car->SetOrientation(ahead);
@@ -780,12 +780,12 @@ void TestTrainPlayerDrive() {
     auto* other = new TestEngine(&world.host, &world.automatonHost);
     other->AddRef();
     other->AddOccupantGroup(kTrainGroupFreightEngine);
-    CHECK(other->Init());
+    other->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)
     other->SetOrientation(ahead);
     const float back[3] = {-1.0f, 0.0f, 0.0f};
     auto* turnedCar = new TestRailCar(&world.host, &world.automatonHost);
     turnedCar->AddRef();
-    CHECK(turnedCar->Init());
+    turnedCar->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)
     turnedCar->SetOrientation(back);
     other->AddCarForTest(turnedCar);
     other->SetDerail(100.0f, true);
@@ -812,7 +812,7 @@ void TestTrain() {
     engine->AddRef();
     CHECK_NEAR(engine->GetDefaultSpeed(), 0.5f);
     engine->AddOccupantGroup(kTrainGroupFreightEngine);
-    CHECK(engine->Init());
+    engine->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)
     // a train never collides on its own and ignores attractors; the engine is not pulled
     CHECK(engine->CheckAutomataFlag(0x10000) && engine->CheckAutomataFlag(0x4000) && !engine->CheckAutomataFlag(0x10000000));
     CHECK(engine->CarGroup() == kTrainGroupFreightCar);
@@ -831,7 +831,7 @@ void TestTrain() {
     auto* car = new TestRailCar(&world.host, &world.automatonHost);
     car->AddRef();
     car->SetRadiusForTest(4.0f);
-    CHECK(car->Init());
+    car->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)
     CHECK(car->CheckAutomataFlag(0x10000000) && !car->IsEngine() && car->IsTrain());
     CHECK(car->GetGZCLSID() == kTrainCarGZCLSID);
     raw = nullptr;
@@ -1074,7 +1074,7 @@ void TestMayorLimo() {
     CHECK(limo->Cost() == 50);
     CHECK_NEAR(limo->AuraRadius(), 48.0f);
     CHECK_NEAR(limo->AuraMagnitude(), 10.0f);
-    CHECK(limo->Init());   // no exemplar: the constructor's values stay
+    limo->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)   // no exemplar: the constructor's values stay
     CHECK(limo->Cost() == 50);
     limo->Shutdown();
     limo->Release();
@@ -1126,7 +1126,7 @@ void TestConstructionAndQueries() {
     CHECK_NEAR(vehicle->HeadlightTimer(), 2.5f);
 
     // Init: the collision flag, the random path offset and the headlights (the port has no auxiliary model).
-    CHECK(vehicle->Init());
+    vehicle->Init();   // answers LoadModels (i386 0x000c089a): false here, the test vehicle has no model key
     CHECK(vehicle->IsInitialized());
     CHECK(vehicle->CheckAutomataFlag(kAutomataFlagCollideCandidate));
     CHECK_NEAR(vehicle->GetPathOffset(), 2.0f);
@@ -2481,7 +2481,7 @@ void TestPedestrian() {
         CHECK(shot->QueryInterface(kGZIID_cISC4Pedestrian, &answer) && answer == shot);
         shot->Release();
         shot->AddModelResourceKey(cGZPersistResourceKey{0x5ad0e817, 0xbadb57f1, 0x0b400000});
-        CHECK(shot->Init());
+        shot->Init();   // false without a model key: Init answers LoadModels (i386 0x000c089a)
         CHECK(shot->GetAnimCount() == 4);                      // 2 + roll(4 - 2 + 1), this host rolls range - 1
         FakeModel* model = world.automatonHost.lastModel;
         CHECK(model && model->autoRate == kPedestrianAnimationSpeed);

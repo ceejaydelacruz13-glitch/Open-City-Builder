@@ -848,9 +848,10 @@ void NativePlaceLotAt(const std::string& id, int x, int z, int facing, int x1, i
                 if (can) { x = cx; z = cz; facing = f; }
             }
     const bool placed = can && tool->PlaceLot(position, facing, false, rect);
-    std::printf("placelot %08x at %d,%d facing %d: can %d valid %d code %d cost %lld placed %d rect %d,%d..%d,%d\n", lot, x, z, facing,
-                int(can), int(valid), code, static_cast<long long>(cost), int(placed), rect.x0, rect.z0, rect.x1,
-                rect.z1);
+    std::printf("placelot %08x at %d,%d facing %d: can %d valid %d code %d cost %lld placed %d rect %d,%d..%d,%d%s%s%s\n", lot, x, z,
+                facing, int(can), int(valid), code, static_cast<long long>(cost), int(placed), rect.x0, rect.z0, rect.x1, rect.z1,
+                error.Strlen() ? " error \"" : "", error.ToChar(), error.Strlen() ? "\"" : "");
+    if (!can && !cSC4LotConfigurationManager::GetLotConfigurationMap().count(lot)) std::printf("placelot %08x: not a lot configuration\n", lot);
     if (g_view->GetCurrentViewInputControl() == tool) g_view->RemoveCurrentViewInputControl(false);
     tool->Release();
 }

@@ -470,7 +470,7 @@ int main() {
         automaton->SetPosition(position);
         automaton->SetAutomataFlag(kAutomataFlagIgnorePaths, true);
         automaton->SetAutomataFlag(kAutomataFlagIgnoreAttractors, true);
-        CHECK(automaton->Init());
+        CHECK(!automaton->Init());   // Init answers LoadModels (i386 0x000c089a): no model key, nothing loaded
         CHECK(automaton->IsInitialized());
         CHECK(automaton->Init());   // already initialized
         CHECK(automaton->GetDesiredLookaheadCount() == 2);

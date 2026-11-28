@@ -5,12 +5,15 @@
 // The driving state record (state 0x10) is the shared tAutomataStatePlayerDrive; the port keeps its traffic run-time
 // pointers on the automaton, because cSC4Watercraft adds its own fields to the same record (see the header note).
 #include "sc4/TrafficAutomaton.h"
+
+#include "sc4/AutomataTrace.h"
 #include "platform/Unwired.h"
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <list>
 
@@ -1010,22 +1013,35 @@ void cSC4TrafficAutomaton::RemoveSurroundingAutomata(ITrafficAutomatonOccupant* 
 // then ChooseBestPath runs for every remaining node (rewriting the node keys) and the front node starts the next route.
 // The cell lifespan is decremented. Answers whether any node produced a path.
 bool cSC4TrafficAutomaton::ChooseNewDestination() {
-    if (!Manager() || !networkOccupant_ || CheckAutomataFlag(kAutomataFlagIgnorePaths)) return false;
+    if (!Manager() || !networkOccupant_ || CheckAutomataFlag(kAutomataFlagIgnorePaths)) {
+        static const bool trace = std::getenv("SC4_DEADENDDEBUG") != nullptr;
+        if (trace)
+            std::fprintf(stderr, "traffic automaton %p group %x: no new destination: manager %d network occupant %d ignore paths %d at (%.0f, %.0f, %.0f)\n",
+                         static_cast<void*>(this), AutomataGroupId(), Manager() ? 1 : 0, networkOccupant_ ? 1 : 0,
+                         CheckAutomataFlag(kAutomataFlagIgnorePaths) ? 1 : 0, position_.x, position_.y, position_.z);
+        return false;
+    }
     ChooseLookaheadTiles();
     if (lookahead_.empty()) {
+        gAutomatonRemovalContext = "ChooseNewDestination: no lookahead";
         Remove(false);
+        gAutomatonRemovalContext = nullptr;
         return false;
     }
     tLookaheadNode& front = lookahead_.front();
     front.occupant = nullptr;
     if (front.deadEnd) {
+        gAutomatonRemovalContext = "ChooseNewDestination: front dead end";
         Remove(false);
+        gAutomatonRemovalContext = nullptr;
         lookahead_.pop_front();
         return false;
     }
     lookahead_.pop_front();
     if (lookahead_.empty()) {
+        gAutomatonRemovalContext = "ChooseNewDestination: one lookahead node";
         Remove(false);
+        gAutomatonRemovalContext = nullptr;
         return false;
     }
     cS3DVector3 startPoint = path_ ? path_->back() : GetPathPos();   // i386 0x000d08b0: vslot 0x498 without a path
@@ -1052,7 +1068,9 @@ bool cSC4TrafficAutomaton::ChooseNewDestination() {
     StartTrip(next.occupant.get(), next.key, true);
     if (!next.deadEnd) return any;
     if (!GetSpecialRouteFlag()) {
+        gAutomatonRemovalContext = "ChooseNewDestination: next node dead end";
         Remove(false);
+        gAutomatonRemovalContext = nullptr;
         return any;
     }
     HandleReachedRouteDestination();
@@ -1086,6 +1104,11 @@ bool cSC4TrafficAutomaton::ChooseLookaheadTiles() {
                 if (!chosen) {
                     back.deadEnd = 1;
                     alive = false;
+                    static const bool trace = std::getenv("SC4_DEADENDDEBUG") != nullptr;
+                    if (trace)
+                        std::fprintf(stderr, "traffic automaton %p group %x: no tile after key %08x (special %d, %zu nodes, at %.0f, %.0f)\n",
+                                     static_cast<void*>(this), AutomataGroupId(), back.key, special ? 1 : 0, lookahead_.size(), position_.x,
+                                     position_.z);
                 } else {
                     lookahead_.push_back(next);
                 }
@@ -1126,6 +1149,10 @@ bool cSC4TrafficAutomaton::ChooseLookaheadTileByDensity(const tLookaheadNode& fr
             if (!ShouldKeepAlive()) {
                 pathInfo->GetRandomPathWildcard(type, entry, kPathEdgeWildcard, &TrafficRandom(), &out.key, nullptr);
                 out.deadEnd = 1;
+                static const bool trace = std::getenv("SC4_DEADENDDEBUG") != nullptr;
+                if (trace)
+                    std::fprintf(stderr, "traffic automaton %p group %x: dead end from key %08x (type %u entry %u) exits %u: %u %u %u %u\n",
+                                 static_cast<void*>(this), AutomataGroupId(), key, type, entry, exitCount, edges[0], edges[1], edges[2], edges[3]);
                 return true;
             }
         }

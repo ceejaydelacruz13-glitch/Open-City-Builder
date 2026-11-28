@@ -422,11 +422,13 @@ int main() {
         CHECK(automaton->GetModelInstance() == model);
         automaton->FinishMove(false, false);   // refreshes the bounding box from the model
         CHECK(automaton->AddModelResourceKey(cGZPersistResourceKey{0x4444, 0x5555, 0x6666}));
-        CHECK(automaton->ModelKeys().size() == 2);
+        // AddModelInstance stores its key too (i386 0x000c1700): the first key twice, then the second one
+        CHECK(automaton->ModelKeys().size() == 3);
+        CHECK(automaton->GetModelResourceKey(2).type == 0x4444);
         // the first key with an instance id becomes the primary one
         CHECK(automaton->PrimaryModelKey().type == 0x1111);
         CHECK(automaton->PrimaryModelInstanceId() == 0x3333);
-        CHECK(automaton->GetModelResourceKey(1).type == 0x4444);
+        CHECK(automaton->GetModelResourceKey(1).type == 0x1111);
         CHECK(automaton->GetModelResourceKey(5).type == 0);
         CHECK(automaton->GetModelResourceKey(-1).type == 0);
         CHECK(automaton->GetTransform(transform));
@@ -1129,7 +1131,7 @@ int main() {
     {
         FakeHost host;
         cSC4Automaton* automaton = MakeAutomaton(host);
-        CHECK(automaton->Init());   // no model keys: nothing to load, the effects list is not built
+        CHECK(!automaton->Init());   // no model keys: LoadModels loads nothing (Init answers it, i386 0x000c089a), no effects list
         CHECK(automaton->IsInitialized());
         CHECK(host.effects.inits == 0);
         CHECK(automaton->PlaceInOccupantManager(true));

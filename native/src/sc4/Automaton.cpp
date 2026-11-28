@@ -371,12 +371,19 @@ bool cSC4Automaton::AddModelResourceKey(const cGZPersistResourceKey& key) {
 // Mac i386 0x000c15c8: an automaton already in the renderer leaves it while the instance joins and enters again with it.
 IAutomatonModel* cSC4Automaton::AddModelInstance(const cGZPersistResourceKey& key, bool animated) {
     if (!Host() || key.instance == 0) return nullptr;
+    if (primaryKey_.instance == 0) {   // i386 0x000c15e6: the first model's key becomes the primary key
+        primaryKey_ = key;
+        primaryInstanceId_ = key.instance;
+    }
     const bool inRenderer = IsFlagSet(kAutomatonOccupantInRenderer);
     if (inRenderer) PlaceInRenderer(false);
     IAutomatonModel* model = animated ? Host()->CreateAnimatedModel(key) : Host()->CreateModel(key);
     if (model) {
-        models_.push_back(model);
         PositionModelInstance(model);   // a new instance starts at the automaton's position and heading
+        models_.push_back(model);
+        // i386 0x000c1700: the key joins the saved model keys (+0xc0), so an auxiliary model (a tank's turret and barrel, a
+        // car's headlights) is in the record and LoadModels makes it again after a load.
+        modelKeys_.push_back(key);
     }
     if (inRenderer) PlaceInRenderer(true);
     return model;
@@ -404,8 +411,20 @@ bool cSC4Automaton::LoadModels() {
     // i386 0x000c1a5c for the radius and the auxiliary models.
     // i386 0x000c9f20: each model's owner is the automaton (vslot 0x10 SetOwner(this + 4)), which is how a renderer pick
     // finds the automaton under the pointer.
+    // i386 0x000c9f20: nothing to do while instances exist; with no stored key the primary key is the one; each stored key
+    // makes an instance directly (not through AddModelInstance, which would store the key again), and a key without a
+    // model ends the load (false).
+    if (!models_.empty()) return false;
+    if (modelKeys_.empty() && primaryKey_.instance != 0) modelKeys_.push_back(primaryKey_);
+    if (!Host()) return false;
+    bool loaded = false;
     for (const cGZPersistResourceKey& key : modelKeys_) {
-        if (IAutomatonModel* model = AddModelInstance(key)) model->SetOwner(static_cast<cISC4Occupant*>(this));
+        IAutomatonModel* model = key.instance != 0 ? Host()->CreateModel(key) : nullptr;
+        if (!model) return false;
+        models_.push_back(model);
+        PositionModelInstance(model);
+        model->SetOwner(static_cast<cISC4Occupant*>(this));
+        loaded = true;
     }
     if (!models_.empty()) {
         float bounds[6] = {1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f};
@@ -427,7 +446,7 @@ bool cSC4Automaton::LoadModels() {
             if (model) model->Release();
         }
     }
-    return true;
+    return loaded;
 }
 
 bool cSC4Automaton::UnloadModels() {
@@ -438,6 +457,7 @@ bool cSC4Automaton::UnloadModels() {
         else if (model) model->Release();
     }
     models_.clear();
+    modelKeys_.clear();   // i386 0x000be73e: the stored keys go with the instances (LoadModels falls back to the primary key)
     return true;
 }
 
