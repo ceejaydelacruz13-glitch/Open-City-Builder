@@ -64,6 +64,7 @@
 #include "app/NativeBoot.h"
 #include "app/NativeCity.h"
 #include "sc4/cSC4City.h"
+#include "app/NativeBuildingDevelopment.h"
 #include "app/NativeGrowthDevelopers.h"
 #include "app/NativeLotConstruction.h"
 #include "app/NativeAnimationTicks.h"
@@ -1350,6 +1351,11 @@ int RunScenario(const std::string& path) {
             int x = 0, z = 0;
             words >> type >> x >> z;
             native::NativeGrowTractReport(static_cast<std::uint32_t>(std::strtoul(type.c_str(), nullptr, 16)), x, z);
+        } else if (command == "buildingcosts") {   // buildingcosts TEXT: the catalogue's construction and monthly cost of the buildings named with TEXT
+            std::string rest; std::getline(words >> std::ws, rest);
+            native::NativeBuildingCostReport(rest.c_str());
+        } else if (command == "zonecapacity") {   // zonecapacity: the building development simulator's zone capacity map (read only)
+            native::NativeZoneCapacityReport();
         } else if (command == "lotdev") {   // lotdev: the lot developer's life cycle (initialized, messages by type, night-light deque)
             native::NativeLotDeveloperReport();
         } else if (command == "aircraft") {   // aircraft: the aircraft manager's airports, runway markers and every aircraft

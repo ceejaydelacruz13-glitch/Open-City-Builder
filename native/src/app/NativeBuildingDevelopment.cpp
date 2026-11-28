@@ -8,6 +8,10 @@
 #include "app/NativeBuildingDevelopment.h"
 
 #include <cstdio>
+#include <functional>
+#include <string>
+#include <cstring>
+#include <algorithm>
 #include <cstdlib>
 #include <array>
 #include <chrono>
@@ -25,6 +29,7 @@
 #include "gz/cIGZPersistResourceKeyList.h"
 #include "platform/Unwired.h"
 #include "sc4/AdvisorSystem.h"
+#include "sc4/BudgetSimulator.h"
 #include "sc4/BuildingDevelopmentSimulator.h"
 #include "sc4/Lot.h"
 #include "sc4/LotConfiguration.h"
@@ -332,7 +337,18 @@ public:
         it->second->Release();
         held_.erase(it);
     }
-    std::int64_t MaintenanceCost(cISCPropertyHolder*) override { return 0; }   // budget simulator vslot 0x190: not wired here
+    // LoadBuildingProperties (i386 0x000fb866): SL::spBudgetSim vslot 0x190 GetBudgetItemInfo(exemplar, items), the items'
+    // costs summed (the 64-bit word at i386 +0xc of each 0x1c-byte item). The catalogue loads in the simulator's Init, after
+    // the budget simulator's (cSC4City::Init order); without one there is nothing to sum.
+    std::int64_t MaintenanceCost(cISCPropertyHolder* exemplar) override {
+        cSC4BudgetSimulator* budget = CityComponent<cSC4BudgetSimulator>(sc4::CityComponent::BudgetSimulator, kGZCLSID_cSC4BudgetSimulator);
+        if (!budget) return 0;
+        std::vector<BudgetItem> items;
+        budget->GetBudgetItemInfo(exemplar, items);
+        std::int64_t total = 0;
+        for (const BudgetItem& item : items) total += item.cost;
+        return total;
+    }
     bool LoadLocalizedName(cISCPropertyHolder* exemplar, std::uint32_t property, cRZString& out) override {
         return LoadExemplarString(out, exemplar, property);   // SC4LoadExemplarString with the game's detokenizer
     }
@@ -349,7 +365,25 @@ public:
         cSC4Simulator* simulator = CityComponent<cSC4Simulator>(sc4::CityComponent::Simulator, kGZCLSID_cSC4Simulator);
         return simulator ? static_cast<std::int32_t>(simulator->GetSimDateNumber()) : 0;
     }
-    void LotConfigurations(std::vector<LotConfigurationInfo>&) override {}   // the zone capacity map stays empty (GROWTH-1)
+    // CalculateMaxCapacity (i386 0x000fa9e8): SL::spLotConfigurationManager vslot 0x50 GetLotConfigurationMap, and of each
+    // configuration GetSize (vslot 0x1c), IsCompatibleWithZoneType (vslot 0x3c) for the 16 zone types and the primary building
+    // object (vslot 0x60: orientation +2, x +4, z +0xc, its building or family ids +0x28). A configuration without a primary
+    // building contributes nothing. The manager has loaded them: it initializes before this simulator (cSC4City::Init).
+    void LotConfigurations(std::vector<LotConfigurationInfo>& out) override {
+        NativeForEachLotConfiguration([&out](cSC4LotConfiguration* configuration) {
+            cSC4LotConfigurationObject* building = configuration ? configuration->GetPrimaryBuildingConfigurationObject() : nullptr;
+            if (!building) return;
+            LotConfigurationInfo info;
+            configuration->GetSize(info.sizeX, info.sizeZ);
+            info.buildingIds = building->extra;
+            info.objectX = building->x;
+            info.objectZ = building->z;
+            info.objectOrientation = building->orientation;
+            info.zoneCompatibility.resize(16);
+            for (int zone = 0; zone < 16; ++zone) info.zoneCompatibility[zone] = configuration->IsCompatibleWithZoneType(zone);
+            out.push_back(std::move(info));
+        });
+    }
 
     void RegisterMessageTarget(cSC4BuildingDevelopmentSimulator* simulator) override {
         if (!simulator || g_targets.count(simulator)) return;
@@ -485,6 +519,42 @@ sc4::cSC4Demand* NativeDemandChannel(std::uint32_t type, std::uint32_t keyOffset
 }
 std::uint32_t NativeDeveloperType(std::uint32_t purpose, std::int32_t wealth) { return cSC4BuildingDevelopmentSimulator::GetDeveloperType_Static(purpose, wealth); }
 std::uint32_t NativeDeveloperWealth(std::uint32_t developerType) { return cSC4BuildingDevelopmentSimulator::GetWealth_Static(developerType); }
+void NativeBuildingCostReport(const char* match) {
+    cSC4BuildingDevelopmentSimulator* simulator = CityBuildingDevelopment();
+    if (!simulator) { std::printf("buildingcosts: no city\n"); return; }
+    std::vector<std::uint32_t> types;
+    simulator->GetAllBuildingTypes(types);
+    std::sort(types.begin(), types.end());
+    int withCost = 0;
+    for (std::uint32_t type : types) {
+        const BuildingProfile* profile = simulator->GetBuildingProfilePtr(type);
+        if (!profile) continue;
+        if (profile->maintenance != 0) ++withCost;
+        const char* name = simulator->GetBuildingName(type).ToChar();
+        if (match && *match && std::strstr(name, match))
+            std::printf("buildingcosts: %08x \"%s\" cost %lld monthly %lld\n", type, name, static_cast<long long>(profile->cost),
+                        static_cast<long long>(profile->maintenance));
+    }
+    std::printf("buildingcosts: %zu buildings, %d with a monthly cost\n", types.size(), withCost);
+}
+void NativeZoneCapacityReport() {
+    cSC4BuildingDevelopmentSimulator* simulator = CityBuildingDevelopment();
+    if (!simulator) { std::printf("zonecapacity: no city\n"); return; }
+    int filled = 0;
+    for (int zone = 1; zone < 16; ++zone) {
+        std::string line;
+        for (std::uint32_t purpose = 1; purpose <= 8; ++purpose) for (std::uint32_t wealth = 0; wealth <= 3; ++wealth) {
+            const float capacity = simulator->GetMaxCapacity(zone, purpose, wealth);
+            if (capacity == 0.0f) continue;
+            ++filled;
+            char item[48];
+            std::snprintf(item, sizeof item, " p%u/w%u=%.0f", purpose, wealth, capacity);
+            line += item;
+        }
+        if (!line.empty()) std::printf("zonecapacity: zone %d:%s\n", zone, line.c_str());
+    }
+    std::printf("zonecapacity: %d entries\n", filled);
+}
 void NativeAllBuildingTypes(std::vector<std::uint32_t>& out) {
     out.clear();
     if (cSC4BuildingDevelopmentSimulator* simulator = CityBuildingDevelopment()) simulator->GetAllBuildingTypes(out);

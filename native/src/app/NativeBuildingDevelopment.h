@@ -2,12 +2,13 @@
 #pragma once
 #include <cstdint>
 
+#include <functional>
 #include <list>
 #include <vector>
 
 #include "rz/cRZAutoRefCount.h"
 
-namespace sc4 { class cSC4BuildingDevelopmentSimulator; struct BuildingProfile; class cSC4Demand; struct DemandBuildingProfile; class cISC4BuildingOccupant; class cISC4Occupant; }
+namespace sc4 { class cSC4LotConfiguration; class cSC4BuildingDevelopmentSimulator; struct BuildingProfile; class cSC4Demand; struct DemandBuildingProfile; class cISC4BuildingOccupant; class cISC4Occupant; }
 struct cGZPersistResourceKey;
 
 namespace native {
@@ -43,5 +44,11 @@ std::uint16_t NativeFreeConstructionResources();                                
 bool NativeClaimConstructionResources(std::uint16_t amount);                           // vslot 0x190
 void NativeReleaseConstructionResources(std::uint16_t amount);                         // vslot 0x198
 bool NativeBuildingCheat(int which);   // 0 CheatIgnorePlumbing (0x1b0), 1 CheatIgnorePower (0x1b8), 2 CheatIgnoreCaps (0x1c0)
+// Kit verbs (read only): `buildingcosts TEXT` = the catalogue's construction and monthly costs of the buildings whose name
+// contains TEXT (and how many carry a monthly cost); `zonecapacity` = the zone capacity map (GetMaxCapacity per zone type).
+void NativeBuildingCostReport(const char* match);
+// SL::spLotConfigurationManager vslot 0x50 GetLotConfigurationMap: every loaded lot configuration (NativeLotConfigHost.cpp).
+void NativeForEachLotConfiguration(const std::function<void(sc4::cSC4LotConfiguration*)>& fn);
+void NativeZoneCapacityReport();
 
 }  // namespace native

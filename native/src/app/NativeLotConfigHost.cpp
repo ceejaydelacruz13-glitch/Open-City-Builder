@@ -88,8 +88,6 @@ public:
     }
     void ForEachLotConfigurationKey(const std::function<void(const cGZPersistResourceKey&)>& fn) override {
         if (!SL::spRM) return;
-        // The manager initialises before the building development simulator; its building checks need the catalogue loaded.
-        NativeEnsureBuildingCatalogue();
         cIGZPersistResourceKeyList* list = nullptr;
         KeyFilter filter(0x6534284a, kLotConfigurationGroup);
         SL::spRM->GetAvailableResourceList(&list, &filter);
@@ -207,6 +205,10 @@ public:
 } g_cityInit;
 
 }  // namespace
+
+void NativeForEachLotConfiguration(const std::function<void(sc4::cSC4LotConfiguration*)>& fn) {
+    for (const auto& entry : sc4::cSC4LotConfigurationManager::GetLotConfigurationMap()) fn(entry.second);
+}
 
 void InstallLotConfigurationHosts() {
     sc4::SetLotConfigurationManagerHost(&g_manager);
