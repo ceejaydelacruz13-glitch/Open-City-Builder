@@ -25,9 +25,14 @@ namespace {
 
 ICitySituationManagerHost* g_host = nullptr;
 
-// The managers' shared maximum CSI value (the original keeps it in a file-wide byte at 0x100b21a70, so two cities in
-// one process share it — a quirk kept).
-std::uint8_t g_maxCSI = 0;
+// The managers' shared maximum CSI value: the original reads and writes the automata tuning table's byte (i386
+// cSC4AutomataManager::sTuningParams + 0x16c, tuning property 0xebfb4a0a), so two cities in one process share it — a
+// quirk kept. The host hands that byte out; without one this file's own byte stands in.
+std::uint8_t g_fallbackMaxCSI = 0;
+std::uint8_t& MaxCSIByte() {
+    std::uint8_t* tuning = g_host ? g_host->AutomataTuningMaxCSI() : nullptr;
+    return tuning ? *tuning : g_fallbackMaxCSI;
+}
 
 constexpr std::uint32_t kCheatTriggerMission = 0x8c4136db;
 constexpr const char* kCheatTriggerMissionText = "cISC4CitySituationManager";
@@ -148,12 +153,12 @@ std::uint32_t cSC4CitySituationManager::GetTrackedAutomataCount() const {
     return static_cast<std::uint32_t>(trackedAutomata_.size());
 }
 
-// @ 0x1006db10e: the file-wide byte (0x100b21a70), not a member.
-std::uint8_t cSC4CitySituationManager::GetMaxCSI() const { return g_maxCSI; }
+// @ 0x1006db10e (i386 0x0049daf0): the automata tuning byte (sTuningParams + 0x16c), not a member.
+std::uint8_t cSC4CitySituationManager::GetMaxCSI() const { return MaxCSIByte(); }
 
-// @ 0x1006db0de: store the byte, then tell the dispatch view (indicator type 4) when there is one.
+// @ 0x1006db0de (i386 0x0049e45c): store the tuning byte, then tell the dispatch view (indicator type 4) when there is one.
 void cSC4CitySituationManager::SetMaxCSI(std::uint8_t max) {
-    g_maxCSI = max;
+    MaxCSIByte() = max;
     if (dispatchView_) dispatchView_->SetIndicatorMax(4, max);
 }
 
@@ -163,7 +168,8 @@ void cSC4CitySituationManager::SetVisible(bool visible) {
     if (dispatchView_) dispatchView_->ShowAllIndicators(4, visible);
 }
 
-// @ 0x1006db14a: re-applies the (shared) maximum to the dispatch view and answers true.
+// @ 0x1006db14a: re-applies the (shared) maximum to the dispatch view and answers true: after the automata managers re-read
+// their tuning (0xebfb4a0a), the indicator maximum follows the new value.
 bool cSC4CitySituationManager::HandleTuningParametersChanged() {
     SetMaxCSI(GetMaxCSI());
     return true;

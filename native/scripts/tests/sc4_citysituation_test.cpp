@@ -436,6 +436,8 @@ public:
 // --- the host ---------------------------------------------------------------------------------------------------
 class FakeHost final : public ICitySituationManagerHost {
 public:
+    std::uint8_t* tuningMaxCSI = nullptr;   // the automata tuning byte (null: the manager file's own byte)
+    std::uint8_t* AutomataTuningMaxCSI() override { return tuningMaxCSI; }
     bool fonts = false;
     SituationDialogFont titleFont, messageFont;
     bool SystemFont(std::uint32_t fontId, SituationDialogFont& out) override {
@@ -1069,6 +1071,17 @@ int main() {
         CHECK(dispatch.indicatorMax.size() == 2 && dispatch.indicatorMax[1].first == 4 && dispatch.indicatorMax[1].second == 7);
         CHECK(manager->HandleTuningParametersChanged());
         CHECK(dispatch.indicatorMax.size() == 3 && dispatch.indicatorMax[2].second == 7);
+        // The maximum is the automata tuning table's byte (0xebfb4a0a, filled by the managers' ReadTuningParameters): a new
+        // tuning value reaches the dispatch view through HandleTuningParametersChanged, and SetMaxCSI writes the table.
+        std::uint8_t tuningByte = 3;
+        host.tuningMaxCSI = &tuningByte;
+        CHECK(manager->GetMaxCSI() == 3);
+        CHECK(manager->HandleTuningParametersChanged());
+        CHECK(dispatch.indicatorMax.size() == 4 && dispatch.indicatorMax[3].second == 3);
+        manager->SetMaxCSI(9);
+        CHECK(tuningByte == 9 && dispatch.indicatorMax.size() == 5 && dispatch.indicatorMax[4].second == 9);
+        host.tuningMaxCSI = nullptr;
+        CHECK(manager->GetMaxCSI() == 7);   // the manager file's own byte kept the earlier value
 
         // ResetTutorials clears the mission successes, wipes the 64 completed-mission ids and saves the preferences
         manager->ResetTutorials();

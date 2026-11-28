@@ -73,6 +73,7 @@ sc4::ISituationOccupant* SituationViewOfOccupant(void* engineOccupant);         
 sc4::ISituationAutomaton* SituationAutomatonOf(void* engineAutomaton);
 int SituationAutomataManagerCount();
 sc4::ISituationAutomataManager* SituationAutomataManager(int index);
+std::uint8_t* NativeAutomataTuningMaxCSI();   // NativeAutomataManagerHost.cpp: cSC4AutomataManager::sTuningParams' max CSI byte
 sc4::ISituationOccupantManager* SituationOccupantManager();
 cIGZUnknown* SituationEngineOccupant(sc4::ISituationOccupant* occupant);
 sc4::ISituationEffect* NativeCreateSituationEffect(const char* name);   // app/NativeDisasterTools.cpp
@@ -340,6 +341,7 @@ public:
     int AutomataManagerCount() override { return SituationAutomataManagerCount(); }
     ISituationAutomataManager* AutomataManager(int index) override { return SituationAutomataManager(index); }
     ISituationAutomataManager* VehicleManager() override { return SituationAutomataManager(0); }
+    std::uint8_t* AutomataTuningMaxCSI() override { return NativeAutomataTuningMaxCSI(); }   // sTuningParams +0x16c (0xebfb4a0a)
     // cSC4AutomataManager::spPlayerDriveView +0x30 (i386), the driven automaton; null while nothing is driven.
     ISituationDriveView* PlayerDriveView() override {
         float position[3];

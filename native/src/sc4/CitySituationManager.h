@@ -32,8 +32,8 @@
 //   +0xbcc..+0xbe4 int scriptRefs[7] (each -2 = no registry reference)
 //   +0xbe8 cRZAutoRefCount<cISC4MySim> mySim             +0xbf0 u32 (unused, 0)
 //
-// Quirks kept: SetMaxCSI stores into a file-wide byte (0x100b21a70) shared by every instance, so GetMaxCSI is not
-// per-city; the mission-success map keys are advice ids and its values are u16 counters; Read only accepts versions
+// Quirks kept: SetMaxCSI stores into the automata tuning table (cSC4AutomataManager::sTuningParams i386 +0x16c, the
+// 0xebfb4a0a byte ReadTuningParameters fills; 0x100b21a70) shared by every instance, so GetMaxCSI is not per-city; the mission-success map keys are advice ids and its values are u16 counters; Read only accepts versions
 // 0..2 and sets the "loaded" flag for versions below 3; Write always writes version 2 and tolerates a failed stream by
 // answering !GetError(); QueryInterface rejects every id above 0x7fffffff except 0xe4fda3d4 / 0xe98b2f57 through the
 // signed compare the original uses.
@@ -233,6 +233,9 @@ public:
     virtual int AutomataManagerCount() = 0;
     virtual ISituationAutomataManager* AutomataManager(int index) = 0;
     virtual ISituationAutomataManager* VehicleManager() = 0;                // SL::spVehicleManager (ReleaseInstances)
+    // cSC4AutomataManager::sTuningParams + i386 0x16c (x64 0x100b21a70): the tuning byte 0xebfb4a0a that
+    // cSC4AutomataManager::ReadTuningParameters fills and Get/SetMaxCSI read and write. Null keeps a byte of the manager file.
+    virtual std::uint8_t* AutomataTuningMaxCSI() { return nullptr; }
     virtual ISituationDriveView* PlayerDriveView() = 0;                     // cSC4AutomataManager::spPlayerDriveView[0x50]
     virtual ISituationMissionActor* MySimActor() = 0;                       // port only (the original's Init asks for no MySim)
     // InitiateSituation's MySim (+0xa28 the MySim agent simulator, vslot 0x30 GetActiveUIPanelSim(+0xb00)): one reference, or null.

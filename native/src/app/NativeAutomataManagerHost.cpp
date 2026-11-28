@@ -511,6 +511,8 @@ sc4::cSC4AutomataManager* NativeAutomataManagerAt(int index) {
                                                    CityComponent::WatercraftManager};
     return index >= 0 && index < 4 ? Concrete<cSC4AutomataManager>(kManagers[index]) : nullptr;
 }
+// cSC4AutomataManager::sTuningParams + i386 0x16c: the max CSI byte (tuning 0xebfb4a0a) the city situation manager reads.
+std::uint8_t* NativeAutomataTuningMaxCSI() { return &sc4::AutomataTuning().f21a70; }
 bool NativeAutomataModelExemplars(int index, std::vector<sc4::cISCResExemplar*>* out) {
     sc4::cSC4AutomataManager* manager = NativeAutomataManagerAt(index);
     if (out) {
