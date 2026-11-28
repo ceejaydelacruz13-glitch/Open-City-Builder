@@ -1280,10 +1280,7 @@ bool cSC4WinRegionScreen::GZOnCommand(std::uint32_t command, std::uint64_t param
         }
         return true;
     }
-    if (command != 0x287259f6) {   // PARTIAL: only the button command is wired
-        SC4_UNWIRED("cSC4WinRegionScreen::GZOnCommand: a command other than a button or check box is not handled (unsure the original acts on it)");
-        return true;
-    }
+    if (command != 0x287259f6) return true;   // the original acts only on the button and check box commands (i386 0x001a5274)
     switch (param) {
     case 0x4a560000: {   // open the selected city
         if (getenv("SC4_DEBUG")) fprintf(stderr, "open city: selected=%p\n", view_ ? (void*)view_->GetSelectedCity() : nullptr);
@@ -1342,6 +1339,10 @@ bool cSC4WinRegionScreen::GZOnCommand(std::uint32_t command, std::uint64_t param
     }
     case 0x8a1da655:     // snapshot: the taker over the region screen's parent at its first size (i386 0x001a5baf)
         if (host) host->CreateSnapshotTaker(GetParentWin());
+        return true;
+    case 0xca1da670:     // the album: cSC4WinSnapshotTaker::ShowSnapshotAlbum(true, true, parent, null), GoToAlbumForCurrentCity(false),
+        if (getenv("SC4_DEBUG")) fprintf(stderr, "region screen: snapshot album\n");   // DoModalWin
+        if (host) host->ShowSnapshotAlbum(GetParentWin());
         return true;
     case 0x4a560003: {   // delete city: after the confirmation the city goes and its tile shows the default pictures
         if (!SC4DisplayDeleteCityDialog(this)) return true;
@@ -1453,12 +1454,10 @@ bool cSC4WinRegionScreen::GZOnCommand(std::uint32_t command, std::uint64_t param
         }
         return true;
     }
-    default:
-        if (getenv("SC4_DEBUG")) fprintf(stderr, "region screen: button %#llx not wired\n", static_cast<unsigned long long>(param));
-        SC4_UNWIRED("cSC4WinRegionScreen::GZOnCommand: region screen button not wired (import / export city, snapshot album)");
+    default:   // the original ignores every other button
+        if (getenv("SC4_DEBUG")) fprintf(stderr, "region screen: button %#llx has no action\n", static_cast<unsigned long long>(param));
         break;
     }
-    // PARTIAL: the import city dialog and the snapshot taker / album are not recovered.
     return true;
 }
 

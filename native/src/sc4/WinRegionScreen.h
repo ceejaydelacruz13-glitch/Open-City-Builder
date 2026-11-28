@@ -359,6 +359,8 @@ public:
     virtual bool NewCityFromHeightField(RegionCityRef* city, int left, int top, int size) { (void)city; (void)left; (void)top; (void)size; return false; }
     // cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, 1): the region snapshot frame.
     virtual void CreateSnapshotTaker(cIGZWin* parent) { (void)parent; }
+    // cSC4WinSnapshotTaker::ShowSnapshotAlbum(true, true, parent, null), GoToAlbumForCurrentCity(false), DoModalWin: the album.
+    virtual void ShowSnapshotAlbum(cIGZWin* parent) { (void)parent; }
     virtual bool LaunchRegionCityByName(const cRZString& name, RegionCityRef* city) = 0;   // cISC4App vslot 0x68
     virtual void ClearRegionViewSlot() = 0;                                 // cISC4App vslot 0x138 -> +0x200
     virtual std::uint32_t LaunchCityFromRegion(RegionCityRef* city) = 0;    // cISC4App vslot 0x30

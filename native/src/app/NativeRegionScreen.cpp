@@ -600,6 +600,7 @@ public:
         return moved;
     }
     void CreateSnapshotTaker(cIGZWin* parent) override { native::CreateSnapshotTaker(parent, 1); }
+    void ShowSnapshotAlbum(cIGZWin* parent) override { native::ShowRegionSnapshotAlbum(parent); }
     // MakeWholeRegion (i386 0x001a3f1c): the dialog, the 8-bit picture (cSLBuffer(path, 2, 0)), the error box and the
     // per-city step.
     bool RunLoadHeightFieldDialog(cRZString& path) override { return native::RunLoadHeightFieldDialog(path); }

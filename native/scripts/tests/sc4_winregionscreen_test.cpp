@@ -242,6 +242,9 @@ struct FakeEffects final : IEffectsManager {
 };
 
 struct FakeHost final : IRegionScreenHost {
+    int albums = 0;
+    cIGZWin* albumParent = nullptr;
+    void ShowSnapshotAlbum(cIGZWin* parent) override { ++albums; albumParent = parent; }
     FakeMessageServer messages;
     FakeCommandServer commands;
     FakeNotificationHelper notifications;
@@ -829,6 +832,10 @@ int main() {
         CHECK(view->mapMode == 1);
         CHECK(host.preferences[kPrefsMapMode] == 1);
         CHECK(screen->GZOnCommand(0x00000001, 0));   // unknown command: ignored
+        CHECK(screen->GZOnCommand(0x287259f6, 0xca1da670));   // the album button: the album over the screen's parent
+        CHECK(host.albums == 1 && host.albumParent == screen->GetParentWin());
+        CHECK(screen->GZOnCommand(0x287259f6, 0x12345678));   // a button without an action
+        CHECK(host.albums == 1);
     }
 
     // --- preferences

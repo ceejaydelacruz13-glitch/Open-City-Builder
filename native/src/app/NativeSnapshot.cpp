@@ -338,6 +338,15 @@ bool CreateSnapshotTaker(cIGZWin* parent, std::uint32_t size) {
     return sc4::cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, size);
 }
 
+void ShowRegionSnapshotAlbum(cIGZWin* parent) {
+    sc4::cSC4WinSnapshotAlbum* album = sc4::cSC4WinSnapshotTaker::ShowSnapshotAlbum(true, true, parent, nullptr);
+    if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "region screen: album %s\n", album ? "shown" : "not made");
+    if (!album) return;
+    album->GoToAlbumForCurrentCity(false);
+    album->DoModalWin();
+    album->Release();
+}
+
 void ShowSnapshotAlbum(cIGZWin* parent) {
     cIGZWin* main = parent ? parent->GetMainWindow() : nullptr;
     sc4::cSC4WinSnapshotAlbum* album = sc4::cSC4WinSnapshotTaker::ShowSnapshotAlbum(true, true, main, nullptr);

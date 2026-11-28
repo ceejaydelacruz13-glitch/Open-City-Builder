@@ -20,4 +20,7 @@ void InstallSnapshotHost();
 bool CreateSnapshotTaker(cIGZWin* parent, std::uint32_t size = 0);
 // cSC4WinSnapshotTaker::ShowSnapshotAlbum + DoModalWin: the album at the current city's album.
 void ShowSnapshotAlbum(cIGZWin* parent);
+// The region screen's album button (cSC4WinRegionScreen::GZOnCommand 0xca1da670): the album under `parent`, at the current
+// city's album (GoToAlbumForCurrentCity(false)), modal.
+void ShowRegionSnapshotAlbum(cIGZWin* parent);
 }  // namespace native
