@@ -5,8 +5,10 @@
 #include <map>
 #include <set>
 #include <unordered_set>
+#include <vector>
 
-namespace sc4 { class cISC4CatalogItem; class cSC4View3DWin; class IPlaceLotChooser; class IPlaceLotFilter; }
+class cIGZUnknown;
+namespace sc4 { class cISCResExemplar; class cISC4CatalogItem; class cSC4View3DWin; class IPlaceLotChooser; class IPlaceLotFilter; }
 
 namespace native {
 
@@ -14,6 +16,22 @@ namespace native {
 // meet `include` and miss `exclude`. `rewardsUnlocked` is the view's +0x456 byte (the reward cheat).
 void AddBuildingsToItemList(const std::set<std::uint32_t>& include, const std::set<std::uint32_t>& exclude, bool rewardsUnlocked,
                             std::multimap<int, sc4::cISC4CatalogItem*>& items);
+
+// cSC4View3DWin::AddAutomataToItemList (Mac i386 0x0052108e): one catalog item (type 0x0bb2e43e, id = exemplar instance) per
+// exemplar record of `manager` (a city's vehicle / aircraft / watercraft manager component) that carries property 0x8bbd735e
+// and has a name. Its icon depends on whether the city situation manager offers the record's group; it is enabled while a
+// building of the group stands (enabled items have no description). Nothing without a city situation manager.
+void AddAutomataToItemList(cIGZUnknown* manager, std::multimap<int, sc4::cISC4CatalogItem*>& items);
+
+// The exemplar records of an automata manager component (cSC4AutomataManager vslot 0x70 GetExemplarData), each with its default
+// group and the manager's GetSourceBuildingCountForAutomataGroup (vslot 0x94) for it; false when `manager` is not one
+// (NativeAutomataManagerHost.cpp). The exemplars are borrowed.
+struct NativeAutomataRecord {
+    sc4::cISCResExemplar* exemplar = nullptr;
+    std::uint32_t defaultGroup = 0;
+    std::uint32_t sourceBuildings = 0;
+};
+bool NativeAutomataRecordsOf(cIGZUnknown* manager, std::vector<NativeAutomataRecord>& out);
 
 // Kit verb placelot: the place-lot tool of a lot configuration (or, given "b:ID", the first lot configuration holding that
 // building type) made current on the view, then its own CanPlaceLot and PlaceLot at the cell's centre with a facing. No input

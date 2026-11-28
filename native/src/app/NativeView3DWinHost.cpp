@@ -781,6 +781,17 @@ struct StubView3DWin final : IView3DWinHost {
                                 std::multimap<int, cISC4CatalogItem*>& items) override {
         native::AddBuildingsToItemList(include, exclude, rewardsUnlocked_, items);
     }
+    // DoVehicleMenu (i386 0x0052ad2e): 0xebfac717 SL::spVehicleManager, 0xebfac718 SL::spAircraftManager, 0xebfac719
+    // SL::spWatercraftManager (borrowed city components).
+    cIGZUnknown* VehicleCatalogManager(int which) override {
+        static constexpr sc4::CityComponent kManagers[3] = {sc4::CityComponent::VehicleManager, sc4::CityComponent::AircraftManager,
+                                                           sc4::CityComponent::WatercraftManager};
+        sc4::cSC4City* city = HostCity();
+        return city && which >= 0 && which < 3 ? city->GetComponent(kManagers[which]) : nullptr;
+    }
+    void AddAutomataToItemList(cIGZUnknown* manager, std::multimap<int, cISC4CatalogItem*>& items) override {
+        native::AddAutomataToItemList(manager, items);
+    }
     void InvokeCatalogItemCommand(std::uint32_t, std::uint32_t, bool) override {}   // unused: the view's InvokeCatalogItemCommand is whole
     void ExecuteAcceleratorCommand(std::uint32_t command) override { native::ExecuteGameCommand(command); }
     // cSC4View3DWin::Update24HourClockHover (i386 0x00523ce0): while the clock button 0xaa75ca06 is hovered (button flag 0x2000) its

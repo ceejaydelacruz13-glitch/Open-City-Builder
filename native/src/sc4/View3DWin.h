@@ -748,14 +748,10 @@ public:
     virtual void TutorialCatalogOpened(cISC4WinCatalogView* catalog) { (void)catalog; }
     // SL::spVehicleManager / spAircraftManager / spWatercraftManager (0 / 1 / 2): the earned-vehicle catalogs' source
     virtual cIGZUnknown* VehicleCatalogManager(int which) { (void)which; return nullptr; }
-    // AddBuildingsToItemList (0x100791d86, the native host builds it) / AddAutomataToItemList (0x100790e52, PARTIAL: not built).
+    // AddBuildingsToItemList (0x100791d86) / AddAutomataToItemList (0x100790e52): the native host builds both lists.
     virtual void AddBuildingsToItemList(std::uint32_t menuId, const std::set<std::uint32_t>& include, const std::set<std::uint32_t>& exclude,
                                         std::multimap<int, cISC4CatalogItem*>& items) { (void)menuId; (void)include; (void)exclude; (void)items; }
-    virtual void AddAutomataToItemList(cIGZUnknown* manager, std::multimap<int, cISC4CatalogItem*>& items) {
-        (void)manager;
-        (void)items;
-        SC4_UNWIRED("IView3DWinHost::AddAutomataToItemList: earned-vehicle catalog items not built (0x100790e52)");
-    }
+    virtual void AddAutomataToItemList(cIGZUnknown* manager, std::multimap<int, cISC4CatalogItem*>& items) { (void)manager; (void)items; }
     // cSC4View3DWin::DoEstablishCityDialog @ 0x10078ff30: the modal city dialog (the native host builds it).
     virtual bool ShowEstablishCityDialog() = 0;
     // SL::spCity vslot 0x240 (cSC4City::GetDisasterLayer) -> the disaster layer's vslot 0x50 (IsADisasterOngoing).

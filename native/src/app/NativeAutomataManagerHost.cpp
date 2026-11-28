@@ -26,6 +26,7 @@
 #include "gz/cGZPersistResourceManager.h"
 #include "sc4/AnimationTickManager.h"
 #include "sc4/AutomataManager.h"
+#include "app/NativePlaceLot.h"
 #include "sc4/AutomataControllerManager.h"
 #include "sc4/Budget.h"
 #include "sc4/BudgetSimulator.h"
@@ -513,6 +514,14 @@ sc4::cSC4AutomataManager* NativeAutomataManagerAt(int index) {
 }
 // cSC4AutomataManager::sTuningParams + i386 0x16c: the max CSI byte (tuning 0xebfb4a0a) the city situation manager reads.
 std::uint8_t* NativeAutomataTuningMaxCSI() { return &sc4::AutomataTuning().f21a70; }
+bool NativeAutomataRecordsOf(cIGZUnknown* managerUnknown, std::vector<NativeAutomataRecord>& out) {
+    out.clear();
+    auto* manager = managerUnknown ? dynamic_cast<sc4::cSC4AutomataManager*>(managerUnknown) : nullptr;
+    if (!manager) return false;
+    for (const sc4::tExemplarData& record : manager->GetExemplarData())
+        out.push_back({record.exemplar, record.defaultGroup, manager->GetSourceBuildingCountForAutomataGroup(record.defaultGroup)});
+    return true;
+}
 bool NativeAutomataModelExemplars(int index, std::vector<sc4::cISCResExemplar*>* out) {
     sc4::cSC4AutomataManager* manager = NativeAutomataManagerAt(index);
     if (out) {
