@@ -13,7 +13,7 @@ namespace sc4 {
 
 namespace {
 IMySimToolHost* g_host = nullptr;
-constexpr float kComplete = 100.0f;   // __kSC4PercentageOneHundred
+constexpr float kComplete = 1.0f;   // __kSC4PercentageOneHundred: a fraction, as the buildings store their completion
 constexpr std::uint8_t kLotStateFunctional = 3;
 }  // namespace
 IMySimToolHost* MySimToolHost() { return g_host; }
