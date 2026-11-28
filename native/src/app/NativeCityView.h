@@ -80,6 +80,7 @@ void NativeQueryReport(std::uint32_t skipUi, int limit);   // the query tool's b
 void NativeTrailerReport(int limit);  // the trailer vehicles on screen and the cars they pull (app/NativeAutomataGenerator.cpp)
 void NativeCarReport(int samples);  // the vehicle manager's traffic automata: paths, states, samples over time (app/NativeTrafficReport.cpp)
 void NativeMySimReport();                  // kit command `mysims`: the MySims of the city and their state (app/NativeMySim.cpp)
+void NativeMySimStartMoveIn(const char* name);   // kit command `mysimtool NAME`: MoveIn as the pick-sim window does, the move-in tool on the view
 void NativeMySimMoveIn(const char* name, bool male, unsigned zodiac);   // kit command `mysimmovein NAME`: a MySim moves in through the original's add code
 void NativePlayerDriveCommand(const std::string& line);   // kit command `udi` (app/NativePlayerDrive.cpp)
 void NativeWatercraftReport();       // the watercraft manager's terminals, routes, marinas and boats (app/NativeWatercraft.cpp)

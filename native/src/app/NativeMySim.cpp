@@ -15,7 +15,9 @@
 #include "app/NativeAnimationTicks.h"
 #include "app/NativeAutomataViews.h"
 #include "app/NativeBuildingDevelopment.h"
+#include "app/NativeBoot.h"
 #include "app/NativeCitySystems.h"
+#include "sc4/App.h"
 #include "audio/AudioServices.h"
 #include "audio/interfaces/cIGZSndSys.h"
 #include "gz/GZCOMDirector.h"
@@ -66,6 +68,7 @@
 #include "app/NativeCatalogUi.h"
 #include "sc4/ISC4WinCalloutBox.h"
 #include "sc4/SLBuffer.h"
+#include "gz/WinBMP.h"
 #include "sc4/CitySituationManager.h"
 #include "sc4/RenderProperties.h"
 #include "s3d/ModelInstance.h"
@@ -1225,6 +1228,128 @@ public:
 BalloonHost g_balloonHost;
 
 // The street-sim tool: the city view, the occupant manager's box query and the traffic-automaton view of an occupant.
+
+// A MySim building tool's windows (i386 Init(cSC4MySim*) 0x0048764e / 0x00484198 / 0x00484adc and the OnMouseMove /
+// OnMouseExit / Shutdown of each tool): the two portraits from the script under the view and the callout box.
+class BuildingToolUi final : public sc4::IMySimToolUi {
+public:
+    // The portrait script {0, 0x96a006b0, 0x6a9455c9} as window 0x27df05be under the view (+0x3c), its height (+0x44) and half its
+    // width (+0x48), flag 0x200000 on both portraits, the sibling 0x27df05bf (+0x40), and the sim's picture (its bitmap id, else
+    // the file in the MySim folder at color type 8) in each portrait's picture control (0xea9457ba / 0xea9457bb, cIGZWinBMP).
+    static BuildingToolUi* Create(cSC4MySim* sim) {
+        cIGZWin* viewWindow = CityView3DWindow();
+        if (!viewWindow || !sim) return nullptr;
+        cIGZWin* portrait = CreateWindowFromScript(cGZPersistResourceKey{0, 0x96a006b0, 0x6a9455c9}, viewWindow, 0x27df05be);
+        if (!portrait) return nullptr;
+        auto* ui = new BuildingToolUi();
+        if (std::getenv("SC4_DEBUG")) std::printf("mysim tool: portraits %ux%u, sibling %s\n", portrait->GetW(), portrait->GetH(), portrait->GetParentWin() && portrait->GetParentWin()->GetChildWindowFromIDRecursive(0x27df05bf) ? "found" : "MISSING");
+        ui->portrait_ = portrait;   // the script's reference
+        ui->height_ = portrait->GetH();
+        ui->halfWidth_ = portrait->GetW() / 2;
+        portrait->SetFlag(0x200000, true);
+        cIGZWin* parent = portrait->GetParentWin();
+        ui->other_ = parent ? parent->GetChildWindowFromIDRecursive(0x27df05bf) : nullptr;
+        if (ui->other_) {
+            ui->other_->AddRef();
+            ui->other_->SetFlag(0x200000, true);
+        }
+        cIGZBuffer* picture = nullptr;
+        const std::uint32_t bitmap = sim->GetBitmapID();   // vslot 0xc8
+        if (bitmap != 0) {
+            cSLBuffer image(cGZPersistResourceKey{0x856ddbac, 0x46a006b0, bitmap}, 1, false);   // SetResKey(0, 0x46a006b0, id)
+            picture = image.GetBuffer();
+            if (picture) picture->AddRef();
+        } else if (cSC4App* app = BootApplication()) {
+            cRZString path;
+            app->GetMySimDirectory(path);                   // cISC4App vslot 0xec
+            path.AppendString(sim->GetBitmapFile());        // vslot 0xcc
+            cSLBuffer image(path, 8, false);
+            picture = image.GetBuffer();
+            if (picture) picture->AddRef();
+        }
+        if (picture) {
+            for (auto [window, id] : {std::pair<cIGZWin*, std::uint32_t>{ui->portrait_, 0xea9457ba}, {ui->other_, 0xea9457bb}}) {
+                void* raw = nullptr;
+                if (window && window->GetChildAsRecursive(id, gz::kGZIID_cIGZWinBMP, &raw) && raw) {   // vslot 0x94
+                    auto* control = static_cast<gz::cIGZWinBMP*>(raw);
+                    control->SetBMP(picture);
+                    control->Release();
+                }
+            }
+            picture->Release();
+        }
+        return ui;
+    }
+    void ShowTarget(const cIGZString& title, const cIGZString& text, std::uint32_t skin, float meter, int x, int y) override {
+        if (other_) other_->HideWindow();
+        portrait_->GZWinMoveTo(x - halfWidth_, y - height_);
+        portrait_->ShowWindow();
+        if (!callout_ && !MakeCallout()) return;
+        cSLBuffer background(cGZPersistResourceKey{0x856ddbac, 0x46a006b0, skin}, 1, false);
+        callout_->SetBackgroundImage(background.GetBuffer(), 0xc, 10);
+        if (meter >= 0.0f) {
+            cSLBuffer gauge(cGZPersistResourceKey{0x856ddbac, 0x46a006b0, 0x1441621f}, 1, false);
+            callout_->SetIconMeter(gauge.GetBuffer(), 3, meter);
+        }
+        callout_->SetTitle(title);
+        callout_->SetText(text);
+        callout_->SetPointOfInterest(cRZPoint{x + 1, y});
+        callout_->AsIGZWin()->ShowWindow();
+        if (std::getenv("SC4_DEBUG")) {
+            std::string lines = text.ToChar();
+            for (char& c : lines) if (c == '\n') c = '|';
+            std::printf("mysim tool: target at %d,%d \"%s\" text \"%s\" skin %08x meter %.2f\n", x, y, title.ToChar(), lines.c_str(), skin, meter);
+        }
+    }
+    void ShowNoTarget(int x, int y) override {
+        if (std::getenv("SC4_DEBUG")) std::printf("mysim tool: no target at %d,%d\n", x, y);
+        portrait_->HideWindow();
+        if (other_) {
+            other_->GZWinMoveTo(x - halfWidth_, y - height_);
+            other_->ShowWindow();
+        }
+        if (callout_) callout_->AsIGZWin()->HideWindow();
+    }
+    void HidePortraits() override {
+        portrait_->HideWindow();
+        if (other_) other_->HideWindow();
+    }
+    void Destroy() override {
+        if (callout_) {
+            cIGZWin* window = callout_->AsIGZWin();
+            window->HideWindow();
+            if (cIGZWin* parent = window->GetParentWin()) parent->ChildRemove(window);
+            callout_->Release();
+            callout_ = nullptr;
+        }
+        for (cIGZWin* window : {portrait_, other_}) {
+            if (!window) continue;
+            if (cIGZWin* parent = window->GetParentWin()) parent->ChildRemove(window);
+            window->Release();
+        }
+        delete this;
+    }
+
+private:
+    // The callout on first use (operator new cSC4WinCalloutBox): text style 0xa85f1a83, title style 0x0a52f5c6, no icon,
+    // added to the view (spView3DWin vslot 0x38 ChildAdd), kept clear of the portrait (-halfWidth, -1000, halfWidth, 28).
+    bool MakeCallout() {
+        cIGZWin* view = CityView3DWindow();
+        callout_ = view ? CreateCalloutBox() : nullptr;
+        if (!callout_) return false;
+        callout_->SetTextFontStyle(0xa85f1a83);
+        callout_->SetTitleFontStyle(0x0a52f5c6);
+        callout_->SetIcon(nullptr);
+        view->ChildAdd(callout_->AsIGZWin());
+        callout_->SetAvoidanceRect(cRZRect{-halfWidth_, -1000, halfWidth_, 28});
+        return true;
+    }
+    cIGZWin* portrait_ = nullptr;                 // +0x3c
+    cIGZWin* other_ = nullptr;                    // +0x40
+    sc4::cISC4WinCalloutBox* callout_ = nullptr;  // +0x38
+    int height_ = 0, halfWidth_ = 0;              // +0x44 / +0x48
+};
+
 // The MySim building tools' city services (sc4::IMySimToolHost).
 class BuildingToolHost final : public sc4::IMySimToolHost {
 public:
@@ -1260,6 +1385,25 @@ public:
     void ClearCursorText(std::uint32_t id) override { NativeViewClearCursorText(id); }
     void RemoveAllTools() override { NativeViewRemoveAllControls(); }
     void PostMessage(std::uint32_t type, std::uint32_t data1, cIGZUnknown* object) override { Post(type, data1, 0, 0, 0, object); }
+    sc4::IMySimToolUi* CreateToolUi(cSC4MySim* sim) override { return BuildingToolUi::Create(sim); }
+    void LoadString(std::uint32_t group, std::uint32_t instance, cIGZString& out) override {
+        cRZString text;
+        if (LoadLocalizedString(group, instance, text)) out.Copy(text); else out.AssignFromCString("");
+    }
+    bool CellQuality(cISC4BuildingOccupant* building, int wealth, float& education, float& health) override {
+        education = health = 0.0f;
+        cSC4City* city = HostCity();
+        auto* residential = Comp<cSC4ResidentialSimulator>(CityComponent::ResidentialSimulator);
+        cISC4Occupant* occupant = building ? building->AsOccupant() : nullptr;
+        if (!city || !residential || !occupant) return false;
+        float position[3] = {0.0f, 0.0f, 0.0f};
+        occupant->GetPosition(position);   // vslot 0x20
+        int x = 0, z = 0;
+        city->PositionToCell(position[0], position[2], x, z);   // spCity vslot 0x17c
+        education = residential->GetCellEQByWealth(static_cast<unsigned>(x), static_cast<unsigned>(z), wealth);   // 0x94
+        health = residential->GetCellHQByWealth(static_cast<unsigned>(x), static_cast<unsigned>(z), wealth);      // 0x98
+        return true;
+    }
 } g_buildingToolHost;
 
 class StreetToolHost final : public sc4::IMyStreetSimToolHost {
@@ -1478,6 +1622,21 @@ void NativeMySimReport() {
     }
     cSC424HourClock* clock = Clock24();
     std::printf("mysims: %d active of %d, hour %d\n", active, kMySimAgentSlots, clock ? static_cast<int>(clock->GetHour()) : -1);
+}
+
+// Kit command `mysimtool NAME`: the agent simulator's MoveIn for the first inactive sim, which pushes the move-in tool on the
+// view (cSC4MySim::MoveIn); the residence is then the player's pick with the tool.
+void NativeMySimStartMoveIn(const char* name) {
+    cSC4MySimAgentSimulator* agent = Agent();
+    cSC4MySim* target = nullptr;
+    for (int i = 0; agent && i < kMySimAgentOrdinarySlots && !target; ++i) {
+        cISC4MySim* view = agent->Sim(i);
+        if (view && !view->IsActive()) target = dynamic_cast<cSC4MySim*>(view);
+    }
+    if (!target) { std::printf("mysimtool: no free sim\n"); return; }
+    cRZString simName(name), bio, file;
+    agent->MoveIn(static_cast<std::uint8_t>(target->GetID()), simName, true, 1, bio, 0, file);
+    std::printf("mysimtool: \"%s\" waits for a home (sim %u, bitmap %u)\n", name, target->GetID(), target->GetBitmapID());
 }
 
 // Kit command `mysimmovein NAME`: what the pick-sim window and the move-in tool do for the player, without input. The agent

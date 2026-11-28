@@ -1,5 +1,8 @@
 #include "sc4/MySimInputControls.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include "gz/StreamOps.h"
 #include "sc4/BuildingOccupant.h"
 #include "sc4/Lot.h"
@@ -8,6 +11,8 @@
 #include "sc4/Occupant.h"
 #include "sc4/PylonOccupant.h"
 #include "sc4/View3DWin.h"
+#include "rz/cRZVariant.h"
+#include "sc4/SCProperty.h"
 
 namespace sc4 {
 
@@ -19,6 +24,31 @@ constexpr std::uint8_t kLotStateFunctional = 3;
 IMySimToolHost* MySimToolHost() { return g_host; }
 void SetMySimToolHost(IMySimToolHost* host) { g_host = host; }
 
+std::uint32_t MySimCalloutSkin(cISC4Occupant* occupant) {
+    cISCPropertyHolder* holder = occupant ? occupant->AsPropertyHolder() : nullptr;   // vslot 0x18
+    cISCProperty* property = holder ? holder->GetProperty(0xaa1dd396) : nullptr;      // 0x14
+    cIGZVariant* value = property ? property->GetPropertyValue() : nullptr;
+    if (!value || value->GetType() != 0x8006) return 0x14416200;
+    const std::uint32_t* groups = value->RefUint32();
+    const std::uint32_t count = groups ? value->GetCount() : 0;
+    const auto has = [&](std::uint32_t group) {
+        for (std::uint32_t i = 0; i < count; ++i)
+            if (groups[i] == group) return true;
+        return false;
+    };
+    if (has(0x1000)) return 0x14416208;
+    if (has(0x1001)) return 0x14416202;
+    if (has(0x1002)) return 0x14416206;
+    if (has(0x1003)) return 0x14416209;
+    if (has(0x1004)) return 0x1441620a;   // (the original tests 0x1004 twice)
+    if (has(0x1501) || has(0x1500)) return 0x14416207;
+    if (has(0x1502)) return 0x14416203;
+    for (std::uint32_t group : {0x1503u, 0x1504u, 0x1505u, 0x1506u, 0x1507u})
+        if (has(group)) return 0x14416201;
+    if (has(0x150a) || has(0x150b)) return 0x1441620c;
+    return has(0x1006) ? 0x14416204 : 0x14416200;
+}
+
 bool cSC4MySimBuildingTool::Init() {
     SetCursor(kMySimToolCursor);   // vslot 0x24
     return cSC4ViewInputControl::Init();
@@ -28,8 +58,15 @@ bool cSC4MySimBuildingTool::Init() {
 bool cSC4MySimBuildingTool::Shutdown() {
     ClearTarget();
     agents_ = nullptr;
-    if (g_host) g_host->HideTarget();
+    if (ui_) {
+        ui_->Destroy();
+        ui_ = nullptr;
+    }
     return cSC4ViewInputControl::Shutdown();
+}
+
+void cSC4MySimBuildingTool::MakeUi(cSC4MySim* sim) {
+    if (!ui_ && g_host) ui_ = g_host->CreateToolUi(sim);   // only once (+0x3c == 0)
 }
 
 bool cSC4MySimBuildingTool::OnKeyDown(std::uint32_t key, std::uint32_t) {
@@ -38,7 +75,7 @@ bool cSC4MySimBuildingTool::OnKeyDown(std::uint32_t key, std::uint32_t) {
 }
 
 bool cSC4MySimBuildingTool::OnMouseExit() {
-    if (g_host) g_host->HideTarget();   // the portrait windows' vslot 0x118 (hide)
+    if (ui_) ui_->HidePortraits();   // the portrait windows' vslot 0x118 (hide)
     return true;
 }
 
@@ -69,6 +106,10 @@ bool cSC4MySimBuildingTool::OnMouseMove(int x, int y, std::uint32_t) {
         }
     }
     int wealth = 0;
+    static const bool trace = std::getenv("SC4_MYSIMTOOLDEBUG") != nullptr;
+    if (trace && building)
+        std::fprintf(stderr, "mysim tool: over %s, complete %.0f, purpose %d\n", building->GetExemplarName().Data(),
+                     static_cast<double>(building->GetCompletionPercent()), static_cast<int>(building->GetBuildingProfile().purpose));
     if (building && agents_ && building->GetCompletionPercent() >= kComplete && Accepts(building.get(), wealth)) {
         if (target_.get() != building.get()) {
             ClearTarget();
@@ -78,13 +119,38 @@ bool cSC4MySimBuildingTool::OnMouseMove(int x, int y, std::uint32_t) {
                 occupant->SetHighlight(1, false);             // 0x44(1, 0)
             }
         }
-        if (g_host) g_host->ShowTarget(target_.get(), wealth, ForHome(), x, y);
+        if (ui_) {
+            cRZString name, text;
+            target_->GetName(name);   // vslot 0x4c
+            std::uint32_t skin = 0;
+            float meter = -1.0f;
+            CalloutContent(target_.get(), wealth, skin, meter, text);
+            ui_->ShowTarget(name, text, skin, meter, x, y);
+        }
     } else {
-        if (g_host) g_host->ShowNoTarget(x, y);
+        if (ui_) ui_->ShowNoTarget(x, y);
         ClearTarget();
     }
     if (picked) picked->Release();
     return true;
+}
+
+// A home's callout (i386 0x00486e26 / 0x0048396e): the residential skin {0x856ddbac, 0x46a006b0, 0x14416208}, the meter at
+// the lot's wealth (low 0.33, medium 0.66, high 1.0: meter picture 0x1441621f) and two lines from the job-title string group:
+// the cell's education quality for that wealth (below 50 0xea5b8c93, below 100 0xea5b8c94, else 0xea5b8c95), then its
+// health quality (0xea5b8c90 / 91 / 92).
+void cSC4MySimBuildingTool::CalloutContent(cISC4BuildingOccupant* building, int wealth, std::uint32_t& skin, float& meter, cRZString& text) {
+    skin = 0x14416208;
+    meter = wealth == 2 ? 0.66f : wealth == 3 ? 1.0f : wealth == 1 ? 0.33f : 0.0f;
+    float education = 0.0f, health = 0.0f;
+    if (g_host) g_host->CellQuality(building, wealth, education, health);
+    const auto level = [](float value, std::uint32_t low) { return value < 50.0f ? low : low + 1 + (value >= 100.0f ? 1 : 0); };
+    cRZString first, second;
+    if (g_host) {
+        g_host->LoadString(0xea231e96, level(education, 0xea5b8c93), first);
+        g_host->LoadString(0xea231e96, level(health, 0xea5b8c90), second);
+    }
+    text.Sprintf("%s\n%s", first.ToChar(), second.ToChar());
 }
 
 // ---- move in -------------------------------------------------------------------------------------------------------
@@ -96,6 +162,7 @@ bool cSC4MySimInputControlMoveIn::Init(cSC4MySim* sim) {
     if (sim_) sim_->Release();
     sim_ = view;
     agents_ = g_host ? g_host->Agents() : nullptr;
+    MakeUi(sim);
     return true;
 }
 
@@ -134,6 +201,7 @@ bool cSC4MySimInputControlChangeHouse::Init(cSC4MySim* sim) {
     if (!Init()) return false;
     sim_ = sim;
     agents_ = g_host ? g_host->Agents() : nullptr;
+    MakeUi(sim);
     return true;
 }
 
@@ -166,6 +234,7 @@ bool cSC4MySimInputControlChangeJob::Init(cSC4MySim* sim) {
     if (!Init()) return false;
     sim_ = sim;
     agents_ = g_host ? g_host->Agents() : nullptr;
+    MakeUi(sim);
     return true;
 }
 
@@ -187,6 +256,14 @@ bool cSC4MySimInputControlChangeJob::Accepts(cISC4BuildingOccupant* building, in
         return false;
     wealth = lot->GetOccupantWealth();
     return true;
+}
+
+// A workplace's callout (i386 0x004854a2): the skin for the building's groups, no meter, and the MySim's job title there
+// (cSC4MySim vslot 0x19c GetJobTitle(building, out)).
+void cSC4MySimInputControlChangeJob::CalloutContent(cISC4BuildingOccupant* building, int, std::uint32_t& skin, float& meter, cRZString& text) {
+    skin = MySimCalloutSkin(building->AsOccupant());
+    meter = -1.0f;
+    if (sim_) sim_->GetJobTitle(building, text);
 }
 
 // i386 0x00484932: on top of the view, the MySim takes the job (cSC4MySim vslot 0x90 ChangeJob) and the tool ends.

@@ -14,6 +14,7 @@
 #include "gz/cIGZMessage2.h"
 #include "gz/StreamOps.h"
 #include "rz/cRZAutoRefCount.h"
+#include "rz/cRZString.h"
 #include "rz/cRZTimer.h"
 #include "sc4/ViewInputControl.h"
 
@@ -31,6 +32,23 @@ class cSC4MySimAgentSimulator;
 
 constexpr std::uint32_t kMySimToolCursor = 0x43401c71;   // Init's SetCursor (vslot 0x24), all three tools
 
+// One building tool's windows (the original's +0x38 callout, +0x3c and +0x40 portraits).
+// sGetCallOutBoxBackgroundBitmapID (i386 0x004850dc): the callout skin (instance of {0x856ddbac, 0x46a006b0, id}) for a
+// building's groups (property 0xaa1dd396).
+std::uint32_t MySimCalloutSkin(cISC4Occupant* occupant);
+
+class IMySimToolUi {
+public:
+    virtual ~IMySimToolUi() = default;
+    // A target: the second portrait hidden, the first at the pointer (half its width left, its height up); the callout with
+    // its skin, the meter (none when below 0), title and text, pointing at (x + 1, y), shown.
+    virtual void ShowTarget(const cIGZString& title, const cIGZString& text, std::uint32_t skin, float meter, int x, int y) = 0;
+    // No target: the first portrait hidden, the second at the pointer, the callout hidden.
+    virtual void ShowNoTarget(int x, int y) = 0;
+    virtual void HidePortraits() = 0;   // OnMouseExit: both portraits (vslot 0x118)
+    virtual void Destroy() = 0;         // Shutdown: the callout hidden, the callout and the portraits taken off the view
+};
+
 class IMySimToolHost {
 public:
     virtual ~IMySimToolHost() = default;
@@ -38,11 +56,14 @@ public:
     virtual cSC4MySimAgentSimulator* Agents() = 0;               // spCity vslot 0x11c
     virtual cSC4Lot* OccupantLot(cISC4Occupant* occupant) = 0;   // spLotManager vslot 0x38 GetOccupantLot
     virtual cSC4Lot* LotAt(const cS3DVector3& position) = 0;     // spLotManager vslot 0x18 GetLot
-    // The portrait at the pointer and the callout over the target (cSC4WinCalloutBox, color by the lot's wealth, the
-    // building's name and, for a home, its desirability for the MySim's wealth); without a target, the pointer's portrait.
-    virtual void ShowTarget(cISC4BuildingOccupant* building, int wealth, bool home, int x, int y) { (void)building; (void)wealth; (void)home; (void)x; (void)y; }
-    virtual void ShowNoTarget(int x, int y) { (void)x; (void)y; }
-    virtual void HideTarget() {}
+    // The tool's windows (Init(cSC4MySim*)): the two portraits of the MySim from script {0, 0x96a006b0, 0x6a9455c9} under the
+    // view (0x27df05be and its sibling 0x27df05bf, both with the sim's picture), the callout made on first use. Null when the
+    // script does not load: the tool then works without them.
+    virtual IMySimToolUi* CreateToolUi(cSC4MySim* sim) { (void)sim; return nullptr; }
+    // The callout's facts: the localized string, and the education and health quality of the building's cell for the wealth
+    // (spCity 0x17c PositionToCell, spResidentialSim 0x94 GetCellEQByWealth / 0x98 GetCellHQByWealth).
+    virtual void LoadString(std::uint32_t group, std::uint32_t instance, cIGZString& out) { (void)group; (void)instance; out.AssignFromCString(""); }
+    virtual bool CellQuality(cISC4BuildingOccupant* building, int wealth, float& education, float& health) { (void)building; (void)wealth; education = health = 0.0f; return false; }
     // ---- the dispatch tool ----
     virtual void Listen(cIGZMessageTarget2* target, std::uint32_t type, bool on) = 0;            // SL::spMS2 0x14 / 0x18
     // The pylon under the point: spRenderer vslot 0x100 with cMySimPylonFilter, QI 0xc9b6d7d6 (one reference), or null.
@@ -75,10 +96,14 @@ protected:
     virtual bool Accepts(cISC4BuildingOccupant* building, int& wealth) = 0;
     virtual bool ForHome() const { return true; }
     void ClearTarget();                                                    // the saved highlight back, no target
+    // The callout over a target: its skin, the meter (below 0 for none) and the text (the title is the building's name).
+    virtual void CalloutContent(cISC4BuildingOccupant* building, int wealth, std::uint32_t& skin, float& meter, cRZString& text);
+    void MakeUi(cSC4MySim* sim);                                           // Init(cSC4MySim*)'s windows
 
     cRZAutoRefCount<cISC4BuildingOccupant> target_;   // +0x2c
     std::uint32_t savedHighlight_ = 0;                // +0x30
     cSC4MySimAgentSimulator* agents_ = nullptr;       // +0x34 (the city keeps it)
+    IMySimToolUi* ui_ = nullptr;                      // +0x38 / +0x3c / +0x40
 };
 
 class cSC4MySimInputControlMoveIn final : public cSC4MySimBuildingTool {
@@ -115,6 +140,7 @@ public:
 private:
     bool Accepts(cISC4BuildingOccupant* building, int& wealth) override;
     bool ForHome() const override { return false; }
+    void CalloutContent(cISC4BuildingOccupant* building, int wealth, std::uint32_t& skin, float& meter, cRZString& text) override;
     cRZAutoRefCount<cSC4MySim> sim_;                                       // +0x28
 };
 

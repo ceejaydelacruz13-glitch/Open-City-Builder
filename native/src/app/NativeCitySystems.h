@@ -3,6 +3,7 @@
 #pragma once
 
 class cISC4City;
+class cIGZWin;
 namespace sc4 { class cSC4View3DWin; class cSC43DRender; }
 namespace native {
 void BindCityServices(cISC4City* city);
@@ -11,6 +12,7 @@ void BindSimGridCity(cISC4City* city);   // only cSC4SimGrid's city dimensions (
 void BindView3DServices(sc4::cSC4View3DWin* view, sc4::cSC43DRender* render);
 // The city view bound last (null before a city view exists).
 sc4::cSC4View3DWin* CityView3DWin();
+cIGZWin* CityView3DWindow();   // the same view as its window (SL::spView3DWin), or null
 // That view's PickTerrain(x, y, out, flag) (spView3D vslot 0x90); false without a view.
 bool CityViewPickTerrain(int x, int y, float out[3], bool flag);
 // The city view's current tool is removed (RemoveCurrentViewInputControl(false)) when its id is `clsid`.

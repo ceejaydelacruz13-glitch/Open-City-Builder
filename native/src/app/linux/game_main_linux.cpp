@@ -1328,6 +1328,10 @@ int RunScenario(const std::string& path) {
             native::NativeCarReport(samples);
         } else if (command == "mysims") {   // mysims: every MySim of the city, its state, residence, job and dispatch
             native::NativeMySimReport();
+        } else if (command == "mysimtool") {   // mysimtool NAME: a MySim moves in as the pick-sim window does it (MoveIn): the move-in tool waits on the view
+            std::string name;
+            words >> name;
+            native::NativeMySimStartMoveIn(name.empty() ? "Mayor" : name.c_str());
         } else if (command == "mysimmovein") {   // mysimmovein NAME [female]: a MySim moves in (the agent simulator's MoveIn + the move-in tool's SetResidence)
             std::string name, sex;
             words >> name >> sex;
