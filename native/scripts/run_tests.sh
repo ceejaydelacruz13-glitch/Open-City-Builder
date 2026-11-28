@@ -78,6 +78,7 @@ declare -a TESTS=(
  "render_primitivepool:$T/render_primitivepool_test.cpp $S/render/PrimitivePool.cpp $S/render/SimGL.cpp"
  "sc4_texutil:$T/sc4_texutil_test.cpp $S/sc4/TexUtil.cpp $S/gz/Buffer.cpp $S/render/gd/GDriverBase.cpp $S/rz/cRZString.cpp -I$T"
  "sc4_slbuffer:$T/sc4_slbuffer_test.cpp $S/sc4/SLBuffer.cpp $S/gz/Buffer.cpp $S/rz/cRZString.cpp"
+ "sc4_regionviewimages:$T/sc4_regionviewimages_test.cpp $S/sc4/RegionViewImages.cpp $S/gz/Buffer.cpp"
  "audio_directsoundmac:$T/audio_directsoundmac_test.cpp $S/audio/DirectSoundMac.cpp $S/s3d/S3DMath.cpp $S/rz/cRZRandom.cpp"
  "gz_dbrecordbitmapres:$T/gz_dbrecordbitmapres_test.cpp $S/gz/cGZDBRecordBitmapRes.cpp $S/gz/cGZPersistDBSerialRecord.cpp $S/rz/cRZString.cpp $S/rz/cRZVariant.cpp $S/rz/CharLength.cpp $S/rz/RZConvert.cpp $S/rz/cRZUnknownList.cpp"
  "sc4_slstring:$T/sc4_slstring_test.cpp $S/sc4/SLString.cpp $S/sc4/StringDetokenizer.cpp $S/rz/cRZString.cpp $S/rz/CharLength.cpp $S/rz/RZConvert.cpp $S/rz/cRZSysServPtr.cpp -I$T"

@@ -16,6 +16,7 @@
 #include "app/NativeUi.h"
 #include "app/NativeBuildingDevelopment.h"
 #include "app/NativeGrowthDevelopers.h"
+#include "app/NativeRegionThumbnail.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -86,7 +87,10 @@ struct CityHost final : sc4::ICityHost {
     // A component the city file did not carry: the class's GZCOM creator, asked for the interface the city keeps it as
     // (cSC4City::CreateCityComponents -> GZCOM()->CreateInstance(classId, iid)).
     cIGZUnknown* CreateComponent(std::uint32_t classId, std::uint32_t iid) override;
-    // the region view thumbnails are copied from the city's previous file (cSC4City::WriteRegionViewThumbnail)
+    // cSC4City::WriteRegionViewThumbnail: the pictures copied from the city's previous file, else rendered from the region view's
+    // angle (SC4WriteCityRegionViewThumbnail), else the stock picture (SC4WriteDefaultCityRegionViewThumbnail)
+    bool WriteRegionViewThumbnail(cIGZPersistDBSegment& segment) override { return native::WriteCityRegionViewThumbnail(segment); }
+    void WriteDefaultRegionViewThumbnail(cIGZPersistDBSegment& segment) override { native::WriteDefaultCityRegionViewThumbnail(segment); }
     cIGZPersistDBSegment* OpenSaveGame(const cIGZString& path) override { return sc4::SC4OpenSaveGame(path, false, true); }
     void CloseSaveGame(cIGZPersistDBSegment* segment) override { sc4::SC4CloseSaveGame(segment); }
     void PumpMessageServer2() override { if (cSC4App* app = BootApplication()) app->RunMessageServer2Pump(100, 500, 5000); }

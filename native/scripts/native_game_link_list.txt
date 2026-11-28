@@ -118,6 +118,8 @@ src/sc4/WinCatalogView.cpp
 src/sc4/MySim.cpp
 src/sc4/StringDetokenizer.cpp
 src/sc4/SaveGame.cpp
+src/sc4/RegionViewImages.cpp
+src/sc4/RegionViewThumbnail.cpp
 src/gz/GZFont.cpp
 src/rz/cRZDirectory.cpp
 src/sc4/SCResParser.cpp
@@ -269,6 +271,7 @@ src/sc4/RegionCityImages.cpp
 src/sc4/TutorialRegistry.cpp
 src/sc4/SmallWinProcs.cpp
 src/app/NativeCity.cpp
+src/app/NativeRegionThumbnail.cpp
 src/tools/city_probe_bindings.cpp
 src/tools/city_probe_creators.cpp
 src/tools/city_probe_creators_lotconfig.cpp

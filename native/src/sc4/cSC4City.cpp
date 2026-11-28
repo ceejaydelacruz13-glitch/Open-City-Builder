@@ -410,7 +410,7 @@ bool cSC4City::Write(cIGZOStream& stream) const {
     stream.SetSint32(cellCountX_);
     stream.SetSint32(cellCountZ_);
     for (CityComponent id : kStreamOrder) SC4WriteGZSerializable(stream, GetComponent(id));
-    stream.SetUint8(saveThumbnailFromFile_ ? 1 : 0);
+    stream.SetUint8(renderThumbnail_ ? 1 : 0);
 
     // cheat code manager state
     {
@@ -506,7 +506,7 @@ bool cSC4City::Read(cIGZIStream& stream) {
     }
     std::uint8_t saveEnabled = 0;
     stream.GetUint8(saveEnabled);
-    saveThumbnailFromFile_ = saveEnabled != 0;
+    renderThumbnail_ = saveEnabled != 0;
 
     {
         cSC4AutoLoadRecord record(stream, kCityAutoRecordType, kCityAutoRecordGroup, 0);
@@ -566,31 +566,27 @@ bool cSC4City::SaveObliterated(cIGZPersistDBSegment* segment) const {
     return true;
 }
 
+// i386 0x0003046e: an alternate save (`reuse`), or a city whose flag is clear, takes the previous file's four records (the
+// first one decides; the other three are copied when they are there); otherwise, or when the file has none, the city is
+// rendered, and when that fails the stock picture is written (SC4WriteCityRegionViewThumbnail has written it too then).
 void cSC4City::WriteRegionViewThumbnail(cIGZPersistDBSegment& target, const cIGZString& sourceFile, bool reuse) {
+    if (reuse) renderThumbnail_ = false;
     bool copied = false;
-    const bool tryFile = reuse ? (saveThumbnailFromFile_ = false, true) : saveThumbnailFromFile_;
-    if (tryFile && host_->FileExists(sourceFile)) {
+    if (!renderThumbnail_ && host_->FileExists(sourceFile)) {
         if (cIGZPersistDBSegment* old = host_->OpenSaveGame(sourceFile)) {
-            // four thumbnail records (type 0x8a2482b9 / 0x2026960b, group 0x4a2482bb, instances 0..3)
+            // type 0x8a2482b9 / 0x2026960b, group 0x4a2482bb, instances 0..3
             static const cGZPersistResourceKey keys[4] = {
                 {0x8a2482b9, 0x4a2482bb, 0}, {0x2026960b, 0x4a2482bb, 1}, {0x8a2482b9, 0x4a2482bb, 2},
                 {0x2026960b, 0x4a2482bb, 3}};
-            bool first = true;
-            for (const cGZPersistResourceKey& key : keys) {
+            auto copy = [&](const cGZPersistResourceKey& key) {
                 std::uint32_t size = old->GetRecordSize(key);
-                if (size == 0xffffffffu) {
-                    if (first) break;     // the first one decides whether the file has thumbnails
-                    continue;
-                }
+                if (size == 0xffffffffu) return false;
                 std::vector<std::uint8_t> buffer(size);
-                std::uint32_t got = size;
-                if (old->ReadRecord(key, buffer.data(), got) == 0 && !first) continue;
-                const bool wrote = target.WriteRecord(key, buffer.data(), got);
-                if (first) {
-                    copied = wrote;
-                    if (!wrote) break;
-                    first = false;
-                }
+                return old->ReadRecord(key, buffer.data(), size) != 0 && target.WriteRecord(key, buffer.data(), size);
+            };
+            if (copy(keys[0])) {
+                for (int i = 1; i < 4; ++i) copy(keys[i]);
+                copied = true;
             }
             host_->CloseSaveGame(old);
         }
@@ -598,7 +594,7 @@ void cSC4City::WriteRegionViewThumbnail(cIGZPersistDBSegment& target, const cIGZ
     if (!copied) {
         if (!host_->WriteRegionViewThumbnail(target)) host_->WriteDefaultRegionViewThumbnail(target);
     }
-    saveThumbnailFromFile_ = true;
+    renderThumbnail_ = true;
 }
 
 // ---- commands ---------------------------------------------------------------------------------

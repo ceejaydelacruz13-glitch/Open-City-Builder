@@ -252,7 +252,9 @@ private:
     float cellWidthX_ = 16.0f, cellWidthZ_ = 16.0f;   // +0x1cc, +0x1d0
     float invCellWidthX_ = 0.0625f, invCellWidthZ_ = 0.0625f;   // +0x1d4, +0x1d8
     int cellCountX_ = 0, cellCountZ_ = 0;        // +0x1dc, +0x1e0
-    bool saveThumbnailFromFile_ = true;          // +0x3b0 (also written as the "save enabled" byte)
+    // +0x3b0 (i386 +0x1c4, also written in the city record): set, the next save renders the region view thumbnail; clear,
+    // it copies the previous file's (the constructor and every thumbnail write set it, an alternate save clears it)
+    bool renderThumbnail_ = true;
     bool inCityTimeMode_ = true;
     cSCPropertyHolder properties_;               // +0x18 (the property holder base)
     std::array<cRZAutoRefCount<cIGZUnknown>, static_cast<std::size_t>(CityComponent::kCount)> components_;
