@@ -243,6 +243,7 @@ src/app/NativeFonts.cpp
 src/sc4/WinSC4App.cpp
 src/app/NativeBoot.cpp
 src/app/NativeAppServices.cpp
+src/app/NativeGamePause.cpp
 src/app/NativeUi.cpp
 src/app/NativeUiMakers.cpp
 src/app/NativeHeightField.cpp

@@ -15,7 +15,7 @@ int main() {
     s.graphics = [&](bool p) { ++graphics; graphicsPaused = p; };
     s.animation = [&](bool) { ++animation; };
     s.simulator = [&](bool p) { ++simulator; simPaused = p; };
-    s.view = [&](bool) { ++view; };
+    s.clock = [&](bool) { ++view; };
     s.flushInput = [&] { ++flushes; };
     {
         cSC4AutoGamePause pause(true, false, true, false);

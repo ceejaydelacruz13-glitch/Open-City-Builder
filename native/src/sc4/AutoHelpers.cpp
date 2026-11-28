@@ -11,12 +11,12 @@ GamePauseServices& GetGamePauseServices() {
     return services;
 }
 
-void SC4GamePause(bool pause, bool graphics, bool animation, bool simulator, bool view) {
+void SC4GamePause(bool pause, bool graphics, bool animation, bool simulator, bool clock) {
     GamePauseServices& s = GetGamePauseServices();
     if (graphics && s.graphics) s.graphics(pause);
     if (animation && s.animation) s.animation(pause);
     if (simulator && s.simulator) s.simulator(pause);
-    if (view && s.view) s.view(pause);
+    if (clock && s.clock) s.clock(pause);
 }
 
 cSC4AutoFlushInputMessageQueue::cSC4AutoFlushInputMessageQueue(std::uint32_t intervalMs)

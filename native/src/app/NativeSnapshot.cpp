@@ -26,6 +26,7 @@
 #include "gz/cGZDate.h"
 #include "rz/LanguageManager.h"
 #include "rz/cRZVersion.h"
+#include "sc4/AutoHelpers.h"
 #include "sc4/App.h"
 #include "sc4/Region.h"
 #include "sc4/ServiceLocator.h"
@@ -256,12 +257,8 @@ struct Host final : ISnapshotHost {
         return fonts->Font(gz::kWinDefaultFontStyle);   // stands in for "Arial MT" 14
     }
     void PlayEvent(std::uint32_t id) override { PostSoundSystemEvent(1, id); }
-    void PauseGame(bool on) override {
-        cSC4Simulator* simulator = CitySimulatorObject();
-        if (!simulator) return;
-        if (on) simulator->HiddenPause();
-        else simulator->HiddenResume();
-    }
+    // cSC4AutoGamePause(false, false, true, true) around the album (i386 cSC4WinSnapshotAlbum::DoModalWin 0x002bd5b0)
+    void PauseGame(bool on) override { sc4::SC4GamePause(on, false, false, true, true); }
     void RestoreWindowLocation(cIGZWin* window) override {   // SL::spWinLocationSaver: restore, kept on screen
         if (auto* saver = static_cast<cSLWinLocationSaver*>(SL::spWinLocationSaver)) saver->RestoreWindowLocation(window, true);
     }

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "gz/GimexFactory.h"
+#include "sc4/AutoHelpers.h"
 #include "sc4/cSTETerrainView3D.h"
 #include "sc4/ViewInputControlLevelTerrain.h"
 #include "sc4/View3DWin.h"
@@ -962,6 +963,7 @@ void RunAudioOptionsDialog(std::function<std::uint8_t*()> preferences) {
         services.windowManager = [] { return static_cast<cIGZWinMgr*>(ActiveWinMgr()); };
         services.savePreferences = [] { if (cSC4App* app = BootApplication()) app->SavePreferences(); };
         services.dataDirectory = [] { return platform::GameDataDir(); };
+        services.gamePause = [](bool begin) { sc4::SC4GamePause(begin, false, false, true, true); };   // i386 0x002c66d8
     }
     auto* proc = new cSC4AudioPreferencesWinProc();
     proc->AddRef();
@@ -985,6 +987,7 @@ void RunGraphicOptionsDialog(std::function<std::uint8_t*()> preferences) {
             if (cSC4App* app = BootApplication()) app->ApplyVideoPreferences(*reinterpret_cast<sc4::SC4VideoPreferences*>(block));
         };
         services.resolution = [](int index, int& width, int& height) { return ResolutionChoice(index, width, height); };
+        services.gamePause = [](bool begin) { sc4::SC4GamePause(begin, false, false, true, true); };   // i386 0x002bfb5e
         services.currentHeight = [] { return CurrentGameHeight(); };
         services.automaticVideo = [](std::uint8_t* block) {
             if (cSC4App* app = BootApplication()) app->GetAutoVideoPreferences(reinterpret_cast<sc4::SC4VideoPreferences*>(block));
@@ -1099,13 +1102,9 @@ public:
         window->Release();
         return ok;
     }
-    // cSC4AutoGamePause(false, false, true, true): the simulator's hidden pause (the view needs nothing natively).
-    void BeginGamePause() override {
-        if (auto* simulator = CityComponentAs<cSC4Simulator>(CityComponent::Simulator, kGZCLSID_cSC4Simulator)) simulator->HiddenPause();
-    }
-    void EndGamePause() override {
-        if (auto* simulator = CityComponentAs<cSC4Simulator>(CityComponent::Simulator, kGZCLSID_cSC4Simulator)) simulator->HiddenResume();
-    }
+    // cSC4AutoGamePause(false, false, true, true): the simulator's and the 24-hour clock's hidden pause.
+    void BeginGamePause() override { sc4::SC4GamePause(true, false, false, true, true); }
+    void EndGamePause() override { sc4::SC4GamePause(false, false, false, true, true); }
     cSLWinLocationSaver* WindowLocationSaver() override { return static_cast<cSLWinLocationSaver*>(SL::spWinLocationSaver); }
     cIGZWinMgr* WindowManager() override { return ActiveWinMgr(); }
     // RZ::WM() vslot 0x128 GZSetFocus(SL::spView3DWin): the keys go back to the city view when the popup is done.

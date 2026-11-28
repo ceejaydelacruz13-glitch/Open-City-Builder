@@ -306,6 +306,15 @@ void UpdateAmbientLightLevel() {
     }
 }
 
+void NativeClockReport() {
+    sc4::cSC4City* city = HostCity();
+    cIGZUnknown* object = city ? city->GetComponent(sc4::CityComponent::Clock24Hour) : nullptr;
+    void* raw = nullptr;
+    if (!object || !object->QueryInterface(kGZIID_PlainObject, &raw) || !raw) { std::printf("clock: no clock\n"); return; }
+    auto* clock = static_cast<sc4::cSC424HourClock*>(raw);
+    std::printf("clock: game %u:%02u paused %d hidden %d\n", clock->GetHour(), clock->GetMinute(), int(clock->IsPaused()), int(clock->IsHiddenPaused()));
+}
+
 void NativeSetClockHour(int hour) {
     sc4::cSC4City* city = HostCity();
     cIGZUnknown* object = city ? city->GetComponent(sc4::CityComponent::Clock24Hour) : nullptr;

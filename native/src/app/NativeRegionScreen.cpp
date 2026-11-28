@@ -11,6 +11,7 @@
 #include "app/NativeKeyboard.h"
 #include "gz/WinKeyAcceleratorRes.h"
 #include "app/NativeAnimationTicks.h"
+#include "sc4/AnimationTickManager.h"
 
 #include <algorithm>
 #include <spawn.h>
@@ -104,9 +105,17 @@ public:
     void GetScreenOffsets(float& x, float& y) override { x = y = 0; }
 };
 // The animation tick manager (GZCOM 0xa9c73857 / iid 0x86ad10ed): Init / Shutdown / DoAnimationTick (vslots 0x18 / 0x20 / 0x48).
+// InitApplicationServices (i386 0x001a114a) creates a NEW manager each time, so the region never inherits the city's pause count
+// (cSC4App::PartialCloseCity pauses the animation and nothing resumes it): the shared native manager is shut down first.
 class FrameService final : public IRegionFrameService {
 public:
-    bool Init() override { return StartAnimationTicks(); }
+    bool Init() override {
+        StopAnimationTicks();
+        const bool ok = StartAnimationTicks();
+        if (std::getenv("SC4_PAUSEDEBUG") && AnimationTickManager())
+            std::printf("game pause: region animation ticks start, paused %d\n", int(AnimationTickManager()->IsAnimationSystemPaused()));
+        return ok;
+    }
     void Shutdown() override { StopAnimationTicks(); }
     void EndFrame() override { TickAnimation(); }
 };

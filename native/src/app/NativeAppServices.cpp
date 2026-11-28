@@ -12,12 +12,14 @@
 #include <vector>
 
 #include "app/NativeBoot.h"
+#include "app/NativeGamePause.h"
 #include "gz/RZServices.h"
 #include "gz/cIGZFile.h"
 #include "rz/LanguageManager.h"
 #include "rz/cRZIniFile.h"
 #include "rz/cRZString.h"
 #include "sc4/App.h"
+#include "sc4/AutoHelpers.h"
 #include "sc4/BusinessFeature.h"
 #include "sc4/DialogWinProcs.h"
 #include "sc4/MissingPluginDataReporter.h"
@@ -64,6 +66,11 @@ public:
 }  // namespace
 
 void InstallAppServices(cSC4App& app) {
+    InstallGamePauseServices();
+    // cSC4App::FullGamePause (i386 0x00005d20): SC4GamePause(pause, true, true, true, true); the options dialog (i386 0x002bec4a)
+    // runs under cSC4AutoGamePause(false, false, true, true).
+    app.StartupHooks().gamePause = [](bool pause) { sc4::SC4GamePause(pause, true, true, true, true); };
+    sc4::GetGamePreferencesServices().gamePause = [](bool begin) { sc4::SC4GamePause(begin, false, false, true, true); };
     sc4::SetFeatureHost(&g_featureHost);
     sc4::SetCalloutBoxServices(&g_calloutServices);
     app.SetServiceFactory("cSC4ToolTipManager", []() -> cIGZUnknown* { return new cSC4ToolTipManager(); });

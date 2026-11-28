@@ -35,6 +35,7 @@
 #include "gz/CheatCodeManager.h"
 #include "platform/GameDataPath.h"
 #include "platform/PointerState.h"
+#include "sc4/AutoHelpers.h"
 #include "sc4/SLString.h"
 #include "sc4/DynamicParticleEffect.h"
 #include "sc4/DynamicParticleSystem.h"
@@ -42,6 +43,7 @@
 #include "rz/cRZSysServPtr.h"
 #include "sc4/Simulator.h"
 #include "sc4/RegionDialogs.h"
+#include "app/NativeGamePause.h"
 #include "app/NativeTutorial.h"
 #include "app/NativeGlyphTextures.h"
 #include "app/NativeCitySystems.h"
@@ -525,8 +527,9 @@ public:
         return ok;
     }
     cSLWinLocationSaver* WindowLocationSaver() override { return static_cast<cSLWinLocationSaver*>(SL::spWinLocationSaver); }
-    void BeginGamePause() override {}
-    void EndGamePause() override {}
+    // cSC4AutoGamePause(false, false, true, true) around the message box / dialog (as the recovered default host, sc4/SC4UI.cpp)
+    void BeginGamePause() override { sc4::SC4GamePause(true, false, false, true, true); }
+    void EndGamePause() override { sc4::SC4GamePause(false, false, false, true, true); }
 } gUiHost;
 
 // Repaints a window and everything below it (a plain InvalidateSelf marks one window only).
@@ -680,7 +683,7 @@ void Frame() {
     }
     gMgr->Pump();
     gLaps.Lap("pump");
-    gMgr->Plot();
+    if (!native::GraphicsDrawPaused()) gMgr->Plot();   // cGZGraphicSystem::Draw returns at once while the draw is paused
     gLaps.Lap("plot");
     gGraphics->Services().Tick();
     gLaps.Lap("gfx");
@@ -1422,6 +1425,8 @@ int RunScenario(const std::string& path) {
             native::NativeCityViewReport();
         } else if (command == "registry") {   // registry: the game-data registry's entry tree
             native::NativeRegistryReport();
+        } else if (command == "clock") {   // clock: the city clock's game time and whether it is paused or hidden-paused
+            native::NativeClockReport();
         } else if (command == "hour") {   // hour N: the city clock jumps to hour N (its hour, minute and day/night messages)
             int hour = 12; words >> hour;
             native::NativeSetClockHour(hour);
