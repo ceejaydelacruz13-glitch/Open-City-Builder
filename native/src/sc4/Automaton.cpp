@@ -422,18 +422,24 @@ bool cSC4Automaton::LoadModels() {
         IAutomatonModel* model = key.instance != 0 ? Host()->CreateModel(key) : nullptr;
         if (!model) return false;
         models_.push_back(model);
+        if (models_.size() == 1) {
+            // i386 0x000c9fd4: the first model's box is read BEFORE the instance is placed, so the radius is half the model's
+            // own length (its z extent); a model longer than 64 gets 32. Read after the placement (the automaton's default
+            // heading is +x) the port took half the WIDTH: a ferry got 3.7 instead of its half length, and its dock point,
+            // pushed out by the radius, left it over its terminal's lot.
+            float bounds[6] = {1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f};
+            model->GetWorldBounds(bounds, bounds + 3);   // instance vslot 0x20
+            radius_ = (bounds[5] - bounds[2]) * 0.5f;
+            if (32.0f < radius_) radius_ = 32.0f;
+        }
         PositionModelInstance(model);
         model->SetOwner(static_cast<cISC4Occupant*>(this));
         loaded = true;
     }
     if (!models_.empty()) {
         float bounds[6] = {1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f};
-        models_.front()->GetWorldBounds(bounds, bounds + 3);   // i386 0x000c9f20: instance vslot 0x20
+        models_.front()->GetWorldBounds(bounds, bounds + 3);   // the placed box (the port's occupant bounds)
         std::memcpy(boundingBox_, bounds, sizeof(boundingBox_));
-        // the radius is half the first model's length; a model longer than 64 gets 32
-        radius_ = (bounds[5] - bounds[2]) * 0.5f;
-        if (32.0f < radius_) radius_ = 32.0f;
-        PositionModelInstance(models_.front());
     }
     // the auxiliary models the exemplar lists (property 0xcc21420d: 1 headlights, 2 emergency lights, 3 trailer part) join
     // the instances; the references LoadAuxiliaryModel hands out are dropped

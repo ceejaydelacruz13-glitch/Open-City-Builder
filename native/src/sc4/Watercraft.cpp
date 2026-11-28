@@ -1,4 +1,7 @@
 #include "sc4/Watercraft.h"
+
+#include <dlfcn.h>
+#include <execinfo.h>
 #include "platform/Unwired.h"
 
 #include <algorithm>
@@ -867,9 +870,26 @@ void cSC4Watercraft::EndTowing() {
 
 // ---- state entry / exit ----------------------------------------------------------------------------------------------
 // @ 0x1004f77d2.
+// SC4_BOATREMOVEDEBUG=1: a boat entering a remove state prints the call chain (offsets in the executable, for addr2line).
+static void TraceBoatRemoval(const void* boat, std::uint32_t state) {
+    static const bool on = std::getenv("SC4_BOATREMOVEDEBUG") != nullptr;
+    if (!on) return;
+    void* frames[12];
+    const int count = backtrace(frames, 12);
+    std::fprintf(stderr, "watercraft %p enters remove state %u:", boat, state);
+    for (int i = 1; i < count; ++i) {
+        Dl_info info{};
+        if (dladdr(frames[i], &info) && info.dli_fbase)
+            std::fprintf(stderr, " +0x%lx", static_cast<unsigned long>(static_cast<char*>(frames[i]) - static_cast<char*>(info.dli_fbase)));
+    }
+    std::fprintf(stderr, "\n");
+}
+
 bool cSC4Watercraft::HandleEnterState(tAutomataState* state) {
     const bool result = cSC4Automaton::HandleEnterState(state);
     if (!state) return result;
+    if (state->stateType == kWatercraftStateRemoveNow || state->stateType == kWatercraftStateRemoveFade)
+        TraceBoatRemoval(this, state->stateType);
     switch (state->stateType) {
         case kWatercraftStateRunAground:
         case kWatercraftStateSink:
@@ -1323,6 +1343,10 @@ bool cSC4Watercraft::Engine_DetectCollision() {
                                             : driveParameters_.staticCollisionThreshold;
         const float ratio = std::fabs(speed_) / driveParameters_.maxSpeed;
         if (threshold <= ratio && ratio != threshold) {
+            if (std::getenv("SC4_BOATREMOVEDEBUG"))
+                std::fprintf(stderr, "watercraft %p: static collision at (%.0f, %.0f): speed %.4f max %.4f ratio %.3f threshold %.3f docking %d\n",
+                             static_cast<void*>(this), simulatedPosition_.x, simulatedPosition_.z, speed_, driveParameters_.maxSpeed, ratio,
+                             threshold, dockingActive_ ? 1 : 0);
             if (playerDrive && watercraftHost_) watercraftHost_->PostAudioEvent(7);
             Crash_DetermineCase();
             return true;
@@ -1362,6 +1386,13 @@ bool cSC4Watercraft::Crash_InanimateCollisionDetection() {
         } else {
             index = 0;
         }
+    }
+    if (index != -1 && std::getenv("SC4_BOATREMOVEDEBUG")) {
+        cSC4Lot* lot = watercraftHost_->LotAtCell(cornersX[index], cornersZ[index]);
+        int lx = -1, lz = -1;
+        if (lot) lot->GetLocation(lx, lz);
+        std::fprintf(stderr, "watercraft %p: cells %d,%d..%d,%d corner %d %s (lot at %d,%d) radius %.1f\n", static_cast<void*>(this), rect.x0,
+                     rect.z0, rect.x1, rect.z1, index, lot ? "lot" : "land", lx, lz, GetRadius());
     }
     bool first = false;
     bool second = false;
