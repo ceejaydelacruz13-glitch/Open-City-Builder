@@ -16,11 +16,13 @@
 #include "sc4/Exemplar.h"
 #include "sc4/ServiceLocator.h"
 #include "sc4/Simulator.h"
+#include "sc4/AmbienceStateFilters.h"
 #include "rz/cRZString.h"
 #include "sc4/cSC4City.h"
 #include "app/NativeCity.h"
 
 namespace native {
+bool NativeVehicleManagerIsDrivingMode();   // app/NativeAutomataManagerHost.cpp
 namespace {
 using namespace sc4;
 
@@ -55,7 +57,7 @@ struct NativeSimulatorHost final : ISimulatorHost {
         if (cIGZCommandServer* server = native::GameCommandServer()) server->UnregisterCommand(id);
     }
     bool DebugFunctionalityEnabled() override { return false; }   // the retail build's SL::spSC4 vslot 0xa8
-    bool IsDrivingMode() override { return false; }               // no U-Drive-It: the vehicle manager never enters driving mode natively
+    bool IsDrivingMode() override { return NativeVehicleManagerIsDrivingMode(); }   // SL::spVehicleManager vslot 0x68
     cISCPropertyHolder* TuningExemplar() override {
         if (!tuning_ && SL::spRM) {
             void* resource = nullptr;
@@ -85,6 +87,21 @@ cSC4Simulator* CitySimulator() {
     return simulator;
 }
 }  // namespace
+
+// Kit verb `drivemode`: the three readers of "the player drives" (the vehicle manager's IsDrivingMode, vslot 0x68): the manager
+// itself, the simulator (GetAnimationTimeDilation takes its last entry while driving) and the ambience filter IsDrivingMode.
+void NativeDriveModeReport() {
+    cSC4Simulator* simulator = CitySimulator();
+    int filter = -1;
+    if (sc4::AmbienceStateHost()) {
+        sc4::cAmbienceFilterIsDrivingMode* f = sc4::cAmbienceFilterIsDrivingMode::Create();
+        f->AddRef();
+        filter = f->IsTrue() ? 1 : 0;
+        f->Release();
+    }
+    std::printf("drivemode: vehicle manager %d ambience filter %d animation dilation %.3f paused %d\n", NativeVehicleManagerIsDrivingMode() ? 1 : 0,
+                filter, simulator ? simulator->GetAnimationTimeDilation() : -1.0f, simulator && simulator->IsPaused() ? 1 : 0);
+}
 
 bool AddCitySimulatorAgent(cIGZMessageTarget2* agent, int interval, const char* name, std::uint32_t flags) {
     cSC4Simulator* simulator = CitySimulator();

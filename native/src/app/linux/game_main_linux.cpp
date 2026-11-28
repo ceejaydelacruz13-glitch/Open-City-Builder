@@ -1374,6 +1374,8 @@ int RunScenario(const std::string& path) {
             native::NativeRunAppLua(code.c_str());
         } else if (command == "advisors") {   // advisors: every advisor and its active advices
             native::NativePrintAdvisors();
+        } else if (command == "drivemode") {   // drivemode: the vehicle manager's driving mode as the simulator and the ambience read it
+            native::NativeDriveModeReport();
         } else if (command == "situations") {   // situations [initiate GUID | accept [PNG]]: the city situation manager (tracks, active mission, status, timers); initiate posts the situation message the mission cheat posts; accept arms the next dialog's accept through its window procedure
             std::string rest;
             std::getline(words, rest);
@@ -1856,6 +1858,9 @@ int RunScenario(const std::string& path) {
                 for (cIGZWin* p = w->GetParentWin(); p && shown; p = p->GetParentWin()) shown = p->IsVisible();
                 std::printf("%s %08x: %d,%d %dx%d visible=%d shown=%d enabled=%d center %d,%d\n", command.c_str(), id, x, y, a.right - a.left,
                             a.bottom - a.top, w->IsVisible(), shown ? 1 : 0, w->IsEnabled() ? 1 : 0, cx, cy);
+                if (!shown)   // which parent hides it (id and visibility, innermost first)
+                    for (cIGZWin* p = w->GetParentWin(); p; p = p->GetParentWin())
+                        std::printf("  parent %08x visible=%d\n", p->GetID(), p->IsVisible() ? 1 : 0);
                 if (command == "tapid") {   // a real SDL click (as sdlclick) at the center, in window points
                     int ww = 0, wh = 0;
                     SDL_GetWindowSize(gWindow, &ww, &wh);

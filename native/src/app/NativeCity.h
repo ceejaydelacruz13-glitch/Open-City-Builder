@@ -33,6 +33,7 @@ void NativeAdviceLinkProbe(int advisorId, const char* code);   // kit command `a
 void NativeRunAppLua(const char* code);
 void NativePrintAdvisors();
 void NativeSituationsReport();   // NativeCitySituations.cpp: the city situation manager (kit verb `situations`)
+void NativeDriveModeReport();    // NativeSimulatorHost.cpp: who reads the U-Drive-It driving mode (kit verb `drivemode`)
 void NativeSituationsCommand(const std::string& line);   // `situations [initiate GUID | accept [PNG]]`
 bool NativeSituationsAcceptDue(std::string& shot);         // the modal pump: an armed accept and an open situation dialog
 void NativeSituationsAccept();                             // ... accepts it through the manager's window procedure

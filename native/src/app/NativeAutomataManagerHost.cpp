@@ -512,6 +512,12 @@ sc4::cSC4AutomataManager* NativeAutomataManagerAt(int index) {
                                                    CityComponent::WatercraftManager};
     return index >= 0 && index < 4 ? Concrete<cSC4AutomataManager>(kManagers[index]) : nullptr;
 }
+// SL::spVehicleManager vslot 0x68 (cSC4AutomataManager::IsDrivingMode @ 0x1000ff79e): the view's current tool is the U-Drive-It
+// control. False without a city (no vehicle manager).
+bool NativeVehicleManagerIsDrivingMode() {
+    sc4::cSC4AutomataManager* vehicles = NativeAutomataManagerAt(0);
+    return vehicles && vehicles->IsDrivingMode();
+}
 // cSC4AutomataManager::sTuningParams + i386 0x16c: the max CSI byte (tuning 0xebfb4a0a) the city situation manager reads.
 std::uint8_t* NativeAutomataTuningMaxCSI() { return &sc4::AutomataTuning().f21a70; }
 bool NativeAutomataRecordsOf(cIGZUnknown* managerUnknown, std::vector<NativeAutomataRecord>& out) {

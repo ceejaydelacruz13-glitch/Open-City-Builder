@@ -62,6 +62,7 @@ namespace native {
 sc4::cSC4BuildingDevelopmentSimulator* NativeBuildingDevelopmentSimulator();   // app/NativeBuildingDevelopment.cpp
 sc4::cSC4CrimeSimulator* NativeCrimeSimulator();                               // app/NativeCrime.cpp
 int NativeResidentialPopulation();                                             // app/NativeSimHosts.cpp
+bool NativeVehicleManagerIsDrivingMode();                                        // app/NativeAutomataManagerHost.cpp
 sc4::cSC4LightingManager* LightingManager();                                   // app/NativeLighting.cpp
 
 namespace {
@@ -334,7 +335,7 @@ private:
 class StateHost final : public IAmbienceStateHost {
 public:
     bool IsNight() override { cSC4LightingManager* lighting = LightingManager(); return lighting && lighting->IsNight(); }
-    bool IsDrivingMode() override { return false; }   // the vehicle manager's driving mode (U-Drive-It) is not in the build yet
+    bool IsDrivingMode() override { return NativeVehicleManagerIsDrivingMode(); }   // SL::spVehicleManager vslot 0x68 (i386 0x34)
     int View3DLevel() override { return CityViewLevel(); }
     int SimSpeed() override { cSC4Simulator* simulator = CitySimulatorObject(); return simulator ? simulator->GetSimSpeed() : 0; }
     // The seam's names for simulator vslots 0x78 and 0x88: IsPaused and IsEmergencyPaused.
