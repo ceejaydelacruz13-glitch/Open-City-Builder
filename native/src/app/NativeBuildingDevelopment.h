@@ -29,6 +29,7 @@ std::uint32_t NativeDeveloperWealth(std::uint32_t developerType);               
 void NativeAllBuildingTypes(std::vector<std::uint32_t>& out);
 bool NativeBuildingKeyFromType(std::uint32_t type, cGZPersistResourceKey& key);
 std::int32_t NativeDayOfLastSuccessfulBuild(std::uint32_t developerType);
+bool NativeCheatDebugGrowth();   // vslot 0xe4 (i386) CheatDebugGrowth: the tract developer keeps its attempt records only with it
 const sc4::DemandBuildingProfile* NativeDemandBuildingProfile(std::uint32_t buildingType);   // the census's copy of the profile
 void NativeEnsureBuildingCatalogue();   // cSC4BuildingDevelopmentSimulator::StaticInit (idempotent)
 bool NativeIsBuildingType(std::uint32_t id);                                           // IsBuildingTypeValid

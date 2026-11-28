@@ -19,8 +19,7 @@
 // Everything the class needs from an unrecovered neighbour goes through the seams below. Slot numbers are the
 // original vtable offsets; where the original reached a global (SL::spPowerSim, ...) the comment names it.
 //
-// PARTIAL (see notes/ledger_pending/cSC4ViewInputControlQuery.txt): WriteDetailedDebugInfo and GetOccupantPaths are
-// empty stubs, and the row handlers for the simulators that are not recovered yet (the RCI building rows and the air and water pollution volumes) are declared but not
+// PARTIAL (see notes/ledger_pending/cSC4ViewInputControlQuery.txt): the row handlers for the simulators that are not recovered yet (the RCI building rows and the air and water pollution volumes) are declared but not
 // implemented. The fire, police/jail, park/occupant-cost and neighbour-connection rows — everything whose simulator
 // (cSC4FireProtectionSimulator, cSC4PoliceSimulator, cSC4BudgetSimulator, cSC4NeighborsSimulator) is recovered — are
 // ported, as are the school, hospital, library, landfill, incinerator, recycling, waste-to-energy, power plant, water building, landmark and transit station rows, the airport and seaport rows (usage, capacity, traffic meter, maintenance), the dialog enumeration callbacks (EnumFunc*) and the recovered control-id -> row handler table.
@@ -45,6 +44,8 @@ namespace gz { class cIGZWinBMP; }
 
 namespace sc4 {
 struct cSC4TripData;   // sc4/Lot.h
+struct TractGrowthAttemptRecord;   // sc4/TractDeveloper.h
+struct TractGrowthRecord;
 
 constexpr std::uint32_t kGZIID_cSC4ViewInputControlQuery = 0x452294aa;   // cIGZMessageTarget2 sub-object
 
@@ -164,6 +165,8 @@ public:
 class IQueryNetworkOccupant : public cIGZUnknown {
 public:
     virtual bool IsOfType(std::uint32_t networkType) const = 0;
+    // vslot 0x178 (i386 0xbc) ConnectsToNeighbor(edge 0 west / 1 north / 2 east / 3 south, network type): the debug dump's edges
+    virtual bool ConnectsToNeighbor(int edge, std::uint32_t networkType) const { (void)edge; (void)networkType; return false; }
 };
 
 // SL::spLandValueSim vslot 0x28 GetLandValueType(x, z): 0..3.
@@ -351,6 +354,26 @@ public:
     virtual std::int64_t GetMaintenanceCost(IQueryLot* lot) = 0;                                          // vslot 0x70
 };
 
+// SL::spBuildingDevelopmentSim 0x84 GetDeveloper(type): the developer's desirability terms (null curve = the term is off).
+struct QueryDesirabilityTerms {
+    std::int32_t baseValue = 0;                         // +0x90
+    bool useIntrinsicLandValue = false;                 // +0x47
+    const cSC4ResponseCurve* landValue = nullptr;       // +0x48
+    const cSC4ResponseCurve* slope = nullptr;           // +0x4c
+    const cSC4ResponseCurve* pollution[4] = {};         // +0x50 (air, water, garbage, radiation)
+    const cSC4ResponseCurve* park = nullptr;            // +0x5c
+    const cSC4ResponseCurve* residential[3] = {};       // +0x60 / +0x64 / +0x68 (R$ .. R$$$ proximity)
+    const cSC4ResponseCurve* commercial[2] = {};        // +0x6c / +0x70 (Co$$, Co$$$ proximity)
+    const cSC4ResponseCurve* school = nullptr;          // +0x74
+    const cSC4ResponseCurve* hospital = nullptr;        // +0x78
+    const cSC4ResponseCurve* crime = nullptr;           // +0x7c
+    const cSC4ResponseCurve* tripLength = nullptr;      // +0x80
+    const cSC4ResponseCurve* traffic = nullptr;         // +0x84
+    const cSC4ResponseCurve* landmark = nullptr;        // +0x88
+    const cSC4ResponseCurve* transient = nullptr;       // +0x8c
+    std::uint32_t tractShift = 0;                       // the desirability map's (+0x130) 0x2c GetTractShift
+};
+
 // The debug query's read-outs (shift+control+alt with the debug flag on: DescribeCell / DescribeBuilding / DescribeDemand /
 // DescribePopulation, i386 0x00210cc8 / 0x002119c0 / 0x00212134 / 0x002126ea). Each entry is one call of the original, named
 // after the simulator and slot it makes; a host without a city answers zeros.
@@ -388,6 +411,74 @@ public:
     // (0xd0) of the type's developer subtype (0x18); false without a lot.
     struct Occupancy { std::uint32_t type = 0; float share = 0.0f; std::uint16_t available = 0; };
     virtual bool LotOccupancy(int x, int z, std::vector<Occupancy>& out) = 0;
+
+    // --- the detailed dump of the debug query (WriteDetailedDebugInfo i386 0x00212c2e, WriteDesirabilityEquation 0x0020b61e,
+    // WriteBuildInfo 0x002107cc). i386 slots; a host without a city answers nothing.
+    // SL::spSimulator 0x18 GetSimDate, then the date's 0xa4 DateString(out, 0) / 0x68 DayNumber.
+    virtual void SimDateString(cRZString& out) { (void)out; }
+    virtual std::uint32_t SimDayNumber() { return 0; }
+    // SL::spLotManager 0x14 GetLot(x, z, false) and the lot's read-outs; false without a lot.
+    struct LotDetail {
+        std::int32_t x = 0, z = 0;                 // 0x54 GetLocation
+        std::uint8_t sizeX = 0, sizeZ = 0;         // 0x58 GetSize
+        std::int32_t rect[4] = {};                 // 0x38 GetBoundingRect (x0, z0, x1, z1)
+        std::int32_t state = 0;                    // 0x84 GetState (0 created .. 6 destroyed)
+        std::int32_t condition = 0;                // 0x8c GetCondition (0 new .. 6 scorched2)
+        std::int32_t facing = 0;                   // 0x5c GetFacing
+        bool hasConfiguration = false;             // 0x24 GetLotConfiguration
+        cRZString configurationName;               //   its 0x10 GetName
+        std::uint32_t configurationId = 0;         //   its 0xc GetID
+        std::int32_t occupantWealth = 0;           // 0xa4 GetOccupantWealth
+        std::int32_t vacateReason = 0;             // 0xb4 GetVacateReason
+        float slope = 0.0f;                        // 0x48 GetSlope
+        float jobs[4] = {};                        // 0x100 GetJobs (jobs[1..3] by wealth)
+        std::uint32_t tripCapacity[3] = {};        // SL::spTrafficSim 0x50 GetMaxTripCapacity(lot 0xc AsPropertyHolder, 0..2)
+        bool hasTravelDesignate = false;           // 0xec GetTravelDesignate
+        std::int32_t designateX = 0, designateZ = 0;   //   its 0x54 GetLocation
+    };
+    virtual bool LotDetailAt(int x, int z, LotDetail& out) { (void)x; (void)z; (void)out; return false; }
+    // SL::spOccupantManager 0x80 GetFirstOccupantByStandardCityCell(out, x, z, 0x096e763c), then QueryInterface(0x496e7636)
+    // and the construction occupant's stage (+0x144). False when no construction-type occupant stands there.
+    virtual bool ConstructionOccupantAt(int x, int z, bool& isConstructionOccupant, std::uint32_t& stage) {
+        (void)x; (void)z; isConstructionOccupant = false; stage = 0; return false;
+    }
+    // SL::spOccupantManager 0xa0 GetOccupantsByStandardCityCells(list, min, max, type, max count), one reference each (the
+    // original's 0xc0 ReleaseOccupantList releases them).
+    virtual void OccupantsInCells(const int* min, const int* max, std::uint32_t type, std::uint32_t maxCount, std::vector<cISC4Occupant*>& out) {
+        (void)min; (void)max; (void)type; (void)maxCount; out.clear();
+    }
+    virtual std::uint8_t TotalLandValueMapValue(int x, int z) { (void)x; (void)z; return 0; }   // SL::spLandValueSim 0x20 -> 0x1c
+    virtual float SlopeMapValue(int x, int z) { (void)x; (void)z; return 0.0f; }                // SL::spLandValueSim 0x24 -> 0x1c
+    virtual bool CellWatered(int x, int z) { (void)x; (void)z; return false; }                  // SL::spPlumbingSim 0x2c IsCellWatered
+    // SL::spTrafficSim 0x30 GetTrafficEdgeDensity(x, z, travel type, reverse): the record's 16 counts and its total (+0x20).
+    virtual void EdgeDensityRecord(int x, int z, int travelType, bool reverse, std::uint16_t counts[16], std::uint16_t& total) {
+        (void)x; (void)z; (void)travelType; (void)reverse; for (int i = 0; i < 16; ++i) counts[i] = 0; total = 0;
+    }
+    using DesirabilityTerms = QueryDesirabilityTerms;
+    virtual bool DeveloperDesirabilityTerms(std::uint32_t type, DesirabilityTerms& out) { (void)type; out = DesirabilityTerms{}; return false; }
+    // the developer's population (+0x134), capacity (+0x138), maximum capacity (+0x13c) and desirability (+0x130) maps: 0x58
+    // GetTractValue(tract x, tract z)
+    virtual void DeveloperTractValues(std::uint32_t type, int tractX, int tractZ, std::int16_t& population, std::uint16_t& capacity,
+                                      std::uint16_t& maxCapacity, std::int16_t& desirability) {
+        (void)type; (void)tractX; (void)tractZ; population = 0; capacity = maxCapacity = 0; desirability = 0;
+    }
+    virtual std::uint8_t ResidentialProximityValue(int wealth, int x, int z) { (void)wealth; (void)x; (void)z; return 0; }   // SL::spResidentialSim 0x14
+    virtual std::uint8_t CommercialProximityValue(std::uint32_t type, int x, int z) { (void)type; (void)x; (void)z; return 0; }   // SL::spCommercialSim 0x14
+    virtual std::int16_t ParkEffectValue(int x, int z) { (void)x; (void)z; return 0; }        // SL::spAuraSim 0x38 GetParkMap
+    virtual std::int16_t LandmarkEffectValue(int x, int z) { (void)x; (void)z; return 0; }    // SL::spAuraSim 0x3c GetLandmarkMap
+    virtual std::uint8_t TransientEffectValue(int x, int z) { (void)x; (void)z; return 0; }   // SL::spAuraSim 0x34 GetTransientAuraGrid
+    // the building development simulator's growth lock table (+0xd8 hash_map<GrowthProfile, day>, profile {developer, tract x,
+    // tract z, stage}) and its lock duration in days (+0x104); 0 = not locked.
+    virtual std::uint32_t GrowthLockDay(std::uint32_t type, int tractX, int tractZ, std::uint8_t stage) {
+        (void)type; (void)tractX; (void)tractZ; (void)stage; return 0;
+    }
+    virtual std::uint32_t GrowthLockdownDays() { return 0; }
+    // SL::spBuildingDevelopmentSim 0x8c GetTractDeveloper -> cSC4TractDeveloper::GetLastSuccessfulBuild / GetLastFailedBuild
+    virtual const TractGrowthRecord* LastSuccessfulBuild(int x, int z, const std::list<std::uint32_t>& types) { (void)x; (void)z; (void)types; return nullptr; }
+    virtual const TractGrowthAttemptRecord* LastFailedBuild(int x, int z, std::uint32_t type) { (void)x; (void)z; (void)type; return nullptr; }
+    // SL::spBuildingDevelopmentSim 0x98 GetBuildingName(type) (false: none) / 0x9c GetBuildingProfile(type) -> capacity (+8)
+    virtual bool BuildingName(std::uint32_t buildingType, cRZString& out) { (void)buildingType; (void)out; return false; }
+    virtual std::uint16_t BuildingCapacity(std::uint32_t buildingType) { (void)buildingType; return 0; }
 };
 
 // Everything else: one adapter implements this for the game, a fake for the test.
@@ -501,6 +592,8 @@ public:
     virtual void LoadString(std::uint32_t group, std::uint32_t instance, cIGZString& out) = 0;
 };
 IQueryHost* QueryHost();
+// i386 0x00206c70: one printf-style piece of the debug query's dump into the open Query.txt (nothing when no dump is open).
+void QueryDebugOutput(const char* format, ...) __attribute__((format(printf, 1, 2)));
 void SetQueryHost(IQueryHost* host);
 
 // cSC4QueryDialogWinProc (i386 0x00218e3c..): the query dialogs' window proc. OK / Cancel (0x287259f6 with id 0 or 1) end
@@ -796,7 +889,7 @@ public:
     void DescribeBuilding(cISC4Occupant* occupant, cRZString& text);
     void DescribeCell(std::uint32_t zoneType, const float* position, cRZString& text);
     void DescribeDemand(int x, int z, cRZString& text);
-    void DescribePopulation(int x, int z, cRZString& text);
+    static void DescribePopulation(int x, int z, cRZString& text);
     void DescribePick(int x, int y, cRZString& line1, cRZString& line2, cRZString& line3, bool detailed);   // @ 0x1002ccd38
     static bool DoQueryDialog(cISC4Occupant* occupant);                                       // i386 0x00218ed0 (static: the advisors open it too)
     bool DoZoneBasedQueryDialog(std::uint32_t zoneType, std::uint32_t cellX, std::uint32_t cellZ);   // i386 0x00219306
@@ -812,7 +905,14 @@ public:
     void CalculateTripVolumeFromTrafficPaths(const std::list<cSC4TripData>* trips, cRZString& text);
     void CalculateTripVolumeFromTrafficPaths(const SC4CellRect& rect, cRZString& text, bool reverse);
     void MakeRoutePath(const cSC4TripData& trip, const float* position, bool reverse, std::uint32_t mask);   // i386 0x0020cb24
-    void WriteDetailedDebugInfo(int cellX, int cellZ);
+    // i386 0x00212c2e: the debug query's dump of a cell into Query.txt (the working folder, rewritten each time): the lot, its
+    // building and occupancy, zone, altitude, land value, slope, power and water, the networks and their neighbor connections,
+    // the traffic, the edge densities, then per zone kind the desirability equations and the last builds.
+    static void WriteDetailedDebugInfo(int cellX, int cellZ);
+    // i386 0x0020b61e: one developer type's desirability terms at the cell, the tract's last-cycle values
+    static void WriteDesirabilityEquation(int cellX, int cellZ, std::uint32_t developerType);
+    static void WriteBuildInfo(const TractGrowthAttemptRecord* record);       // i386 0x002107cc
+    static void WriteOutcomeStats(const TractGrowthAttemptRecord* record);    // i386 0x002106ac
 
     // The static state the original keeps at file scope.
     static cIGZWin* QueryDialogWindow();

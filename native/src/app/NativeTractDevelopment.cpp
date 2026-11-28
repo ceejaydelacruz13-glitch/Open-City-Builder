@@ -129,7 +129,8 @@ struct CityApi final : ITractCityApi {
 } g_city;
 
 struct BuildingDevelopmentApi final : ITractBuildingDevelopmentApi {
-    bool CheatCodesEnabled() override { return false; }
+    // i386 vslot 0xe4 CheatDebugGrowth (+0x128): only the constructor writes it, so the attempt records stay off in the retail build
+    bool CheatCodesEnabled() override { return NativeCheatDebugGrowth(); }
     const BuildingProfile& GetBuildingProfile(std::uint32_t type) const override {
         static const BuildingProfile none{};
         const BuildingProfile* profile = NativeBuildingProfile(type);
@@ -407,6 +408,17 @@ struct TractHost final : ITractDeveloperHost {
 } g_host;
 
 }  // namespace
+
+// The debug query's build records (building development vslot 0x8c GetTractDeveloper, then GetLastSuccessfulBuild /
+// GetLastFailedBuild); null without a city or a record.
+const sc4::TractGrowthRecord* NativeLastSuccessfulBuild(int x, int z, const std::list<std::uint32_t>& types) {
+    cSC4TractDeveloper* tract = TractDeveloper();
+    return tract ? tract->GetLastSuccessfulBuild(x, z, types) : nullptr;
+}
+const sc4::TractGrowthAttemptRecord* NativeLastFailedBuild(int x, int z, std::uint32_t type) {
+    cSC4TractDeveloper* tract = TractDeveloper();
+    return tract ? tract->GetLastFailedBuild(x, z, type) : nullptr;
+}
 
 int NativeTractGrow(void* developer, int tractX, int tractZ, std::uint8_t style) {
     cSC4TractDeveloper* tract = TractDeveloper();

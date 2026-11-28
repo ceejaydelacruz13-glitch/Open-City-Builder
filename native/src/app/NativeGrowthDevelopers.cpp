@@ -69,6 +69,50 @@ sc4::cSC4GrowthDeveloper* GrowthDeveloperOfType(std::uint32_t type) {
 // The same developer through its interface (for code that cannot include the class header next to its own).
 const sc4::cISC4GrowthDeveloper* GrowthDeveloperInterfaceOfType(std::uint32_t type) { return GrowthDeveloperOfType(type); }
 
+// the debug query's desirability terms of one developer type (building development 0x84 GetDeveloper; i386 offsets in
+// sc4::QueryDesirabilityTerms); false when the type has no developer
+bool GrowthDeveloperDesirabilityTerms(std::uint32_t type, sc4::QueryDesirabilityTerms& out) {
+    out = sc4::QueryDesirabilityTerms{};
+    const sc4::cSC4GrowthDeveloper* developer = GrowthDeveloperOfType(type);
+    if (!developer) return false;
+    out.baseValue = developer->DesirabilityBaseValue();
+    out.useIntrinsicLandValue = developer->UsesIntrinsicLandValue();
+    out.landValue = developer->LandValueCurve();
+    out.slope = developer->SlopeCurve();
+    const std::vector<cSC4ResponseCurve*>& pollution = developer->PollutionCurves();
+    for (std::size_t i = 0; i < 4 && i < pollution.size(); ++i) out.pollution[i] = pollution[i];
+    out.park = developer->ParkCurve();
+    for (int wealth = 1; wealth <= 3; ++wealth) out.residential[wealth - 1] = developer->ResidentialProximityCurve(wealth);
+    out.commercial[0] = developer->CommercialProximityCurve(0x3320);
+    out.commercial[1] = developer->CommercialProximityCurve(0x3330);
+    out.school = developer->SchoolGradeCurve();
+    out.hospital = developer->HospitalGradeCurve();
+    out.crime = developer->CrimeCurve();
+    out.tripLength = developer->TripLengthCurve();
+    out.traffic = developer->TrafficCurve();
+    out.landmark = developer->LandmarkCurve();
+    out.transient = developer->TransientCurve();
+    const sc4::cSC4SimGrid<std::int16_t>* desirability = developer->GetDesirabilityMap();
+    out.tractShift = desirability ? static_cast<std::uint32_t>(desirability->GetTractShift()) : 0;
+    return true;
+}
+// the developer's population, capacity, maximum capacity and desirability maps at a tract (their 0x58 GetTractValue)
+void GrowthDeveloperTractValues(std::uint32_t type, int tractX, int tractZ, std::int16_t& population, std::uint16_t& capacity,
+                            std::uint16_t& maxCapacity, std::int16_t& desirability) {
+    population = desirability = 0;
+    capacity = maxCapacity = 0;
+    const sc4::cSC4GrowthDeveloper* developer = GrowthDeveloperOfType(type);
+    if (!developer) return;
+    // the maps' 0x58 GetTractValue (unchecked in the original; a tract outside the grid reads 0 here)
+    auto tract = [&](const auto* map, auto& value) {
+        if (map && map->TractIsInBounds(tractX, tractZ)) value = map->GetTractValue(tractX, tractZ);
+    };
+    tract(developer->GetPopulationMap(), population);
+    tract(developer->GetCapacityMap(), capacity);
+    tract(developer->GetMaxCapacityMap(), maxCapacity);
+    tract(developer->GetDesirabilityMap(), desirability);
+}
+
 bool GrowthDeveloperCell(std::uint32_t type, int x, int z, std::uint16_t& maxCapacity, std::uint16_t& capacity, std::int16_t& desirability) {
     maxCapacity = capacity = 0;
     desirability = 0;

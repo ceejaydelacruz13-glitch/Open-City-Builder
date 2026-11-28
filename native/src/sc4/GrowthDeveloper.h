@@ -441,6 +441,19 @@ public:
     const cSC4ResponseCurve* CrimeCurve() const { return crimeCurve_; }
     const cSC4ResponseCurve* TripLengthCurve() const { return trafficCurve_; }
     const cSC4ResponseCurve* TrafficCurve() const { return trafficMap48Curve_; }
+    // the rest of the debug query's desirability equation (i386 +0x5c park, +0x60..+0x68 R$..R$$$ proximity, +0x6c / +0x70 Co$$ /
+    // Co$$$ proximity, +0x88 landmark, +0x8c transient, +0x90 the base value, +0x47 the intrinsic land value switch)
+    const cSC4ResponseCurve* ParkCurve() const { return auraCurve70_; }
+    const cSC4ResponseCurve* ResidentialProximityCurve(int wealth) const {
+        return wealth == 1 ? residentialCurve1_ : wealth == 2 ? residentialCurve2_ : wealth == 3 ? residentialCurve3_ : nullptr;
+    }
+    const cSC4ResponseCurve* CommercialProximityCurve(std::uint32_t type) const {
+        return type == 0x3320 ? commercialCurve3320_ : type == 0x3330 ? commercialCurve3330_ : nullptr;
+    }
+    const cSC4ResponseCurve* LandmarkCurve() const { return auraCurve78_; }
+    const cSC4ResponseCurve* TransientCurve() const { return auraCurve68_; }
+    std::int32_t DesirabilityBaseValue() const { return desirabilityMapValue_; }
+    bool UsesIntrinsicLandValue() const { return useIntrinsicLandValue_; }
     const std::vector<cSC4ResponseCurve>& StyleCurves() const { return styleCurves_; }
     const std::map<std::int32_t, float>& AbandonmentThresholds() const { return abandonmentThresholds_; }
     std::int32_t PopulationTotal() const { return populationTotal_; }

@@ -2,6 +2,8 @@
 // picking, and the SetOrGet rows that do not need an unrecovered simulator.
 #include <SDL.h>
 #include <cmath>
+#include <cstdlib>
+#include <unistd.h>
 #include <cstdio>
 #include <map>
 #include <cstring>
@@ -710,6 +712,24 @@ struct DebugFake final : IQueryDebugReadouts {
         return it != developers.end();
     }
     bool LotOccupancy(int, int, std::vector<Occupancy>& out) override { out = occupancy; return hasOccupancy; }
+    // the detailed dump
+    std::string date;
+    bool hasLot = false, hasTerms = false;
+    LotDetail lotDetail;
+    DesirabilityTerms terms;
+    std::uint32_t termsType = 0;
+    std::int16_t tractPopulation = 0;
+    std::uint8_t totalMap = 0;   // the total land value map (0x20), apart from GetLandValue (0x18)
+    std::uint8_t TotalLandValueMapValue(int, int) override { return totalMap; }
+    void SimDateString(cRZString& out) override { out.AssignFromCString(date.c_str()); }
+    bool LotDetailAt(int, int, LotDetail& out) override { if (hasLot) out = lotDetail; return hasLot; }
+    bool DeveloperDesirabilityTerms(std::uint32_t type, DesirabilityTerms& out) override {
+        out = type == termsType ? terms : DesirabilityTerms{};
+        return hasTerms && type == termsType;
+    }
+    void DeveloperTractValues(std::uint32_t, int, int, std::int16_t& p, std::uint16_t& c, std::uint16_t& m, std::int16_t& d) override {
+        p = tractPopulation; c = m = 0; d = 0;
+    }
 };
 
 // ---- host -------------------------------------------------------------------------------------------------
@@ -2221,6 +2241,76 @@ int main() {
         text = cRZString();
         tool->DescribePopulation(1, 2, text);
         CHECK(text.Strlen() == 0);
+
+        // the detailed dump (i386 0x00212c2e): Query.txt in the working folder, rewritten by each dump; nothing reaches a file
+        // outside one (gpQueryOutputStream is only set while WriteDetailedDebugInfo runs)
+        {
+            const char* base = std::getenv("TMPDIR");
+            std::string dir = std::string(base ? base : "/tmp") + "/vicq_dumpXXXXXX";
+            std::vector<char> path(dir.begin(), dir.end());
+            path.push_back('\0');
+            char cwd[4096] = {};
+            CHECK(getcwd(cwd, sizeof cwd) != nullptr && mkdtemp(path.data()) != nullptr && chdir(path.data()) == 0);
+            sc4::QueryDebugOutput("control %d\n", 1);
+            CHECK(access("Query.txt", F_OK) != 0);   // control: no dump open, no file
+            d.date = "1/2/2003";
+            d.hasLot = true;
+            d.lotDetail.x = 5; d.lotDetail.z = 6; d.lotDetail.sizeX = 2; d.lotDetail.sizeZ = 3;
+            d.lotDetail.state = 3; d.lotDetail.condition = 1; d.lotDetail.facing = 2;
+            d.lotDetail.jobs[1] = 1.5f;
+            d.lotDetail.tripCapacity[2] = 7;
+            d.total = 41; d.totalMap = 40; d.intrinsic = 30; d.landValueType = 2;
+            cSC4ResponseCurve curve;
+            curve.SetResponseCurveData(std::vector<SC4Point>{SC4Point{0.0f, 0.0f}, SC4Point{100.0f, 50.0f}});   // half the value
+            d.hasTerms = true;
+            d.termsType = 0x1020;
+            d.terms.baseValue = 10;
+            d.terms.landValue = &curve;
+            d.terms.tractShift = 2;
+            d.tractPopulation = 12;
+            host.zone = 2;
+            cSC4ViewInputControlQuery::WriteDetailedDebugInfo(9, 10);
+            std::string dump;
+            if (FILE* f = std::fopen("Query.txt", "rb")) {
+                char chunk[4096];
+                for (std::size_t n; (n = std::fread(chunk, 1, sizeof chunk, f)) > 0;) dump.append(chunk, n);
+                std::fclose(f);
+            }
+            auto has = [&](const char* line) { return dump.find(line) != std::string::npos; };
+            CHECK(dump.rfind("\n|-----------------------------------------------------------\n| Query info for cell (9, 10) on 1/2/2003\n", 0) == 0);
+            CHECK(has("| Lot: (5, 6) 2x3, south-facing, state: occupied unpowered, configuration: none\n"));
+            CHECK(has("| Jobs $1.5 $$0.0 $$$0.0 - Travel Jobs $0 $$0 $$$7\n"));
+            CHECK(has("| Zoned: R##\n| Altitude: 0.0\n| Land value, intrinsic: 30, total: 41 (Medium)\n| Slope: 0.0\n| Powered: no\n"));
+            CHECK(has("| Edge Density Matrix for travel type 9 (total = 0):\n|-----------------------------------------------------------\n"));
+            // R##: the three R equations; R$$ has a developer, base 10 + the land value curve over the total map (40 -> 20)
+            CHECK(has("| Desirability equation for R$\n| \n|----------------------------------------\n"));
+            CHECK(has("| Desirability equation for R$$\n|   desirability = base value: 10\n|   + land value effect, f(value: 40): 20\n"
+                      "|   + slope effect (disabled)\n"));
+            CHECK(has("|   + Radiation pollution effect (disabled)\n"));
+            CHECK(has("|   = 30\n|   \n| As calculated last cycle for tract (2, 2)\n|   Population:        12\n"));
+            CHECK(has("| Last successful R build\n| \n|-----------------------------------------------------------\n"));
+            CHECK(has("| Last failed R$$$ build\n| \n|-----------------------------------------------------------\n"));
+            CHECK(!has("| Last successful C build"));   // a residential zone: no C or I sections
+            d.terms.useIntrinsicLandValue = true;   // the intrinsic map instead (30 -> 15); the file is rewritten
+            cSC4ViewInputControlQuery::WriteDetailedDebugInfo(9, 10);
+            dump.clear();
+            if (FILE* f = std::fopen("Query.txt", "rb")) {
+                char chunk[4096];
+                for (std::size_t n; (n = std::fread(chunk, 1, sizeof chunk, f)) > 0;) dump.append(chunk, n);
+                std::fclose(f);
+            }
+            CHECK(has("|   + land value effect, f(value: 30): 15\n") && !has("f(value: 40)"));
+            sc4::QueryDebugOutput("after %d\n", 2);   // the dump closed: the file keeps its text
+            dump.clear();
+            if (FILE* f = std::fopen("Query.txt", "rb")) {
+                char chunk[4096];
+                for (std::size_t n; (n = std::fread(chunk, 1, sizeof chunk, f)) > 0;) dump.append(chunk, n);
+                std::fclose(f);
+            }
+            CHECK(!has("after 2"));
+            std::remove("Query.txt");
+            CHECK(chdir(cwd) == 0 && rmdir(path.data()) == 0);
+        }
         d = DebugFake{};
         host.zone = 0xff;
         tool->Release();

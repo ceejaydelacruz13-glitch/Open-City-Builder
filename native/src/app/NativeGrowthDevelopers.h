@@ -5,10 +5,11 @@
 #include <string>
 
 #include <array>
+#include <list>
 #include <vector>
 
 class cIGZUnknown;
-namespace sc4 { class IQueryGrowthDeveloper; class cISCPropertyHolder; class cSC4LotConfiguration; class cISC4LotConfigurationFilter; template <class T> class cSC4SimGrid; class cSC4GrowthDeveloper; class cSC4Demand; }
+namespace sc4 { class IQueryGrowthDeveloper; class cISCPropertyHolder; class cSC4LotConfiguration; class cISC4LotConfigurationFilter; template <class T> class cSC4SimGrid; class cSC4GrowthDeveloper; class cSC4Demand; struct TractGrowthRecord; struct TractGrowthAttemptRecord; struct QueryDesirabilityTerms; }
 
 namespace native {
 
@@ -34,9 +35,16 @@ sc4::cSC4GrowthDeveloper* GrowthDeveloperOfType(std::uint32_t type); // the deve
 // cell, and its subtype (0x18); false when the type has no developer.
 bool GrowthDeveloperCell(std::uint32_t type, int x, int z, std::uint16_t& maxCapacity, std::uint16_t& capacity, std::int16_t& desirability);
 bool GrowthDeveloperSubType(std::uint32_t type, std::uint32_t& subType);
+// the detailed debug dump's desirability terms of a developer type and its tract maps (NativeGrowthDevelopers.cpp)
+bool GrowthDeveloperDesirabilityTerms(std::uint32_t type, sc4::QueryDesirabilityTerms& out);
+void GrowthDeveloperTractValues(std::uint32_t type, int tractX, int tractZ, std::int16_t& population, std::uint16_t& capacity,
+                                std::uint16_t& maxCapacity, std::int16_t& desirability);
 // cSC4TractDeveloper::Grow for one developer's tract (NativeTractDevelopment.cpp); > 0 when something was built
 bool NativeLotConfigurationsByFilter(std::vector<sc4::cSC4LotConfiguration*>& out, sc4::cISC4LotConfigurationFilter* filter);   // manager vslot 0x48
 int NativeTractGrow(void* developer, int tractX, int tractZ, std::uint8_t style);
+// the debug query's build records: building development vslot 0x8c GetTractDeveloper -> GetLastSuccessfulBuild / GetLastFailedBuild
+const sc4::TractGrowthRecord* NativeLastSuccessfulBuild(int x, int z, const std::list<std::uint32_t>& types);
+const sc4::TractGrowthAttemptRecord* NativeLastFailedBuild(int x, int z, std::uint32_t type);
 // cSC4TractDeveloper::UpdatePopulation for one developer's tract (building development vslot 0x118 -> tract developer vslot 0x38).
 void NativeTractUpdatePopulation(void* developer, int tractX, int tractZ);
 void InstallTractDeveloperHost();

@@ -1671,6 +1671,11 @@ int RunScenario(const std::string& path) {
             int limit = 40;
             words >> skip >> limit;
             native::NativeQueryReport(skip.empty() ? 0u : static_cast<std::uint32_t>(std::strtoul(skip.c_str(), nullptr, 16)), limit);
+        } else if (command == "querydump") {   // querydump X Z: the debug query's Query.txt dump of a city cell (what its click writes)
+            int x = 0, z = 0;
+            words >> x >> z;
+            sc4::cSC4ViewInputControlQuery::WriteDetailedDebugInfo(x, z);
+            std::printf("querydump %d,%d\n", x, z);
         } else if (command == "pedestrians") {   // pedestrians [N]: the pedestrian manager's count and the first N on screen
             int limit = 8;
             words >> limit;
@@ -1926,6 +1931,17 @@ int RunScenario(const std::string& path) {
                 std::printf("hover %d,%d: callout %s image %s title \"%s\" text \"%s\" cursor \"%s\"\n", hx, hy, shown ? "shown" : "hidden",
                             box && box->GetBackgroundImage() ? "yes" : "no", shown ? title.c_str() : "", shown ? text.c_str() : "", cursor.c_str());
             }
+        } else if (command == "keydown" || command == "keyup") {
+            // keydown NAME / keyup NAME: only the press (or only the release) of one key as an SDL event through the player's key
+            // path, so a key stays held over the next commands (Left_Shift, Left_Ctrl, Left_Alt held over an sdlclick)
+            std::string name; words >> name;
+            for (char& c : name) if (c == '_') c = ' ';
+            const SDL_Keycode keycode = SDL_GetKeyFromName(name.c_str());
+            SDL_Event k{};
+            k.type = command == "keydown" ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            k.key.windowID = SDL_GetWindowID(gWindow); k.key.key = keycode; k.key.down = command == "keydown";
+            SDL_PushEvent(&k); PumpEvents(); Frame(); Nap();
+            std::printf("%s %s: keycode %08x\n", command.c_str(), name.c_str(), unsigned(keycode));
         } else if (command == "key") {
             // key [ctrl+][shift+][alt+]NAME [FRAMES]: a key press and release as SDL events through the player's key path
             // (NAME as SDL names keys: X, Left, F1, Escape, /, Keypad 8 ...; "Keypad 8" is written Keypad_8), the key held

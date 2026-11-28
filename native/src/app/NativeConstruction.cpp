@@ -411,4 +411,16 @@ void StartNativeConstructionOccupant(sc4::cSC4Lot* lot) {
 
 void InstallConstructionOccupantHost() { sc4::SetConstructionOccupantHost(&g_host); }
 
+// The debug query's construction stage: QueryInterface(0x496e7636) cISC4ConstructionOccupant, its stage (i386 +0x144).
+bool NativeConstructionOccupantStage(sc4::cISC4Occupant* occupant, std::uint32_t& stage) {
+    stage = 0;
+    void* raw = nullptr;
+    if (!occupant || !occupant->QueryInterface(sc4::kGZIID_cISC4ConstructionOccupant, &raw) || !raw) return false;
+    auto* construction = static_cast<sc4::cISC4ConstructionOccupant*>(raw);
+    auto* concrete = dynamic_cast<sc4::cSC4ConstructionOccupant*>(construction);
+    if (concrete) stage = concrete->Stage();
+    construction->Release();
+    return concrete != nullptr;
+}
+
 }  // namespace native

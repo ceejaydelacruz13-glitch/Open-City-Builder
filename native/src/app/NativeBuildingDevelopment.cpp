@@ -497,6 +497,10 @@ std::int32_t NativeDayOfLastSuccessfulBuild(std::uint32_t developerType) {
     cSC4BuildingDevelopmentSimulator* simulator = CityBuildingDevelopment();
     return simulator ? simulator->GetDayOfLastSuccessfulBuild(static_cast<std::int32_t>(developerType)) : 0;
 }
+bool NativeCheatDebugGrowth() {
+    cSC4BuildingDevelopmentSimulator* simulator = CityBuildingDevelopment();
+    return simulator && simulator->CheatDebugGrowth();
+}
 void NativeEnsureBuildingCatalogue() { cSC4BuildingDevelopmentSimulator::StaticInit(); }
 const char* NativeBuildingExemplarName(std::uint32_t type) {
     auto* s = CityBuildingDevelopment();

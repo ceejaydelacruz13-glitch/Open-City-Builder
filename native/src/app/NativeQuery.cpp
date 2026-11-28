@@ -25,6 +25,12 @@
 #include "app/NativeWinMgr.h"
 #include "app/NativeZoneDeveloperHost.h"
 #include "app/NativeGrowthDevelopers.h"
+#include "app/NativeBuildingDevelopment.h"
+#include "app/NativeLotConstruction.h"
+#include "sc4/CommercialSimulator.h"
+#include "app/NativeConstruction.h"
+#include "sc4/LotConfiguration.h"
+#include "sc4/OccupantManager.h"
 #include "app/NativeUi.h"
 #include "gz/cGZPersistResourceManager.h"
 #include "sc4/SeaportDeveloper.h"
@@ -733,6 +739,7 @@ struct NetworkPiece final : IQueryNetworkOccupant {
         return 0;
     }
     bool IsOfType(std::uint32_t type) const override { return network_->IsOfType(type); }
+    bool ConnectsToNeighbor(int edge, std::uint32_t type) const override { return network_->ConnectsToNeighbor(edge, static_cast<std::uint8_t>(type)); }
 
 private:
     cSC4NetworkOccupant* network_;
@@ -942,6 +949,121 @@ struct QueryDebug final : IQueryDebugReadouts {
             out.push_back(entry);
         }
         return true;
+    }
+
+    // ---- the detailed dump (WriteDetailedDebugInfo / WriteDesirabilityEquation / WriteBuildInfo)
+    void SimDateString(cRZString& out) override {
+        if (cSC4Simulator* simulator = CitySimulatorObject()) simulator->GetSimDate().DateString(out, 0);
+    }
+    std::uint32_t SimDayNumber() override { cSC4Simulator* s = CitySimulatorObject(); return s ? s->GetSimDate().DayNumber() : 0; }
+    bool LotDetailAt(int x, int z, LotDetail& out) override {
+        cSC4Lot* lot = NativeLotAtCell(x, z, false);   // lot manager 0x14 GetLot(x, z, false)
+        if (!lot) return false;
+        lot->GetLocation(out.x, out.z);
+        lot->GetSize(out.sizeX, out.sizeZ);
+        lot->GetBoundingRect(out.rect);
+        out.state = lot->GetState();
+        out.condition = lot->GetCondition();
+        out.facing = lot->GetFacing();
+        if (cISC4LotConfigurationRef* reference = lot->GetLotConfiguration()) {
+            out.hasConfiguration = true;
+            if (cSC4LotConfiguration* configuration = NativeLotConfiguration(reference)) {
+                configuration->GetName(out.configurationName);
+                out.configurationId = configuration->GetID();
+            } else {
+                out.configurationId = reference->GetID();
+            }
+        }
+        out.occupantWealth = lot->GetOccupantWealth();
+        out.vacateReason = lot->GetVacateReason();
+        out.slope = lot->GetSlope();
+        lot->GetJobs(out.jobs);
+        for (std::uint32_t i = 0; i < 3; ++i) out.tripCapacity[i] = cSC4TrafficSimulator::GetMaxTripCapacity(&lot->Properties(), i);
+        if (cSC4Lot* designate = lot->GetTravelDesignate()) {
+            out.hasTravelDesignate = true;
+            designate->GetLocation(out.designateX, out.designateZ);
+        }
+        return true;
+    }
+    static cISC4OccupantManager* Occupants() {   // one reference
+        cSC4City* city = HostCity();
+        cIGZUnknown* object = city ? city->GetComponent(CityComponent::OccupantManager) : nullptr;
+        void* raw = nullptr;
+        return object && object->QueryInterface(kGZIID_cISC4OccupantManager, &raw) && raw ? static_cast<cISC4OccupantManager*>(raw) : nullptr;
+    }
+    bool ConstructionOccupantAt(int x, int z, bool& isConstruction, std::uint32_t& stage) override {
+        isConstruction = false;
+        stage = 0;
+        cISC4OccupantManager* occupants = Occupants();
+        if (!occupants) return false;
+        sc4::cISC4Occupant* found = nullptr;
+        occupants->GetFirstOccupantByStandardCityCell(found, x, z, 0x096e763cu);   // the construction occupant type
+        occupants->Release();
+        if (!found) return false;
+        isConstruction = NativeConstructionOccupantStage(found, stage);   // QueryInterface(0x496e7636), +0x144
+        found->Release();
+        return true;
+    }
+    void OccupantsInCells(const int* min, const int* max, std::uint32_t type, std::uint32_t maxCount, std::vector<sc4::cISC4Occupant*>& out) override {
+        out.clear();
+        cISC4OccupantManager* occupants = Occupants();
+        if (!occupants) return;
+        OccupantList list;
+        occupants->GetOccupantsByStandardCityCells(list, min, max, type, maxCount);
+        out.assign(list.begin(), list.end());   // the list's references go to the caller
+        occupants->Release();
+    }
+    std::uint8_t TotalLandValueMapValue(int x, int z) override {
+        cSC4LandValueSimulator* landValue = LandValue();
+        return landValue ? CellOf(landValue->GetTotalLandValueMap(), x, z) : 0;
+    }
+    float SlopeMapValue(int x, int z) override {
+        cSC4LandValueSimulator* landValue = LandValue();
+        return landValue ? CellOf(landValue->GetSlopeMap(), x, z) : 0.0f;
+    }
+    bool CellWatered(int x, int z) override { cSC4PlumbingSimulator* p = NativePlumbingSimulator(); return p && p->IsCellWatered(x, z); }
+    void EdgeDensityRecord(int x, int z, int travelType, bool reverse, std::uint16_t counts[16], std::uint16_t& total) override {
+        cSC4TrafficSimulator* traffic = QueryTraffic::Sim();
+        for (int i = 0; i < 16; ++i) counts[i] = 0;
+        total = 0;
+        if (!traffic) return;
+        const TrafficEdgeDensity& record = traffic->GetTrafficEdgeDensity(x, z, travelType, reverse);
+        for (int i = 0; i < 16; ++i) counts[i] = record.last[static_cast<std::size_t>(i)];
+        total = record.density;
+    }
+    bool DeveloperDesirabilityTerms(std::uint32_t type, DesirabilityTerms& out) override { return GrowthDeveloperDesirabilityTerms(type, out); }
+    void DeveloperTractValues(std::uint32_t type, int tractX, int tractZ, std::int16_t& population, std::uint16_t& capacity,
+                              std::uint16_t& maxCapacity, std::int16_t& desirability) override {
+        GrowthDeveloperTractValues(type, tractX, tractZ, population, capacity, maxCapacity, desirability);
+    }
+    std::uint8_t ResidentialProximityValue(int wealth, int x, int z) override { return CellOf(NativeResidentialProximityMap(wealth), x, z); }
+    std::uint8_t CommercialProximityValue(std::uint32_t type, int x, int z) override {
+        auto* commercial = Serializable<cSC4CommercialSimulator>(CityComponent::CommercialSimulator, kGZCLSID_cSC4CommercialSimulator);
+        return commercial ? CellOf(commercial->GetProximityMap(type), x, z) : 0;
+    }
+    static cISC4AuraSimulator* Aura() { return CityAs<cISC4AuraSimulator>(CityComponent::AuraSimulator); }
+    std::int16_t ParkEffectValue(int x, int z) override { cISC4AuraSimulator* a = Aura(); return a ? CellOf(a->GetParkMap(), x, z) : 0; }
+    std::int16_t LandmarkEffectValue(int x, int z) override { cISC4AuraSimulator* a = Aura(); return a ? CellOf(a->GetLandmarkMap(), x, z) : 0; }
+    std::uint8_t TransientEffectValue(int x, int z) override {
+        cISC4AuraSimulator* aura = Aura();
+        return aura ? static_cast<std::uint8_t>(CellOf(aura->GetTransientAuraGrid(), x, z)) : 0;
+    }
+    // GrowthLockDay / GrowthLockdownDays keep the defaults (never locked): the lock table is only written by the planned growth
+    // (PlanGrowth / ExecuteGrowthPlan), which the retail game never runs (+0x1c8 is never set), and the duration (+0x104) is only
+    // set there; a city file's copy of the table stays on the simulator's record tape unread.
+    const TractGrowthRecord* LastSuccessfulBuild(int x, int z, const std::list<std::uint32_t>& types) override {
+        return NativeLastSuccessfulBuild(x, z, types);
+    }
+    const TractGrowthAttemptRecord* LastFailedBuild(int x, int z, std::uint32_t type) override { return NativeLastFailedBuild(x, z, type); }
+    bool BuildingName(std::uint32_t type, cRZString& out) override {
+        cSC4BuildingDevelopmentSimulator* development = NativeBuildingDevelopmentSimulator();
+        if (!development) return false;
+        out = development->GetBuildingName(type);
+        return true;
+    }
+    std::uint16_t BuildingCapacity(std::uint32_t type) override {
+        const BuildingProfile* profile = NativeBuildingProfile(type);
+        return profile ? profile->capacity : 0;
     }
 } g_debug;
 

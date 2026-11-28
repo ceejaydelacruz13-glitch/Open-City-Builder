@@ -151,6 +151,7 @@ src/app/NativeObliterate.cpp
 src/sc4/ObliterateCity.cpp
 src/gz/cGZDate.cpp
 src/rz/cRZDate.cpp
+src/rz/cRZOFStream.cpp
 src/sc4/Nation.cpp
 src/rz/cRZFastCompression3.cpp
 src/rz/cRZUnknownList.cpp

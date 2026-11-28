@@ -5,6 +5,10 @@
 #include <cmath>
 #include "sc4/Lot.h"
 #include "sc4/CompressedRouteReader.h"
+#include "sc4/LotConfiguration.h"
+#include "sc4/TractDeveloper.h"
+#include "rz/cRZDate.h"
+#include "rz/cRZOFStream.h"
 #include <initializer_list>
 #include <utility>
 #include <cstdarg>
@@ -3404,11 +3408,12 @@ void cSC4ViewInputControlQuery::GetTerrainSummaryInfo(cRZString& title, cRZStrin
 // @ 0x1002ccd38 (i386 0x00219cde): the click of the building query. The picked occupant (or the occupant of the lot under
 // the cursor) is replaced by its lot's building; its query sound plays and its dialog opens: a network piece at the city
 // edge opens the neighbor connection dialog, an occupant with a query UI (property 0x2a499f85) its script dialog, and a
-// landfill / airport / seaport zone the zone dialog; anything else plays the "nothing to query" sound.
+// landfill / airport / seaport zone the zone dialog; anything else plays the "nothing to query" sound. Then the cell (the
+// building's or piece's position, else the terrain under the cursor): an unanswered click on a landfill / airport / seaport
+// zone opens its dialog, and `detailed` (the debug query) writes the cell's dump (WriteDetailedDebugInfo).
 //   PARTIAL: the three debug description lines (the cell / piece / building texts the debug query shows) stay at their
 //   defaults.
 void cSC4ViewInputControlQuery::DescribePick(int x, int y, cRZString& line1, cRZString& line2, cRZString& line3, bool detailed) {
-    (void)detailed;
     line1 = cRZString("Query");
     line2 = cRZString("Query extra: none");
     line3 = cRZString("Query extra2: none");
@@ -3440,40 +3445,81 @@ void cSC4ViewInputControlQuery::DescribePick(int x, int y, cRZString& line1, cRZ
         }
     }
     if (filter) filter->Release();
-    if (!occupant) return;
 
-    PlayOccupantQuerySound(occupant);
-    bool neighborOnly = false;
-    if (IQueryNetworkOccupant* network = host->NetworkOccupant(occupant)) {
-        network->Release();
-        DoNeighborConnectionQueryDialog(occupant);
-    } else {
-        void* raw = nullptr;
-        if (occupant->QueryInterface(0xa8c86142, &raw) && raw) {   // a neighbor connection occupant
-            static_cast<cIGZUnknown*>(raw)->Release();
+    // After the dialogs the original goes on to the cell (i386 0x0021a6c3): a building's or a network piece's own position, or
+    // without either the terrain under the cursor. `dialogShown` is its -0xf5 (a dialog that answers the click already ran),
+    // `zoneDialogShown` its -0xf6 (the zone dialog ran: nothing more is done).
+    bool dialogShown = false, zoneDialogShown = false, haveCell = false;
+    float cellPosition[3] = {0.0f, 0.0f, 0.0f};
+    if (occupant) {
+        const std::uint32_t occupantType = occupant->GetType();   // vslot 0x1c
+        PlayOccupantQuerySound(occupant);
+        bool neighborOnly = false;
+        if (IQueryNetworkOccupant* network = host->NetworkOccupant(occupant)) {
+            network->Release();
             DoNeighborConnectionQueryDialog(occupant);
-            neighborOnly = true;
-        }
-    }
-    if (!neighborOnly) {
-        std::uint32_t queryUi = 0;
-        cISCPropertyHolder* holder = occupant->AsPropertyHolder();
-        if (holder && cSCPropertyHelp::GetPropertyValue(holder, kPropQueryUi, queryUi)) {
-            DoQueryDialog(occupant);   // the coverage rings are the dialog's (DoQueryDialog)
         } else {
-            float position[3] = {0.0f, 0.0f, 0.0f};
-            occupant->GetPosition(position);
-            int cellX = 0, cellZ = 0;
-            if (host->City()) host->City()->PositionToCell(position[0], position[2], cellX, cellZ);
-            const std::uint32_t zone = host->ZoneTypeAt(cellX, cellZ);
-            if (zone <= 0xe && ((1u << zone) & 0x5800u) != 0) {   // 11 landfill, 12 seaport, 14 airport
-                DoZoneBasedQueryDialog(zone, static_cast<std::uint32_t>(cellX), static_cast<std::uint32_t>(cellZ));
-            } else if (IViewInputHost* base = ViewInputHost()) {
-                base->PlaySound(1, kSoundNothingToQuery);
+            void* raw = nullptr;
+            if (occupant->QueryInterface(0xa8c86142, &raw) && raw) {   // a neighbor connection occupant
+                static_cast<cIGZUnknown*>(raw)->Release();
+                DoNeighborConnectionQueryDialog(occupant);
+                neighborOnly = true;
+                dialogShown = true;
             }
         }
+        if (!neighborOnly) {
+            std::uint32_t queryUi = 0;
+            cISCPropertyHolder* holder = occupant->AsPropertyHolder();
+            if (holder && cSCPropertyHelp::GetPropertyValue(holder, kPropQueryUi, queryUi)) {
+                DoQueryDialog(occupant);   // the coverage rings are the dialog's (DoQueryDialog)
+                dialogShown = true;
+            } else {
+                float position[3] = {0.0f, 0.0f, 0.0f};
+                occupant->GetPosition(position);
+                int cellX = 0, cellZ = 0;
+                if (host->City()) host->City()->PositionToCell(position[0], position[2], cellX, cellZ);
+                const std::uint32_t zone = host->ZoneTypeAt(cellX, cellZ);
+                if (zone <= 0xe && ((1u << zone) & 0x5800u) != 0) {   // 11 airport, 12 seaport, 14 landfill
+                    DoZoneBasedQueryDialog(zone, static_cast<std::uint32_t>(cellX), static_cast<std::uint32_t>(cellZ));
+                    dialogShown = zoneDialogShown = true;
+                } else if (IViewInputHost* base = ViewInputHost()) {
+                    base->PlaySound(1, kSoundNothingToQuery);
+                }
+            }
+        }
+        if (occupantType == 0x278128a0) {   // a building: its position (vslot 0x20)
+            if (!zoneDialogShown) occupant->GetPosition(cellPosition);
+            haveCell = true;
+        } else if (occupantType == 0xc772bf98) {
+            // a network piece: an underground one (0x4a10afc2) by its own position (vslot 0x148, the same GetPosition), any other
+            // (0xa821ef94) by its position, which the original also dumps once here before the cell's dump below.
+            //   PARTIAL: the debug description line the original builds for the piece here (its type, edges and capacity)
+            //   stays at its default.
+            void* raw = nullptr;
+            if (occupant->QueryInterface(0x4a10afc2, &raw) && raw) {
+                static_cast<cIGZUnknown*>(raw)->Release();
+                occupant->GetPosition(cellPosition);
+            } else if (IQueryNetworkOccupant* network = host->NetworkOccupant(occupant)) {
+                network->Release();
+                occupant->GetPosition(cellPosition);
+                int pieceX = 0, pieceZ = 0;
+                if (host->City()) host->City()->PositionToCell(cellPosition[0], cellPosition[2], pieceX, pieceZ);
+                if (detailed) WriteDetailedDebugInfo(pieceX, pieceZ);   // i386 0x0021a5d5
+            }
+            haveCell = true;
+        }
+        occupant->Release();
+        if (zoneDialogShown) return;
     }
-    occupant->Release();
+    if (!haveCell && !view->PickTerrain(x, y, cellPosition, false)) return;   // vslot 0x90 PickTerrain
+    int cellX = 0, cellZ = 0;
+    if (host->City()) host->City()->PositionToCell(cellPosition[0], cellPosition[2], cellX, cellZ);   // city vslot 0x17c
+    if (!dialogShown) {   // a landfill, seaport or airport zone answers the click on its cell
+        const std::uint32_t zone = host->ZoneTypeAt(cellX, cellZ);
+        if (zone <= 0xe && ((1u << zone) & 0x5800u) != 0)
+            DoZoneBasedQueryDialog(zone, static_cast<std::uint32_t>(cellX), static_cast<std::uint32_t>(cellZ));
+    }
+    if (detailed) WriteDetailedDebugInfo(cellX, cellZ);   // i386 0x0021a759
 }
 
 namespace {
@@ -3994,7 +4040,513 @@ void cSC4ViewInputControlQuery::ShowAllRoutesThatIntersectCityRect(const SC4Cell
         std::fprintf(stderr, "route query: rect %d,%d..%d,%d mode %u reverse %d mask %08x: %d routes from %zu lots\n", rect.x0, rect.z0, rect.x1,
                      rect.z1, routeMode_, reverse ? 1 : 0, mask, drawn, lots.size());
 }
-// PARTIAL stub (QUERY-6)
-void cSC4ViewInputControlQuery::WriteDetailedDebugInfo(int, int) {}
+// ---- the detailed debug dump (Query.txt) -----------------------------------------------------------------------------------
+
+// The stream the dump writes to while WriteDetailedDebugInfo runs (the original's global gpQueryOutputStream); null otherwise.
+cRZOFStream* gpQueryOutputStream = nullptr;
+
+// i386 0x00206c70 QueryDebugOutput(format, ...): one formatted piece (at most 510 characters) into the open dump.
+void QueryDebugOutput(const char* format, ...) {
+    char buffer[0x200];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(buffer, 0x1ff, format, args);
+    va_end(args);
+    buffer[0x1ff] = '\0';
+    if (gpQueryOutputStream) gpQueryOutputStream->SetRZCharStr(buffer);   // stream vslot 0x38
+}
+
+namespace {
+// i386 0x0020a5f2 WriteConnectionInfo(type, x, z): " -> CITY " after an edge that leads off the map into a neighbor connection.
+void WriteConnectionInfo(std::uint32_t connectionType, int x, int z) {
+    IQueryHost* host = QueryHost();
+    IQueryNeighborsSim* neighbors = host ? host->NeighborsSim() : nullptr;
+    if (!neighbors || !neighbors->IsValidConnectionCell(x, z)) return;   // cSC4NeighborsSimulator::IsValidConnectionCell(x, z, null)
+    if (!neighbors->FindConnection(connectionType, x, z)) return;        // vslot 0x2c
+    cRZString name("SimNation");
+    if (IQueryNeighborCity* city = neighbors->FindCityOnOtherSide(x, z)) {   // vslot 0x30
+        city->GetCityName(name);                                           // regional city vslot 0x84
+        city->Release();
+    }
+    QueryDebugOutput("-> %s ", name.ToChar());
+}
+
+// i386 0x002100ee OutcomeString(outcome, out): cISC4TractDeveloper::Outcome as text (the jump table at 0x00848160).
+void OutcomeString(int outcome, cRZString& out) {
+    static const char* const kNames[28] = {
+        "unknown failure", "nothing to reoccupy", "monopoly piece", "no lot", "lot not ready", "no lot configuration",
+        "wrong zone", "wrong purpose", "wrong wealth", "wrong style", "too steep", "no building big enough", "stage too small",
+        "all buildings too big", "stage too big", "resident has different purpose", "resident has different wealth",
+        "not bigger than existing stage", "historical", "just built recently", "not enough construction resources",
+        "poor roads", "wrong land value", "no fire coverage", "no park", "no water", "no power", "success"};
+    if (static_cast<unsigned>(outcome) > 0x1b) return;   // anything else leaves the string as it was
+    out = cRZString(kNames[outcome]);
+}
+
+// the developer types' short names (WriteBuildInfo's switch)
+const char* DeveloperTypeName(std::int32_t type) {
+    switch (type) {
+        case 0x1010: return "R$";
+        case 0x1020: return "R$$";
+        case 0x1030: return "R$$$";
+        case 0x3110: return "Cs$";
+        case 0x3120: return "Cs$$";
+        case 0x3130: return "Cs$$$";
+        case 0x3320: return "Co$$";
+        case 0x3330: return "Co$$$";
+        case 0x4100: return "Ir";
+        case 0x4200: return "Id";
+        case 0x4300: return "Im";
+        case 0x4400: return "Ih";
+        default: return nullptr;
+    }
+}
+
+// the response curve's answer as the original takes it (GetOutputValue, then a truncating float -> int conversion)
+int CurveEffect(const cSC4ResponseCurve* curve, float input) { return static_cast<int>(curve->GetOutputValue(input)); }
+}  // namespace
+
+// i386 0x0020b61e: one developer type's desirability at a cell, term by term as the growth developer sums them (base value, then
+// each curve over its map's value), the growth lock, and the tract's population, capacities and desirability from the last cycle.
+void cSC4ViewInputControlQuery::WriteDesirabilityEquation(int x, int z, std::uint32_t developerType) {
+    IQueryHost* host = QueryHost();
+    IQueryDebugReadouts* debug = host ? host->DebugReadouts() : nullptr;
+    if (!debug) return;
+    // SL::spBuildingDevelopmentSim 0x84 GetDeveloper(type): the original reads the developer unguarded
+    IQueryDebugReadouts::DesirabilityTerms terms;
+    if (!debug->DeveloperDesirabilityTerms(developerType, terms)) return;
+    const int tractX = x >> (terms.tractShift & 0x1f), tractZ = z >> (terms.tractShift & 0x1f);
+    int total = terms.baseValue;
+    QueryDebugOutput("|   desirability = base value: %d\n", terms.baseValue);
+    if (!terms.landValue) {
+        QueryDebugOutput("|   + land value effect (disabled)\n");
+    } else {
+        // the intrinsic map (0x1c) when the developer uses it, else the total map (0x20)
+        const std::uint8_t value = terms.useIntrinsicLandValue ? debug->IntrinsicLandValue(x, z) : debug->TotalLandValueMapValue(x, z);
+        const int effect = CurveEffect(terms.landValue, static_cast<float>(value));
+        QueryDebugOutput("|   + land value effect, f(value: %d): %d\n", value, effect);
+        total += effect;
+    }
+    if (!terms.slope) {
+        QueryDebugOutput("|   + slope effect (disabled)\n");
+    } else {
+        const float value = debug->SlopeMapValue(x, z);
+        const int effect = CurveEffect(terms.slope, value);
+        QueryDebugOutput("|   + slope effect, f(value: %.1f): %d\n", static_cast<double>(value), effect);
+        total += effect;
+    }
+    static const char* const kResidentialLines[3][2] = {
+        {"|   + R$ proximity effect (disabled)\n", "|   + R$ proximity effect, f(%d): %d\n"},
+        {"|   + R$$ proximity effect (disabled)\n", "|   + R$$ proximity effect, f(%d): %d\n"},
+        {"|   + R$$$ proximity effect (disabled)\n", "|   + R$$$ proximity effect, f(%d): %d\n"}};
+    for (int wealth = 1; wealth <= 3; ++wealth) {   // SL::spResidentialSim 0x14 GetProximityMap(wealth)
+        const cSC4ResponseCurve* curve = terms.residential[wealth - 1];
+        if (!curve) {
+            QueryDebugOutput("%s", kResidentialLines[wealth - 1][0]);
+            continue;
+        }
+        const std::uint8_t value = debug->ResidentialProximityValue(wealth, x, z);
+        const int effect = CurveEffect(curve, static_cast<float>(value));
+        QueryDebugOutput(kResidentialLines[wealth - 1][1], value, effect);
+        total += effect;
+    }
+    static const char* const kCommercialLines[2][2] = {
+        {"|   + Co$$ proximity effect (disabled)\n", "|   + Co$$ proximity effect, f(%d): %d\n"},
+        {"|   + Co$$$ proximity effect (disabled)\n", "|   + Co$$$ proximity effect, f(%d): %d\n"}};
+    static const std::uint32_t kCommercialTypes[2] = {0x3320, 0x3330};
+    for (int i = 0; i < 2; ++i) {   // SL::spCommercialSim 0x14 GetProximityMap(developer type)
+        if (!terms.commercial[i]) {
+            QueryDebugOutput("%s", kCommercialLines[i][0]);
+            continue;
+        }
+        const std::uint8_t value = debug->CommercialProximityValue(kCommercialTypes[i], x, z);
+        const int effect = CurveEffect(terms.commercial[i], static_cast<float>(value));
+        QueryDebugOutput(kCommercialLines[i][1], value, effect);
+        total += effect;
+    }
+    if (!terms.park) {
+        QueryDebugOutput("|   + park effect (disabled)\n");
+    } else {
+        const int value = debug->ParkEffectValue(x, z);   // SL::spAuraSim 0x38 GetParkMap
+        const int effect = CurveEffect(terms.park, static_cast<float>(value));
+        QueryDebugOutput("|   + park effect, f(%d): %d\n", value, effect);
+        total += effect;
+    }
+    static const char* const pollutionNames[4] = {"Air", "Water", "Garbage", "Radiation"};   // the function's static table
+    for (int i = 0; i < 4; ++i) {   // SL::spPollutionSim 0x14 GetPollutionGrid(i)
+        if (!terms.pollution[i]) {
+            QueryDebugOutput("|   + %s pollution effect (disabled)\n", pollutionNames[i]);
+            continue;
+        }
+        const std::uint16_t value = host->PollutionMapValue(i, x, z);
+        const int effect = CurveEffect(terms.pollution[i], static_cast<float>(value));
+        QueryDebugOutput("|   + %s pollution effect, f(%d): %d\n", pollutionNames[i], value, effect);
+        total += effect;
+    }
+    if (!terms.school) {
+        QueryDebugOutput("|   + school effect (disabled)\n");
+    } else {
+        const float value = host->SchoolGradeValue(x, z);   // SL::spResidentialSim 0x9c GetSchoolAverageGradeMap
+        const int effect = CurveEffect(terms.school, value);
+        QueryDebugOutput("|   + school effect, f(%.1f): %d\n", static_cast<double>(value), effect);
+        total += effect;
+    }
+    if (!terms.hospital) {
+        QueryDebugOutput("|   + hospital effect (disabled)\n");
+    } else {
+        const float value = host->HospitalGradeValue(x, z);   // 0xa0 GetHospitalAverageGradeMap
+        const int effect = CurveEffect(terms.hospital, value);
+        QueryDebugOutput("|   + hospital effect, f(%.1f): %d\n", static_cast<double>(value), effect);
+        total += effect;
+    }
+    if (!terms.crime) {
+        QueryDebugOutput("|   + crime effect (disabled)\n");
+    } else {
+        const std::uint8_t value = host->CrimeValue(x, z);   // SL::spCrimeSim 0x14 GetCrimeGrid
+        const int effect = CurveEffect(terms.crime, static_cast<float>(value));
+        QueryDebugOutput("|   + crime effect, f(%d): %d\n", value, effect);
+        total += effect;
+    }
+    if (!terms.traffic) {
+        QueryDebugOutput("|   + traffic effect (disabled)\n");
+    } else {
+        const std::uint8_t value = host->TrafficValue(x, z);   // SL::spTrafficSim 0x24 GetCommercialTrafficMap
+        const int effect = CurveEffect(terms.traffic, static_cast<float>(value));
+        QueryDebugOutput("|   + traffic effect, f(%d): %d\n", value, effect);
+        total += effect;
+    }
+    if (!terms.tripLength) {
+        QueryDebugOutput("|   + trip length effect (disabled)\n");
+    } else {
+        // SL::spTrafficSim 0x34 GetTripLengthMap: 0 (no trip measured) counts as the longest, 255
+        const std::uint8_t measured = host->TripLengthValue(x, z);
+        const unsigned value = measured == 0 ? 0xffu : measured;
+        const int effect = CurveEffect(terms.tripLength, measured == 0 ? 255.0f : static_cast<float>(measured));
+        QueryDebugOutput("|   + trip length effect, f(%d): %d\n", value, effect);
+        total += effect;
+    }
+    if (!terms.landmark) {
+        QueryDebugOutput("|   + landmark effect (disabled)\n");
+    } else {
+        const int value = debug->LandmarkEffectValue(x, z);   // SL::spAuraSim 0x3c GetLandmarkMap
+        const int effect = CurveEffect(terms.landmark, static_cast<float>(value));
+        QueryDebugOutput("|   + landmark effect, f(%d): %d\n", value, effect);
+        total += effect;
+    }
+    if (!terms.transient) {
+        QueryDebugOutput("|   + Transient effect (disabled)\n");
+    } else {
+        const std::uint8_t value = debug->TransientEffectValue(x, z);   // SL::spAuraSim 0x34 GetTransientAuraGrid
+        const int effect = CurveEffect(terms.transient, static_cast<float>(value));
+        QueryDebugOutput("|   + transient effect, f(%d): %d\n", value, effect);
+        total += effect;
+    }
+    QueryDebugOutput("|   = %d\n", total);
+    std::int16_t population = 0, desirability = 0;
+    std::uint16_t capacity = 0, maxCapacity = 0;
+    debug->DeveloperTractValues(developerType, tractX, tractZ, population, capacity, maxCapacity, desirability);
+    // the growth lock: the profile {developer, tract, stage 1..8} the table knows last, locked while fewer days than the lock
+    // duration have passed since
+    std::uint32_t lockDay = 0;
+    for (int stage = 1; stage < 9; ++stage)
+        if (const std::uint32_t day = debug->GrowthLockDay(developerType, tractX, tractZ, static_cast<std::uint8_t>(stage))) lockDay = day;
+    if (lockDay != 0 && debug->SimDayNumber() - lockDay < debug->GrowthLockdownDays()) {
+        const std::string date = cRZDate::FromJulianDay(lockDay).DateString(0);
+        QueryDebugOutput("|   \n");
+        QueryDebugOutput("|   Growth was locked down on %s for %d days\n", date.c_str(), static_cast<int>(debug->GrowthLockdownDays()));
+    }
+    QueryDebugOutput("|   \n");
+    QueryDebugOutput("| As calculated last cycle for tract (%d, %d)\n", tractX, tractZ);
+    QueryDebugOutput("|   Population:        %d\n", static_cast<int>(population));
+    QueryDebugOutput("|   Existing capacity: %d\n", static_cast<int>(capacity));
+    QueryDebugOutput("|   Maximum capacity:  %d\n", static_cast<int>(maxCapacity));
+    QueryDebugOutput("|   Desirability:      %d\n", static_cast<int>(desirability));
+}
+
+// i386 0x002106ac: the growth pass's outcome counters, one row per outcome, one column per stage of the pass.
+void cSC4ViewInputControlQuery::WriteOutcomeStats(const TractGrowthAttemptRecord* record) {
+    const cRZString prefix("|   ");
+    QueryDebugOutput("%s\n", prefix.ToChar());
+    QueryDebugOutput("%s%33s _Grow_ _TOA__ _LPLC_ _LCLE_ _LCLA_ _LCLS_ _Bld__ _ILCS_ _ILS__ _IAL__ __PB__ _ILCC_ _IBC__\n", prefix.ToChar(), "");
+    for (int outcome = 0; outcome < 0x1c; ++outcome) {
+        cRZString name;
+        OutcomeString(outcome, name);
+        QueryDebugOutput("%s%33s ", prefix.ToChar(), name.ToChar());
+        for (std::size_t bucket = 0; bucket < 0xd; ++bucket) {
+            // the record's 13 x 28 counters (the original indexes them unchecked)
+            const std::uint32_t count = bucket < record->histograms.size() && static_cast<std::size_t>(outcome) < record->histograms[bucket].size()
+                                            ? record->histograms[bucket][static_cast<std::size_t>(outcome)] : 0;
+            if (count != 0) QueryDebugOutput("%6d ", static_cast<int>(count));
+            else QueryDebugOutput("     . ");
+        }
+        QueryDebugOutput("\n");
+    }
+}
+
+// i386 0x002107cc: one recorded growth pass: its date, developer, tract and figures, the outcome counters, then every build
+// attempt with its lot sizes, its first ten candidates, the building it wanted and the outcome.
+void cSC4ViewInputControlQuery::WriteBuildInfo(const TractGrowthAttemptRecord* record) {
+    static const cRZString kUnknownBuildingString("unknown building");
+    if (!record) return;
+    IQueryHost* host = QueryHost();
+    IQueryDebugReadouts* debug = host ? host->DebugReadouts() : nullptr;
+    const std::string date = cRZDate::FromJulianDay(static_cast<std::uint32_t>(record->day)).DateString(0);
+    QueryDebugOutput("|   Sim date %s\n", date.c_str());
+    QueryDebugOutput("|   Developer type ");
+    // the record's developer vslot 0x18 GetDeveloperType
+    if (const char* name = record->developer ? DeveloperTypeName(record->developer->GetDeveloperType()) : nullptr) QueryDebugOutput("%s", name);
+    QueryDebugOutput("\n");
+    QueryDebugOutput("|   Tract (%d, %d)\n", record->tractX, record->tractZ);
+    QueryDebugOutput("|   Population:             %d\n", record->population);
+    QueryDebugOutput("|   Existing capacity:      %d\n", record->capacity);
+    QueryDebugOutput("|   Maximum capacity:       %d\n", record->maxCapacity);
+    QueryDebugOutput("|   Desirability:           %d\n", record->desirability);
+    QueryDebugOutput("|   Construction Resources: %d\n", static_cast<int>(record->objectId));
+    WriteOutcomeStats(record);
+    for (const TractBuildAttemptRecord& attempt : record->attempts) {
+        QueryDebugOutput("|   \n");
+        QueryDebugOutput("|   Build attempt (%s):\n", attempt.attempted == 0 ? "fussy" : "not fussy");
+        QueryDebugOutput("|     Lot sizes:");
+        for (cSC4LotConfiguration* configuration : attempt.configurations) {   // configuration 0x1c GetSize
+            std::uint32_t sizeX = 0, sizeZ = 0;
+            if (configuration) configuration->GetSize(sizeX, sizeZ);
+            QueryDebugOutput(" %dx%d", static_cast<int>(sizeX), static_cast<int>(sizeZ));
+        }
+        QueryDebugOutput("\n");
+        QueryDebugOutput("|     Candidates (in order of preference):\n");
+        auto candidate = attempt.candidates.begin();
+        for (int shown = 0; candidate != attempt.candidates.end();) {
+            const TractCandidateLot* lot = *candidate;
+            QueryDebugOutput("|       ");
+            switch (lot->kind) {
+                case 1: QueryDebugOutput("Refurbish"); break;
+                case 2: QueryDebugOutput("Build new"); break;
+                case 3: QueryDebugOutput("Aggregate"); break;
+                case 4: QueryDebugOutput("Subdivide"); break;
+                default: break;
+            }
+            // the original hands the score to "%d" as a double: the C library reads the double's low word
+            const double score = lot->score;
+            std::uint64_t bits = 0;
+            std::memcpy(&bits, &score, sizeof bits);
+            QueryDebugOutput(" (%d, %d) %dx%d, existing capacity %d (+ %d abandoned), score:%d\n", lot->x, lot->z, lot->sizeX, lot->sizeZ,
+                             lot->existingCapacity, lot->abandonedCapacity, static_cast<int>(static_cast<std::uint32_t>(bits)));
+            if (++shown == 10) break;   // the iterator stays on the tenth: ten candidates still print "..."
+            ++candidate;
+        }
+        if (candidate != attempt.candidates.end()) QueryDebugOutput("|       ...\n");
+        const std::uint32_t buildingType = static_cast<std::uint32_t>(attempt.configurationId);
+        cRZString building = kUnknownBuildingString;
+        int buildingCapacity = 0;
+        if (buildingType != 0 && debug) {
+            // SL::spBuildingDevelopmentSim 0x98 GetBuildingName (the original uses its answer unchecked) and 0x9c's capacity
+            if (!debug->BuildingName(buildingType, building)) building = kUnknownBuildingString;
+            buildingCapacity = debug->BuildingCapacity(buildingType);
+        }
+        QueryDebugOutput("|     Want building capacity [%d, %d]. Selected %s (capacity %d)\n", attempt.outcome1, attempt.outcome2,
+                         building.ToChar(), buildingCapacity);
+        cRZString outcome;
+        OutcomeString(attempt.outcome, outcome);
+        QueryDebugOutput("|     Outcome: %s\n", outcome.ToChar());
+    }
+}
+
+// i386 0x00212c2e (called by DescribePick when the debug query is on). Query.txt is opened in the working folder (binary,
+// rewritten each time) and gpQueryOutputStream points at it until the dump is flushed.
+void cSC4ViewInputControlQuery::WriteDetailedDebugInfo(int x, int z) {
+    IQueryHost* host = QueryHost();
+    IQueryDebugReadouts* debug = host ? host->DebugReadouts() : nullptr;
+    if (!debug) return;
+    cRZOFStream stream("Query.txt", true, false, false, false);
+    gpQueryOutputStream = &stream;
+    float worldX = 0.0f, worldZ = 0.0f;   // city vslot 0x184: the cell's centre for the altitude
+    if (IQueryRoutes* routes = host->Routes()) routes->CellCenter(x, z, worldX, worldZ);
+    cRZString date;
+    debug->SimDateString(date);
+    QueryDebugOutput("\n");
+    QueryDebugOutput("|-----------------------------------------------------------\n");
+    QueryDebugOutput("| Query info for cell (%d, %d) on %s\n", x, z, date.ToChar());
+    QueryDebugOutput("|-----------------------------------------------------------\n");
+    int rectMin[2] = {x, z}, rectMax[2] = {x, z};
+    IQueryDebugReadouts::LotDetail lot;
+    const bool hasLot = debug->LotDetailAt(x, z, lot);
+    if (hasLot) {
+        rectMin[0] = lot.rect[0]; rectMin[1] = lot.rect[1];
+        rectMax[0] = lot.rect[2]; rectMax[1] = lot.rect[3];
+        static const char* const kStates[7] = {"created", "empty", "constructing", "occupied", "vacant", "destructing", "destroyed"};
+        static const char* const kConditions[7] = {" new", " unpowered", " distressed1", " distressed2", " abandoned", " scorched1", " scorched2"};
+        std::string state = static_cast<unsigned>(lot.state) < 7 ? kStates[lot.state] : "";
+        if (static_cast<unsigned>(lot.state - 3) < 2 && static_cast<unsigned>(lot.condition) < 7) state += kConditions[lot.condition];
+        static const char* const kFacings[4] = {"north", "east", "south", "west"};
+        const char* facing = static_cast<unsigned>(lot.facing) < 4 ? kFacings[lot.facing] : "";
+        cRZString configuration("none");
+        if (lot.hasConfiguration) configuration.Sprintf("%s_%08x", lot.configurationName.ToChar(), lot.configurationId);
+        QueryDebugOutput("| Lot: (%d, %d) %dx%d, %s-facing, state: %s, configuration: %s\n", lot.x, lot.z, lot.sizeX, lot.sizeZ, facing,
+                         state.c_str(), configuration.ToChar());
+        if (lot.state == 4) {   // vacant: who left and why
+            const char* wealth = lot.occupantWealth == 1 ? "low" : lot.occupantWealth == 2 ? "medium" : lot.occupantWealth == 3 ? "high" : "unknown";
+            static const char* const kReasons[7] = {"unknown cause", "low desirability", "lack of power", "lack of water", "terrible commute",
+                                                    "kicked out", "negative demand"};
+            const char* reason = static_cast<unsigned>(lot.vacateReason) < 7 ? kReasons[lot.vacateReason] : "unknown cause";
+            QueryDebugOutput("| Former occupants were %s wealth and vacated due to %s\n", wealth, reason);
+        } else if (lot.state == 2) {   // constructing: the construction occupant's stage
+            bool isConstruction = false;
+            std::uint32_t stage = 0;
+            if (!debug->ConstructionOccupantAt(x, z, isConstruction, stage)) {
+                QueryDebugOutput("| Construction occupant not found\n");
+            } else if (isConstruction) {
+                static const char* const kStages[5] = {"Build Base", "Build Scaffold", "Construct Building", "Remove Scaffold", "Shutdown"};
+                QueryDebugOutput("| Construction occupant state: %s\n", stage < 5 ? kStages[stage] : "error");
+            }
+        }
+        if (lot.hasTravelDesignate)
+            QueryDebugOutput("| Jobs $%.1f $$%.1f $$$%.1f -> (%d, %d)\n", static_cast<double>(lot.jobs[1]), static_cast<double>(lot.jobs[2]),
+                             static_cast<double>(lot.jobs[3]), lot.designateX, lot.designateZ);
+        else
+            QueryDebugOutput("| Jobs $%.1f $$%.1f $$$%.1f - Travel Jobs $%d $$%d $$$%d\n", static_cast<double>(lot.jobs[1]),
+                             static_cast<double>(lot.jobs[2]), static_cast<double>(lot.jobs[3]), static_cast<int>(lot.tripCapacity[0]),
+                             static_cast<int>(lot.tripCapacity[1]), static_cast<int>(lot.tripCapacity[2]));
+    }
+    // the first building over the lot (or the cell) and the occupancy by developer type
+    std::vector<cISC4Occupant*> buildings;
+    debug->OccupantsInCells(rectMin, rectMax, 0x278128a0, 1, buildings);
+    if (!buildings.empty() && buildings.front()) {
+        void* raw = nullptr;
+        if (buildings.front()->QueryInterface(kIID_cISC4BuildingOccupant, &raw) && raw) {
+            auto* building = static_cast<cISC4BuildingOccupant*>(raw);
+            cRZString text(building->GetExemplarName());   // vslot 0x34
+            const BuildingProfile& profile = building->GetBuildingProfile();   // vslot 0x2c
+            if (profile.capacity != 0) AppendFormatted(text, ", %d", static_cast<int>(profile.capacity));
+            if (profile.wealth == 2) text.AppendString(cRZString(" $$"));
+            else if (profile.wealth == 3) text.AppendString(cRZString(" $$$"));
+            else if (profile.wealth == 1) text.AppendString(cRZString(" $"));
+            QueryDebugOutput("| Building: %s\n", text.ToChar());
+            building->Release();
+        }
+        cRZString population;
+        DescribePopulation(x, z, population);
+        if (population.Strlen() != 0) QueryDebugOutput("| Occupancy--building (tract): %s", population.ToChar());
+    }
+    for (cISC4Occupant* occupant : buildings) if (occupant) occupant->Release();   // occupant manager 0xc0 ReleaseOccupantList
+    const std::uint32_t zone = host->ZoneTypeAt(x, z);   // SL::spZoneManager 0x30 GetZoneType
+    static const char* const kZones[16] = {"None", "R#", "R##", "R###", "C#", "C##", "C###", "Ir", "Il", "Ih", "Military", "Airport",
+                                           "Seaport", "Spaceport", "Landfill", "Plopped Bldg"};
+    QueryDebugOutput("| Zoned: %s\n", zone < 16 ? kZones[zone] : "Unknown");
+    QueryDebugOutput("| Altitude: %.1f\n", static_cast<double>(debug->Altitude(worldX, worldZ)));   // SL::spTerrain 0x30
+    const std::uint8_t intrinsic = debug->IntrinsicLandValue(x, z);
+    const std::uint8_t landValue = debug->LandValue(x, z);
+    const int landValueType = debug->LandValueType(x, z);
+    const char* landValueName = landValueType == 1 ? "Low" : landValueType == 2 ? "Medium" : landValueType == 3 ? "High" : "";
+    QueryDebugOutput("| Land value, intrinsic: %d, total: %d (%s)\n", intrinsic, landValue, landValueName);
+    QueryDebugOutput("| Slope: %.1f\n", static_cast<double>(hasLot ? lot.slope : debug->SlopeMapValue(x, z)));
+    QueryDebugOutput("| Powered: %s\n", debug->CellPowered(x, z) ? "yes" : "no");   // SL::spPowerSim 0x4c GetSupplyValue
+    QueryDebugOutput("| Watered: %s\n", debug->CellWatered(x, z) ? "yes" : "no");
+    if (zone == 0xe) {   // SL::spLandfillDeveloper 0x28 GetLandfillUsage(used, capacity)
+        std::uint32_t used = 0, capacity = 0;
+        if (IQueryLandfillDeveloper* landfill = host->LandfillDeveloper()) landfill->GetLandfillUsage(used, capacity);
+        QueryDebugOutput("| Landfill use: %d / %d = %.0f%%\n", static_cast<int>(used), static_cast<int>(capacity),
+                         static_cast<double>(static_cast<float>(used) / static_cast<float>(capacity)));
+    }
+    // the network pieces on the cell: each network the piece is of, its edges that connect, and where an edge leaves the map
+    static const std::uint32_t kConnectionType[13] = {2, 1, 3, 0, 5, 0, 8, 6, 7, 0xb, 0, 0xa, 0xc};   // 0x00848220
+    static const char* const kNetworkNames[13] = {"Road", "Rail", "Highway", "Street", "Pipe", "Power Line", "Avenue", "Subway",
+                                                  "Light Rail", "Monorail", "One-Way Road", "Dirt Road", "Ground Highway"};
+    const int cell[2] = {x, z};
+    std::vector<cISC4Occupant*> pieces;
+    debug->OccupantsInCells(cell, cell, 0xc772bf98, 0xffffffffu, pieces);
+    for (cISC4Occupant* occupant : pieces) {
+        QueryDebugOutput("| Network: ");
+        IQueryNetworkOccupant* network = occupant ? host->NetworkOccupant(occupant) : nullptr;   // QueryInterface(0xa821ef94)
+        if (!network) continue;
+        for (std::uint32_t type = 0; type < 13; ++type) {
+            const std::uint32_t connection = kConnectionType[type];
+            if (connection == 0 || !network->IsOfType(type)) continue;   // vslot 0x58
+            QueryDebugOutput("%s ", kNetworkNames[type]);
+            if (network->ConnectsToNeighbor(0, type)) { QueryDebugOutput("W "); WriteConnectionInfo(connection, x - 1, z); }
+            if (network->ConnectsToNeighbor(1, type)) { QueryDebugOutput("N "); WriteConnectionInfo(connection, x, z - 1); }
+            if (network->ConnectsToNeighbor(2, type)) { QueryDebugOutput("E "); WriteConnectionInfo(connection, x + 1, z); }
+            if (network->ConnectsToNeighbor(3, type)) { QueryDebugOutput("S "); WriteConnectionInfo(connection, x, z + 1); }
+        }
+        QueryDebugOutput("\n");
+        network->Release();
+    }
+    for (cISC4Occupant* occupant : pieces) if (occupant) occupant->Release();
+    // SL::spTrafficSim 0x28 GetCongestionMap / 0x24 GetCommercialTrafficMap
+    const std::uint8_t congestion = host->TrafficSim() ? host->TrafficSim()->CongestionCell(x, z) : 0;
+    const std::uint8_t volume = host->TrafficValue(x, z);
+    QueryDebugOutput("| Traffic Volume: %d   Traffic Congestion: %d\n", volume, congestion);
+    for (int travelType = 0; travelType < 10; ++travelType) {
+        std::uint16_t forward[16], reverse[16], total = 0, reverseTotal = 0;
+        debug->EdgeDensityRecord(x & 0xff, z & 0xff, travelType, false, forward, total);
+        QueryDebugOutput("| Edge Density Matrix for travel type %d (total = %d):\n", travelType, total);
+        if (static_cast<float>(total) > 0.0f) {
+            debug->EdgeDensityRecord(x & 0xff, z & 0xff, travelType, true, reverse, reverseTotal);
+            for (int row = 0; row < 4; ++row) {
+                const std::uint16_t* a = forward + row * 4;
+                const std::uint16_t* b = reverse + row * 4;
+                QueryDebugOutput("| %3d %3d %3d %3d     %3d %3d %3d %3d\n", a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]);
+            }
+        }
+    }
+    QueryDebugOutput("|-----------------------------------------------------------\n");
+    // per zone kind: the developers' desirability equations, the last successful build of the kind and each type's last failed one
+    struct Kind {
+        std::uint32_t mask;
+        const char* successHeader;
+        struct Type { std::uint32_t type; const char* equation; const char* failed; };
+        std::vector<Type> types;
+    };
+    static const Kind kKinds[3] = {
+        {0xe, "| Last successful R build\n",
+         {{0x1010, "| Desirability equation for R$\n", "| Last failed R$ build\n"},
+          {0x1020, "| Desirability equation for R$$\n", "| Last failed R$$ build\n"},
+          {0x1030, "| Desirability equation for R$$$\n", "| Last failed R$$$ build\n"}}},
+        {0x70, "| Last successful C build\n",
+         {{0x3110, "| Desirability equation for Cs$\n", "| Last failed Cs$ build\n"},
+          {0x3120, "| Desirability equation for Cs$$\n", "| Last failed Cs$$ build\n"},
+          {0x3130, "| Desirability equation for Cs$$$\n", "| Last failed Cs$$$ build\n"},
+          {0x3320, "| Desirability equation for Co$$\n", "| Last failed Co$$ build\n"},
+          {0x3330, "| Desirability equation for Co$$$\n", "| Last failed Co$$$ build\n"}}},
+        {0x380, "| Last successful I build\n",
+         {{0x4100, "| Desirability equation for I resource\n", "| Last failed Ir build\n"},
+          {0x4200, "| Desirability equation for I dirty\n", "| Last failed Id build\n"},
+          {0x4300, "| Desirability equation for I manufacturing\n", "| Last failed Im build\n"},
+          {0x4400, "| Desirability equation for I high tech\n", "| Last failed Iht build\n"}}}};
+    if (zone < 10) {
+        for (const Kind& kind : kKinds) {
+            if (((1u << zone) & kind.mask) == 0) continue;
+            std::list<std::uint32_t> types;
+            std::size_t index = 0;
+            for (const Kind::Type& type : kind.types) {
+                QueryDebugOutput("| \n");
+                QueryDebugOutput("%s", type.equation);
+                WriteDesirabilityEquation(x, z, type.type);
+                QueryDebugOutput("| \n");
+                QueryDebugOutput(++index == kind.types.size() ? "|-----------------------------------------------------------\n"
+                                                               : "|----------------------------------------\n");
+                types.push_back(type.type);
+            }
+            QueryDebugOutput("| \n");
+            QueryDebugOutput("%s", kind.successHeader);
+            const TractGrowthRecord* success = debug->LastSuccessfulBuild(x, z, types);
+            WriteBuildInfo(success ? &success->grown : nullptr);   // the record's grown pass sits at its start
+            QueryDebugOutput("| \n");
+            QueryDebugOutput("|-----------------------------------------------------------\n");
+            index = 0;
+            for (const Kind::Type& type : kind.types) {
+                QueryDebugOutput("| \n");
+                QueryDebugOutput("%s", type.failed);
+                WriteBuildInfo(debug->LastFailedBuild(x, z, type.type));
+                QueryDebugOutput("| \n");
+                QueryDebugOutput(++index == kind.types.size() ? "|-----------------------------------------------------------\n"
+                                                               : "|----------------------------------------\n");
+            }
+            break;
+        }
+    }
+    stream.Flush();
+    gpQueryOutputStream = nullptr;
+    if (std::getenv("SC4_QUERYDEBUG")) std::fprintf(stderr, "query: detailed debug info for cell (%d, %d) written to Query.txt\n", x, z);
+}
 
 }  // namespace sc4
