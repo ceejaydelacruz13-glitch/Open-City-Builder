@@ -2,6 +2,7 @@
 // The city and its components come from the application; the resource-backed readers use the resource manager.
 #include <string>
 #include "app/NativeZoneDeveloperHost.h"
+#include "app/NativeTerrainView.h"
 #include "app/NativeAudio.h"
 #include "sc4/MapUtilities.h"
 #include "sc4/DBSegment.h"
@@ -493,7 +494,16 @@ struct NativeTerrainHost final : ITerrainHost {
     void CloseSaveGame(cIGZPersistDBSegment* segment) override {}
     bool PopupDialogsEnabled() override { return {}; }
     bool ShowEdgeReconcileDialog(std::int32_t kind) override { return {}; }
-    ITerrainView* AdoptLoadedTerrainView(void* loadedObject) override { return {}; }
+    // The city file's view (its one saved setting, the grid switch, went to the views' shared state in Read): the city view makes
+    // the view it draws with when it opens (AttachTerrainView), so the loaded one is released here instead of kept unreferenced.
+    ITerrainView* AdoptLoadedTerrainView(void* loadedObject) override {
+        auto* view = static_cast<sc4::cSTETerrainView3D*>(static_cast<cIGZSerializable*>(loadedObject));
+        if (!view) return {};
+        if (std::getenv("SC4_DEBUG"))
+            std::fprintf(stderr, "terrain: the city file's terrain view (%s host) released\n", view->Host() == NativeTerrainViewHost() ? "the native" : "another");
+        view->Release();
+        return {};
+    }
 };
 }  // namespace
 
