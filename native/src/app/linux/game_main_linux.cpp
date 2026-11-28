@@ -2391,6 +2391,7 @@ int main(int argc, char** argv) {
     native::SetSnapshotFrameReader([](std::vector<std::uint8_t>& bgra, std::uint32_t& w, std::uint32_t& h) {
         return gDriver && gDriver->ReadBack(bgra, w, h);
     });
+    if (gDriver) gDriver->SetColorBufferExtension(native::SnapshotColorBufferExtension());
     // However main returns, the driver stops touching GL before the static windows are torn down after it (their buffers
     // delete textures; through a dead context that crashed at exit on NVIDIA).
     struct DetachAtReturn { ~DetachAtReturn() { if (gDriver) gDriver->DetachContext(); } } detachAtReturn;

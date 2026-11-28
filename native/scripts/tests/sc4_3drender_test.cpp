@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "fake_gdriver.h"
+#include "gz/Buffer.h"
+#include "sc4/WinAnimationRecorder.h"
 #include "sc4/OccupantManager.h"
 #include "sc4/Render3D.h"
 #include "sc4/SCProperty.h"
@@ -285,6 +287,22 @@ void AddColour(sc4::cSCPropertyHolder& holder, std::uint32_t id, float r, float 
 }
 
 }  // namespace
+
+// The driver's color-buffer extension: records the rect and answers a new w x h buffer.
+struct FakeColorBuffer final : IWinAnimationColorBuffer {
+    int x = -1, y = -1, w = -1, h = -1, calls = 0;
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return 1; }
+    std::uint32_t Release() override { return 1; }
+    cIGZBuffer* CopyColorBuffer(int px, int py, int pw, int ph, cIGZBuffer* destination) override {
+        x = px; y = py; w = pw; h = ph; ++calls;
+        if (destination) return destination;
+        auto* buffer = new cGZBuffer();
+        buffer->AddRef();
+        buffer->Init(pw, ph, cGZBufferColorType{kBufferColorARGB8888, 32});
+        return buffer;
+    }
+};
 
 int main() {
     // ---- construction defaults -----------------------------------------------------------------
@@ -1238,6 +1256,30 @@ int main() {
         CHECK(render->GetBackingStoreEnabled());
         CHECK((static_cast<SC43DGridElement*>(model.customData)->flags & 0x8) != 0);
         CHECK(render->Shutdown());
+        CHECK(render->Release() == 0);
+    }
+
+    // ---- TakeSnapshot: the driver extension copies the whole viewport; none -> false ------------------
+    {
+        FakeHost host;
+        SetRender3DHost(&host);
+        auto* render = new cSC43DRender();
+        render->AddRef();
+        render->SetViewportSize(320, 200);
+        sc4test::FakeGDriver plain;
+        cSC43DRender::StaticSetGDriver(&plain);   // no extension
+        cIGZBuffer* picture = reinterpret_cast<cIGZBuffer*>(1);
+        CHECK(!render->TakeSnapshot(&picture, false));
+        CHECK(picture == nullptr);
+        FakeColorBuffer extension;
+        sc4test::FakeGDriver withExtension;
+        withExtension.colorBuffer = static_cast<IWinAnimationColorBuffer*>(&extension);
+        cSC43DRender::StaticSetGDriver(&withExtension);
+        CHECK(render->TakeSnapshot(&picture, false));
+        CHECK(extension.calls == 1 && extension.x == 0 && extension.y == 0 && extension.w == 320 && extension.h == 200);
+        CHECK(picture != nullptr && picture->GetBufferArea()->right == 320 && picture->GetBufferArea()->bottom == 200);
+        if (picture) picture->Release();
+        cSC43DRender::StaticSetGDriver(nullptr);
         CHECK(render->Release() == 0);
     }
 

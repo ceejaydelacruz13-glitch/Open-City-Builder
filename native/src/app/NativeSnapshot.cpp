@@ -36,6 +36,7 @@
 #include "sc4/Simulator.h"
 #include "sc4/View3DWin.h"
 #include "sc4/ViewUtilities.h"
+#include "sc4/WinAnimationRecorder.h"
 #include "sc4/WinSnapshot.h"
 #include "sc4/Render3D.h"
 #include "sc4/cSC4City.h"
@@ -50,6 +51,66 @@ bool Trace() {
     static const bool on = std::getenv("SC4_SNAPSHOTDEBUG") != nullptr;
     return on;
 }
+
+// The frame's pixels inside the main-window rect (left, top, w, h) into `out` (made ARGB8888 w x h when null), scaled to the
+// frame's pixel size; outside the frame reads black. Null when no frame can be read.
+cIGZBuffer* CopyFrameRect(int left, int top, int w, int h, cIGZBuffer* out) {
+    if (!g_readFrame || w <= 0 || h <= 0) return nullptr;
+    std::vector<std::uint8_t> frame;
+    std::uint32_t frameW = 0, frameH = 0;
+    if (!g_readFrame(frame, frameW, frameH) || frameW == 0 || frameH == 0) return nullptr;
+    WinMgr* manager = ActiveWinMgr();
+    cIGZWin* main = manager ? manager->GetMainWindow() : nullptr;
+    const double scaleX = main && main->GetW() > 0 ? double(frameW) / main->GetW() : 1.0;
+    const double scaleY = main && main->GetH() > 0 ? double(frameH) / main->GetH() : 1.0;
+    cIGZBuffer* picture = out;
+    if (!picture) {
+        auto* made = new cGZBuffer();
+        made->AddRef();
+        made->Init(w, h, cGZBufferColorType{kBufferColorARGB8888, 32});
+        picture = made;
+    }
+    if (!picture->Lock(static_cast<cIGZBuffer::eLockFlags>(0x8040))) {
+        if (!out) picture->Release();
+        return nullptr;
+    }
+    auto* bits = static_cast<std::uint8_t*>(picture->GetColorSurfaceBits());
+    const std::uint32_t stride = picture->GetColorSurfaceStride();
+    const cRZRect* area = picture->GetBufferArea();
+    const int width = std::min(w, area->right - area->left), height = std::min(h, area->bottom - area->top);
+    for (int row = 0; bits && row < height; ++row) {
+        const int fy = static_cast<int>((top + row) * scaleY);
+        for (int col = 0; col < width; ++col) {
+            const int fx = static_cast<int>((left + col) * scaleX);
+            std::uint8_t* pixel = bits + row * stride + col * 4;
+            if (fx < 0 || fy < 0 || fx >= int(frameW) || fy >= int(frameH)) {
+                std::memset(pixel, 0, 4);
+                continue;
+            }
+            std::memcpy(pixel, &frame[(std::size_t(fy) * frameW + fx) * 4], 4);
+        }
+    }
+    picture->Unlock(static_cast<cIGZBuffer::eLockFlags>(0x8040));
+    return picture;
+}
+
+// The GZ driver's color-buffer extension (QI / Punt 0xe69bfe2a, nSGLDX7::IGDDriverColorBuffer): the GL driver hands this out,
+// cSC43DRender keeps it in mpDriverSnapshotExtension for TakeSnapshot.
+class DriverColorBuffer final : public IWinAnimationColorBuffer {
+public:
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (!out || (iid != 0xe69bfe2a && iid != 1)) return false;
+        *out = this;
+        return true;
+    }
+    std::uint32_t AddRef() override { return 1; }    // one static object
+    std::uint32_t Release() override { return 1; }
+    cIGZBuffer* CopyColorBuffer(int x, int y, int width, int height, cIGZBuffer* destination) override {
+        cIGZBuffer* picture = CopyFrameRect(x, y, width, height, destination);
+        if (Trace()) std::fprintf(stderr, "snapshot: driver color buffer %dx%d at %d,%d -> %s\n", width, height, x, y, picture ? "copied" : "none");
+        return picture;
+    }
+};
 
 template <class T> T* Component(CityComponent c) {
     cSC4City* city = HostCity();
@@ -108,33 +169,11 @@ struct Host final : ISnapshotHost {
 
     // The frame's pixels (the GL driver's read-back, top-down BGRA) inside the view's rectangle, as an A8R8G8B8 buffer.
     cIGZBuffer* CaptureView(cIGZWin* view, int x, int y, int w, int h) override {
-        if (!g_readFrame || !view || w <= 0 || h <= 0) return nullptr;
-        std::vector<std::uint8_t> frame;
-        std::uint32_t frameW = 0, frameH = 0;
-        if (!g_readFrame(frame, frameW, frameH) || frameW == 0 || frameH == 0) return nullptr;
-        cIGZWin* main = MainWindow();
-        const double scaleX = main && main->GetW() > 0 ? double(frameW) / main->GetW() : 1.0;
-        const double scaleY = main && main->GetH() > 0 ? double(frameH) / main->GetH() : 1.0;
+        if (!view) return nullptr;
         int left = 0, top = 0;
         view->WindowToScreenCoordinates(left, top);
-        auto* picture = new cGZBuffer();
-        picture->AddRef();
-        picture->Init(w, h, cGZBufferColorType{kBufferColorARGB8888, 32});
-        auto* bits = static_cast<std::uint8_t*>(picture->GetColorSurfaceBits());
-        const std::uint32_t stride = picture->GetColorSurfaceStride();
-        for (int row = 0; row < h; ++row) {
-            const int fy = static_cast<int>((top + y + row) * scaleY);
-            for (int col = 0; col < w; ++col) {
-                const int fx = static_cast<int>((left + x + col) * scaleX);
-                std::uint8_t* out = bits + row * stride + col * 4;
-                if (fx < 0 || fy < 0 || fx >= int(frameW) || fy >= int(frameH)) {
-                    std::memset(out, 0, 4);
-                    continue;
-                }
-                std::memcpy(out, &frame[(std::size_t(fy) * frameW + fx) * 4], 4);
-            }
-        }
-        if (Trace()) std::fprintf(stderr, "snapshot: captured %dx%d at %d,%d of a %ux%u frame\n", w, h, left + x, top + y, frameW, frameH);
+        cIGZBuffer* picture = CopyFrameRect(left + x, top + y, w, h, nullptr);
+        if (picture && Trace()) std::fprintf(stderr, "snapshot: captured %dx%d at %d,%d\n", w, h, left + x, top + y);
         return picture;
     }
 
@@ -279,6 +318,11 @@ struct BMPViewHost final : IWinBMPViewHost {
 
 void SetSnapshotFrameReader(FrameReader reader) { g_readFrame = reader; }
 
+void* SnapshotColorBufferExtension() {
+    static DriverColorBuffer extension;
+    return static_cast<IWinAnimationColorBuffer*>(&extension);
+}
+
 void InstallSnapshotHost() {
     static Host host;
     static BMPViewHost view;
@@ -286,9 +330,9 @@ void InstallSnapshotHost() {
     sc4::SetWinBMPViewHost(&view);
 }
 
-bool CreateSnapshotTaker(cIGZWin* parent) {
+bool CreateSnapshotTaker(cIGZWin* parent, std::uint32_t size) {
     if (!parent) return false;
-    return sc4::cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, 0);
+    return sc4::cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, size);
 }
 
 void ShowSnapshotAlbum(cIGZWin* parent) {

@@ -1,3 +1,4 @@
+#include "app/NativeSnapshot.h"
 #include "app/NativeAudio.h"
 #include "app/NativeJobs.h"
 #include "app/NativeRegionScreen.h"
@@ -571,6 +572,7 @@ public:
         city->Release();
         return moved;
     }
+    void CreateSnapshotTaker(cIGZWin* parent) override { native::CreateSnapshotTaker(parent, 1); }
     bool LaunchRegionCityByName(const cRZString&, RegionCityRef*) override { return false; }
     void ClearRegionViewSlot() override {}
     std::uint32_t LaunchCityFromRegion(RegionCityRef* ref) override {

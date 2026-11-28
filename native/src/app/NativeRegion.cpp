@@ -1,3 +1,4 @@
+#include "app/NativeSnapshot.h"
 #include "app/NativeRegionScreen.h"
 #include "platform/Unwired.h"
 #include "app/NativeRegion.h"
@@ -758,6 +759,8 @@ void InstallRegionServices(cSC4App& app, const RegionCallbacks& callbacks) {
     // The connections' cell conversion is cSC4NeighborsSimulator's static in the original, needed on the region screen too
     // (an imported city's SetPosition repairs its connections), not only once a city's simulators are up.
     sc4::SetNeighborConnectionHost(&g_connectionHost);
+    // The snapshot frame and album: the region screen's snapshot button needs them before any city has loaded.
+    InstallSnapshotHost();
     auto& services = sc4::GetSaveGameServices();
     services.createCitySegment = []() -> cIGZPersistDBSegment* {
         auto* segment = new sc4::cSC4DBSegment();

@@ -4,6 +4,8 @@
 // stats strings, the per-frame draw pass (0x100763ac6..0x1007663a8) and — since RENDER3D-2 — the model change queue
 // and the quad-grid rebuild (0x10076113a..0x1007657c6). DoMessage (0x100762b36) is ported but for the backing-store
 // switch; UpdateVisibleTerrainMetrics (0x1007630ca) and picking are ported too.
+#include "sc4/WinAnimationRecorder.h"
+#include "gz/GimexFactory.h"
 #include "sc4/TexUtil.h"
 #include "sc4/Render3D.h"
 #include "platform/Unwired.h"
@@ -3045,13 +3047,23 @@ void cSC43DRender::SetShakeOffsetsAt(float now) {
 // ---------------------------------------------------------------------------------------------
 // Snapshots / picking (not ported; see the pending ledger file)
 // ---------------------------------------------------------------------------------------------
-bool cSC43DRender::TakeSnapshot(cIGZBuffer**, bool) {
-    SC4_UNWIRED("cSC43DRender::TakeSnapshot(buffer) (0x100769718): view snapshot not ported");
-    return false;
+// The driver's color-buffer extension copies the viewport's frame into a new buffer (i386 0x00503680); false without one.
+bool cSC43DRender::TakeSnapshot(cIGZBuffer** out, bool) {
+    if (!out) return false;
+    auto* extension = static_cast<IWinAnimationColorBuffer*>(mpDriverSnapshotExtension);
+    *out = extension ? extension->CopyColorBuffer(0, 0, viewportWidth_, viewportHeight_, nullptr) : nullptr;
+    return *out != nullptr;
 }
-bool cSC43DRender::TakeSnapshot(cIGZString&, bool) {
-    SC4_UNWIRED("cSC43DRender::TakeSnapshot(path) (0x100769760): view snapshot to a file not ported");
-    return false;
+// The snapshot written to `path` by the Gimex factory at quality 100 (i386 0x005036da).
+bool cSC43DRender::TakeSnapshot(cIGZString& path, bool a) {
+    cIGZBuffer* picture = nullptr;
+    if (!TakeSnapshot(&picture, a)) return false;
+    auto* factory = new cGZGimexFactory();
+    factory->AddRef();
+    const bool written = factory->SaveToFile(path, picture, 100);
+    factory->Release();
+    picture->Release();
+    return written;
 }
 // Where the ray meets the terrain: the terrain view's pick, then again from 4 m higher (a ray that starts just under a slope),
 // and with `groundPlane` the y = 0 plane when the terrain was missed.

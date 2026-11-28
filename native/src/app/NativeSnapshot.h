@@ -9,10 +9,13 @@ namespace native {
 // The frame's pixels as top-down BGRA bytes (the GL driver's read-back); false when there is no frame.
 using FrameReader = bool (*)(std::vector<std::uint8_t>& bgra, std::uint32_t& width, std::uint32_t& height);
 void SetSnapshotFrameReader(FrameReader reader);
+// The driver color-buffer extension over that reader (an IWinAnimationColorBuffer*), for the GL driver's Punt(0xe69bfe2a).
+void* SnapshotColorBufferExtension();
 // Installs the snapshot host and the picture view's host.
 void InstallSnapshotHost();
-// cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, 0): the frame over the city view.
-bool CreateSnapshotTaker(cIGZWin* parent);
+// cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, size): the frame over the city view (size 0), or over the region
+// screen's parent at the first size (1).
+bool CreateSnapshotTaker(cIGZWin* parent, std::uint32_t size = 0);
 // cSC4WinSnapshotTaker::ShowSnapshotAlbum + DoModalWin: the album at the current city's album.
 void ShowSnapshotAlbum(cIGZWin* parent);
 }  // namespace native

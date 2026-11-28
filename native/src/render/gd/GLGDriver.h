@@ -41,8 +41,14 @@ public:
             *static_cast<void**>(data) = BackingStore();
             return true;
         }
+        if (code == 0xe69bfe2a && data && colorBufferExtension_) {   // the color-buffer extension (cSC43DRender's snapshots)
+            *static_cast<void**>(data) = colorBufferExtension_;
+            return true;
+        }
         return cGDriverBase::Punt(code, data);
     }
+    // The color-buffer extension object the host provides (it reads this driver's frame back); the driver does not own it.
+    void SetColorBufferExtension(void* extension) { colorBufferExtension_ = extension; }
     std::uint32_t DrawCalls() const;
     std::uint32_t PipelineCount() const;
     // The GL context is going away (the window closes, or the process exits with windows still alive): texture and target
@@ -97,6 +103,7 @@ public:
     void LoadTextureLevel(std::uint32_t texture, std::uint32_t level, std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height, eGDTextureFormat format, eGDType type, std::uint32_t rowLength, const void* pixels) override;
 
 private:
+    void* colorBufferExtension_ = nullptr;
     cGLGDriver();
     void MarkStage(bool enabled);
     void Encode(unsigned primitive, const std::uint8_t* vertices, int vertexCount, const std::uint16_t* indices, int indexCount);

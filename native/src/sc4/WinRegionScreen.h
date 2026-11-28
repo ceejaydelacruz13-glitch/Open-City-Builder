@@ -346,6 +346,8 @@ public:
     // active one, region vslot 0x2c GetCity) or read from its file (SC4ReadRegionalCity, SetFilePath vslot 0x80); the active
     // region's vslot 0x40 MoveCity answers.
     virtual bool ImportCity(const ImportCityChoice& choice, int toX, int toZ) { (void)choice; (void)toX; (void)toZ; return false; }
+    // cSC4WinSnapshotTaker::CreateWinSnapshotTaker(parent, 1): the region snapshot frame.
+    virtual void CreateSnapshotTaker(cIGZWin* parent) { (void)parent; }
     virtual bool LaunchRegionCityByName(const cRZString& name, RegionCityRef* city) = 0;   // cISC4App vslot 0x68
     virtual void ClearRegionViewSlot() = 0;                                 // cISC4App vslot 0x138 -> +0x200
     virtual std::uint32_t LaunchCityFromRegion(RegionCityRef* city) = 0;    // cISC4App vslot 0x30

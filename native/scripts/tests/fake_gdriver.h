@@ -13,6 +13,7 @@ namespace sc4test {
 
 struct FakeGDriver final : gd::cIGZGDriver {
     gd::IBackingStore* store = nullptr;          // answered for Punt(0x669565fe)
+    void* colorBuffer = nullptr;                 // answered for Punt(0xe69bfe2a), the color-buffer extension
     std::uint32_t viewport[4] = {0, 0, 0, 0};    // x, y, x + w, y + h
     std::uint32_t setViewport[4] = {0, 0, 0, 0};
     int setViewportCalls = 0;
@@ -168,6 +169,10 @@ struct FakeGDriver final : gd::cIGZGDriver {
         if (iid == 0x669565fe && data != nullptr) {
             *static_cast<void**>(data) = store;
             return store != nullptr;
+        }
+        if (iid == 0xe69bfe2a && data != nullptr) {
+            *static_cast<void**>(data) = colorBuffer;
+            return colorBuffer != nullptr;
         }
         return false;
     }

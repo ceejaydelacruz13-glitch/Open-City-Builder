@@ -1299,6 +1299,9 @@ bool cSC4WinRegionScreen::GZOnCommand(std::uint32_t command, std::uint64_t param
         }
         return true;
     }
+    case 0x8a1da655:     // snapshot: the taker over the region screen's parent at its first size (i386 0x001a5baf)
+        if (host) host->CreateSnapshotTaker(GetParentWin());
+        return true;
     case 0x4a560003: {   // delete city: after the confirmation the city goes and its tile shows the default pictures
         if (!SC4DisplayDeleteCityDialog(this)) return true;
         RegionViewCity* selected = view_ ? view_->GetSelectedCity() : nullptr;
