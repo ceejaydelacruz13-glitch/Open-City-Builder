@@ -22,6 +22,7 @@ void InstallAmbienceHosts();    // app/NativeAudioAmbience.cpp: the ambience sys
 void InstallSoundBankHost();    // app/NativeAudioDirector.cpp
 void InstallAuraStub();
 void InstallAuraHost();   // app/NativeAura.cpp
+void InstallCityDetailHost();   // app/NativeCityDetail.cpp
 void InstallPropDeveloperHost();   // app/NativePropDeveloper.cpp
 void InstallAutomataGroupHosts();
 void InstallAutomataControllerStub();
@@ -139,6 +140,7 @@ void InstallStubHosts() {
     InstallSoundBankHost();
     InstallAuraStub();
     InstallAuraHost();                    // the mayor rating simulator's real host replaces the stub
+    InstallCityDetailHost();              // the city detail manager: the detail preference and the city it adjusts
     InstallAutomataGroupHosts();          // NativeAutomataGroups.cpp: occupant group rolls, attractor states
     InstallAutomataControllerStub();
     InstallAutomataControllerHost();   // the native host replaces the stub

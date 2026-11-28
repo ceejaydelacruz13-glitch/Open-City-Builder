@@ -1128,6 +1128,7 @@ void DoubleClick(int cx, int cy) {
 namespace native {
 std::uint32_t NativeSimDayNumber();   // app/NativeCityPanel.cpp
 int NativeZoneTypeAt(int x, int z);   // app/NativeDisasters.cpp
+void NativeCityDetailCommand(int preference);   // app/NativeCityDetail.cpp (kit verb `citydetail [N]`)
 
 // The HTML windows' fonts (app/NativeWinHtml.cpp, cIGZFontSys::CreateFont): the game font file of the first listed face
 // that exists, bold / italic preferred, one shared cGZFont per (file, pixel size). Null when no listed face exists.
@@ -1386,6 +1387,9 @@ int RunScenario(const std::string& path) {
         } else if (command == "hour") {   // hour N: the city clock jumps to hour N (its hour, minute and day/night messages)
             int hour = 12; words >> hour;
             native::NativeSetClockHour(hour);
+        } else if (command == "citydetail") {   // citydetail [N]: the city detail preference (N 1..3: set, as the Graphics options do; read at the next city load) and the lot props and flora standing
+            int preference = -1; if (!(words >> preference)) preference = -1;
+            native::NativeCityDetailCommand(preference);
         } else if (command == "propdev") {   // propdev: the prop developer's lists (night lights, timed, seasonal, power, signs)
             native::NativePropDeveloperReport();
         } else if (command == "animated") {   // animated [N]: the animation coordinator and the first N ticking props' frames
