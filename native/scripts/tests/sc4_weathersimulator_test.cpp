@@ -5,6 +5,7 @@
 // against hand-computed values: the seasonal cosine curves, the wind-edge choice and its gaussian rotation,
 // the daily wind interpolation, the temperature quantisation and in-place averaging, the weekly random walk
 // and its completion message, the water-area moderation and the moisture-grid rebuild.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -610,15 +611,23 @@ int main() {
         for (const auto& column : w->MoistureMap())
             for (std::uint8_t v : column) CHECK(v == 128);
 
-        // A water strip on the west (weather cells 0..5): deep water stays 0xff, far land stays 128 and the
-        // shore is in between.
+        // A water strip on the west (weather cells 0..5). With 2 x 2 standard cells per weather cell the original
+        // (i386 0x000a983d) writes the water flag into the moisture grid, not into the work grid, so the additions
+        // and the blur see dry land everywhere and the whole updated rectangle comes out 128.
         for (int x = 0; x < 12; ++x)
             for (int z = 0; z < 128; ++z) moistureHost.terrain.Water(x, z) = true;
         w->SimulateMoisture(WeatherRect{0, 0, 64, 64});
-        CHECK(w->MoistureMap()[1][30] == 255);
-        CHECK(w->MoistureMap()[0][0] == 255);
+        CHECK(w->MoistureMap()[1][30] == 128);
+        CHECK(w->MoistureMap()[0][0] == 128);
         CHECK(w->MoistureMap()[30][30] == 128);
-        CHECK(w->MoistureMap()[6][30] > 128 && w->MoistureMap()[6][30] < 255);
+        CHECK(w->MoistureMap()[6][30] == 128);
+        // A partial update leaves the cells outside its rectangle with the sampled flag: 0xff on the water
+        // cells of the sampling area (rectangle + 4), the manual value (0) elsewhere in it.
+        w->SimulateMoisture(WeatherRect{8, 8, 16, 16});
+        CHECK(w->MoistureMap()[4][10] == 255);    // sampled (x 4 >= 8 - 4), water, outside the rectangle
+        CHECK(w->MoistureMap()[6][10] == 0);      // sampled, dry
+        CHECK(w->MoistureMap()[10][10] == 128);   // inside: the blur
+        CHECK(w->MoistureMap()[2][10] == 128);    // outside the sampling area: untouched
 
         // A sharp peak on an otherwise flat field takes the wind/rain branch: the fake normal (1,0,0)
         // dotted with the (1,0)-ish wind gives the maximum rain subtraction, so the peak is drier.
@@ -650,6 +659,26 @@ int main() {
         w->SimulateMoisture(WeatherRect{0, 0, 64, 64});
         CHECK(w->MoistureMap()[1][30] == 255);
         CHECK(w->MoistureMap()[40][40] == 128);
+
+        // The 1-4-6-4-1 column pass at the grid's edge: ReflectTails (i386 0x0062f012) mirrors about the edge cell
+        // (buffer[0] = data 2, buffer[1] = data 1). Flat dry land, humidity 128, manual moisture 100 on row 0 and
+        // 40 on row 1: the work rows are 228, 168, 128, 128, ...; by hand
+        //   x 0: (128 + 128 + 8 + (168 + 168) * 4 + 228 * 6) >> 4 = 186   (a clamped edge gave 192)
+        //   x 1: (168 + 128 + 8 + (228 + 128) * 4 + 168 * 6) >> 4 = 171
+        //   x 2: (228 + 128 + 8 + (168 + 128) * 4 + 128 * 6) >> 4 = 144
+        //   x 3: (168 + 128 + 8 + (128 + 128) * 4 + 128 * 6) >> 4 = 131
+        for (int x = 0; x < 128; ++x)
+            for (int z = 0; z < 128; ++z) flatHost.terrain.Water(x, z) = false;
+        for (auto& column : w->ManualMoistureMap()) std::fill(column.begin(), column.end(), std::uint8_t{0});
+        std::fill(w->ManualMoistureMap()[0].begin(), w->ManualMoistureMap()[0].end(), std::uint8_t{100});
+        std::fill(w->ManualMoistureMap()[1].begin(), w->ManualMoistureMap()[1].end(), std::uint8_t{40});
+        w->SimulateMoisture(WeatherRect{0, 0, 1000, 1000});
+        CHECK(w->MoistureMap()[0][30] == 186);
+        CHECK(w->MoistureMap()[1][30] == 171);
+        CHECK(w->MoistureMap()[2][30] == 144);
+        CHECK(w->MoistureMap()[3][30] == 131);
+        CHECK(w->MoistureMap()[10][30] == 128);
+        CHECK(w->MoistureMap()[0][0] == 186);   // the row pass leaves a constant row as it is, corners included
         Destroy(w);
     }
 

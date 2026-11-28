@@ -721,176 +721,180 @@ void cSC4WeatherSimulator::CalculateSeaTemperatureModeration(const std::vector<c
 // moisture simulation
 // ---------------------------------------------------------------------------------------------------
 
-// @ 0x1000e51ee (4,048 bytes).
-//
-// PARTIAL: the control flow is recovered, but the original's two separable blurs work on shared stack
-// buffers whose edges are reflected/shifted with hand-rolled memmove loops (0x1000e5712..0x1000e5997 and
-// 0x1000e5e7e..0x1000e60df). The decompiler collapsed those into register shuffles, so the port uses the
-// equivalent clamped/mirrored passes described in the comments; values two cells from a partial update's
-// border can therefore differ. Everything else follows the binary:
-//   * sample the terrain over the rectangle grown by four cells (mean altitude per weather cell, or
-//     GetAltitudes when one standard cell is one weather cell) and mark water cells 0xff;
-//   * smooth the altitudes with a separable 1-2-1 kernel (clamped at the sampling border);
-//   * per non-water cell, add either the humidity value (plus the extra moisture when the cell is a sharp
-//     local peak) or, on slopes exposed to the wind, the humidity minus the wind direction dotted with the
-//     vertex normal times the wind/rain factor, averaged over the standard cells of the weather cell;
-//   * blur the result with a separable 1-4-6-4-1 kernel and store it into the moisture grid.
+// @ 0x1000e51ee (4,048 bytes); ported from the i386 build (0x000a91ce, scalar SSE), whose buffer code is plain:
+//   * clamp the rectangle to the moisture grid and grow it by 2 (the blur area) and by 4 (the sampling area);
+//   * sample the terrain over the sampling area: one standard cell per weather cell asks GetAltitudes per
+//     column and fills the work grid (manual moisture, 0xff on water) over the blur area; otherwise the heights
+//     are the sums over the standard cells and the manual value (0xff on water) is written straight into the
+//     MOISTURE grid over the sampling area while the work grid stays zero (kept as the binary has it);
+//   * smooth the heights with a separable 1-2-1 kernel through one shared line buffer (ReflectTails mirrors
+//     its ends; both passes reflect with the row count); the first pass fills every column of each row;
+//   * per non-water cell of the blur area, add the humidity value (the peak value on a sharp local peak) or,
+//     on slopes facing the wind (GetAmbientWind: direction times speed), the humidity minus the wind dotted
+//     with the vertex normal times the scalar, averaged over the standard cells (unsigned, rounded);
+//   * blur with a separable 1-4-6-4-1 kernel through one shared byte buffer: rows in place over the inner
+//     columns, then the columns into the moisture grid over the inner rectangle; then the update message.
+namespace {
+// (anonymous namespace)::ReflectTails<T>(buffer, count, pad) (i386 0x0062efc0 / 0x0062f012): the data sits at
+// buffer[pad .. pad + count - 1]; both ends are mirrored about their outermost element.
+template <typename T>
+void ReflectTails(T* buffer, int count, int pad) {
+    for (int i = 0; i < pad; ++i) buffer[i] = buffer[2 * pad - i];
+    for (int j = 0; j < pad; ++j) buffer[count + pad + j] = buffer[count + pad - 2 - j];
+}
+}  // namespace
+
 void cSC4WeatherSimulator::SimulateMoisture(const WeatherRect& rect) {
     IWeatherTerrain* terrain = terrain_;
     if (!terrain) return;
+    (void)terrain->CellCountX();   // the original asks both counts first and drops the answers
+    (void)terrain->CellCountZ();
     const int rows = static_cast<int>(moistureMap_.size());
     const int cols = rows > 0 ? static_cast<int>(moistureMap_[0].size()) : 0;
     if (rows <= 0 || cols <= 0) return;
-    const int standardCells = standardCellsPerCellX_ * standardCellsPerCellZ_;
-    const int standardX = standardCellsPerCellX_ > 0 ? standardCellsPerCellX_ : 1;
-    const int standardZ = standardCellsPerCellZ_ > 0 ? standardCellsPerCellZ_ : 1;
 
-    const int x0 = std::max(rect.left, 0);
-    const int z0 = std::max(rect.top, 0);
-    const int x1 = std::min(rect.right, rows);
-    const int z1 = std::min(rect.bottom, cols);
-    if (x0 >= x1 || z0 >= z1) return;
-    // Blurring area (±2) and sampling area (±4).
-    const int xa = std::max(x0 - 2, 0), za = std::max(z0 - 2, 0);
-    const int xb = std::min(x1 + 2, rows), zb = std::min(z1 + 2, cols);
-    const int xs = std::max(x0 - 4, 0), zs = std::max(z0 - 4, 0);
-    const int xe = std::min(x1 + 4, rows), ze = std::min(z1 + 4, cols);
+    const int x0 = rect.left < 1 ? 0 : rect.left;
+    const int z0 = rect.top < 1 ? 0 : rect.top;
+    const int x1 = rect.right < rows ? rect.right : rows;
+    const int z1 = rect.bottom < cols ? rect.bottom : cols;
+    const int xa = x0 - 2 < 1 ? 0 : x0 - 2, za = z0 - 2 < 1 ? 0 : z0 - 2;
+    const int xb = x1 + 2 < rows ? x1 + 2 : rows, zb = z1 + 2 < cols ? z1 + 2 : cols;
+    const int xs = x0 - 4 < 1 ? 0 : x0 - 4, zs = z0 - 4 < 1 ? 0 : z0 - 4;
+    const int xe = x1 + 4 < rows ? x1 + 4 : rows, ze = z1 + 4 < cols ? z1 + 4 : cols;
+    const unsigned standardX = static_cast<unsigned>(standardCellsPerCellX_);
+    const unsigned standardZ = static_cast<unsigned>(standardCellsPerCellZ_);
+    const unsigned standardCells = standardX * standardZ;
+    if (standardCells == 0) return;   // the original divides by it
+    const float inverseCells = 1.0f / static_cast<float>(static_cast<int>(standardCells));
 
-    const auto index = [cols](int x, int z) { return static_cast<std::size_t>(x) * static_cast<std::size_t>(cols) + static_cast<std::size_t>(z); };
-    std::vector<float> heights(static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols), 0.0f);
-    std::vector<float> smoothed(heights.size(), 0.0f);
-    std::vector<std::uint8_t> work(heights.size(), 0);
+    const std::size_t size = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
+    const auto index = [cols](int x, int z) {
+        return static_cast<std::size_t>(x) * static_cast<std::size_t>(cols) + static_cast<std::size_t>(z);
+    };
+    std::vector<float> heights(size, 0.0f);
+    std::vector<float> smoothed(size, 0.0f);
+    std::vector<std::uint8_t> work(size, 0);
 
-    // ---- sample the terrain (the heights are the *sums* over the standard cells) --------------------
+    // ---- sample the terrain ---------------------------------------------------------------------------
     if (standardCells == 1) {
-        // One standard cell per weather cell: the original asks GetAltitudes for each column and then
-        // fills the work grid over the blurring area (±2) only.
-        for (int x = xs; x < xe; ++x)
-            terrain->GetAltitudes(x, zs, x, ze - 1, &heights[index(x, zs)], 1, 1);
+        for (int x = xs; x < xe; ++x) terrain->GetAltitudes(x, zs, x, ze - 1, &heights[index(x, zs)], 1, 1);
         for (int x = xa; x < xb; ++x) {
+            const std::vector<std::uint8_t>& manual = manualMoisture_[static_cast<std::size_t>(x)];
             for (int z = za; z < zb; ++z) {
-                work[index(x, z)] = terrain->CellHasWater(x, z)
-                                        ? 0xff
-                                        : manualMoisture_[static_cast<std::size_t>(x)][static_cast<std::size_t>(z)];
+                std::uint8_t value = manual[static_cast<std::size_t>(z)];
+                if (terrain->CellHasWater(x, z)) value = 0xff;
+                work[index(x, z)] = value;
             }
         }
     } else {
         for (int x = xs; x < xe; ++x) {
+            std::vector<std::uint8_t>& moisture = moistureMap_[static_cast<std::size_t>(x)];
+            const std::vector<std::uint8_t>& manual = manualMoisture_[static_cast<std::size_t>(x)];
             for (int z = zs; z < ze; ++z) {
-                std::uint8_t base = manualMoisture_[static_cast<std::size_t>(x)][static_cast<std::size_t>(z)];
+                std::uint8_t value = manual[static_cast<std::size_t>(z)];
                 float sum = 0.0f;
-                for (int sx = 0; sx < standardX; ++sx) {
-                    for (int sz = 0; sz < standardZ; ++sz) {
-                        const int cx = x * standardX + sx;
-                        const int cz = z * standardZ + sz;
-                        sum += terrain->AltitudeAtVertex(cx, cz);
-                        if (terrain->CellHasWater(cx, cz)) base = 0xff;
+                for (unsigned sx = 0; sx < standardX; ++sx) {
+                    for (unsigned sz = 0; sz < standardZ; ++sz) {
+                        const int cx = static_cast<int>(sx + static_cast<unsigned>(x) * standardX);
+                        const int cz = static_cast<int>(sz + static_cast<unsigned>(z) * standardZ);
+                        sum = sum + terrain->AltitudeAtVertex(cx, cz);
+                        if (terrain->CellHasWater(cx, cz)) value = 0xff;
                     }
                 }
                 heights[index(x, z)] = sum;
-                work[index(x, z)] = base;
+                moisture[static_cast<std::size_t>(z)] = value;   // i386 0x000a983d: the moisture grid, not the work grid
             }
         }
     }
 
-    // ---- smooth the altitudes: separable 1-2-1, normalised by 1/standardCells and 1/16 -----------------
+    // ---- smooth the heights: separable 1-2-1 through one line buffer ----------------------------------
     {
-        std::vector<float> row(static_cast<std::size_t>(std::max(rows, cols) + 2), 0.0f);
-        const int width = std::max(1, zb - za);
+        std::vector<float> line(static_cast<std::size_t>((rows < cols ? cols : rows) + 2), 0.0f);
+        float* buffer = line.data();
         for (int x = xs; x < xe; ++x) {
-            for (int z = za; z < zb; ++z) row[static_cast<std::size_t>(z - za + 1)] = heights[index(x, z)];
-            row[0] = row[1];
-            row[static_cast<std::size_t>(width + 1)] = row[static_cast<std::size_t>(width)];
-            for (int z = za; z < zb; ++z) {
-                const auto i = static_cast<std::size_t>(z - za);
-                smoothed[index(x, z)] = (row[i] + 2.0f * row[i + 1] + row[i + 2]);
+            std::memmove(buffer + zs + 1, &heights[index(x, zs)], static_cast<std::size_t>(ze - zs) * sizeof(float));
+            ReflectTails(buffer, rows, 1);
+            for (int z = 0; z < cols; ++z) {
+                smoothed[index(x, z)] = (buffer[z] + buffer[z + 2]) + (buffer[z + 1] + buffer[z + 1]);
             }
         }
-        const int height = std::max(1, xb - xa);
-        const float factor = (1.0f / static_cast<float>(standardCells)) * 0.0625f;
-        for (int z = za; z < zb; ++z) {
-            for (int x = xa; x < xb; ++x) row[static_cast<std::size_t>(x - xa + 1)] = smoothed[index(x, z)];
-            row[0] = row[1];
-            row[static_cast<std::size_t>(height + 1)] = row[static_cast<std::size_t>(height)];
-            for (int x = xa; x < xb; ++x) {
-                const auto i = static_cast<std::size_t>(x - xa);
-                smoothed[index(x, z)] = ((row[i] + 2.0f * row[i + 1] + row[i + 2]) * factor);
+        const float factor = inverseCells * 0.0625f;
+        for (int z = zs; z < ze; ++z) {
+            for (int x = xs; x < xe; ++x) buffer[x + 1] = smoothed[index(x, z)];
+            ReflectTails(buffer, rows, 1);
+            for (int x = xs; x < xe; ++x) {
+                smoothed[index(x, z)] = ((buffer[x] + buffer[x + 2]) + (buffer[x + 1] + buffer[x + 1])) * factor;
             }
         }
     }
 
     // ---- per-cell moisture additions --------------------------------------------------------------
-    const int baseHumidityByte = RoundToInt(humidity_ * 255.0f);
-    const int plainValue = ClampByte(baseHumidityByte);
-    const int extraValue = ClampByte(baseHumidityByte + RoundToInt(peakExtraMoisture_ * 255.0f));
-    float windDirectionX = windDirection_.x;
-    float windDirectionZ = windDirection_.y;
-    const float baseFloat = static_cast<float>(baseHumidityByte);
-    const int half = standardCells >> 1;
-    for (int x = xs; x < xe; ++x) {
-        for (int z = zs; z < ze; ++z) {
-            std::uint8_t flag = work[index(x, z)];
-            if (flag == 0xff) continue;
-            const float centre = smoothed[index(x, z)];
-            const int xm = x == 0 ? 0 : x - 1;
-            const int xp = x >= rows - 1 ? x : x + 1;
-            const int zm = z == 0 ? 0 : z - 1;
-            const int zp = z >= cols - 1 ? z : z + 1;
-            const float lapX = (smoothed[index(xm, z)] + smoothed[index(xp, z)]) - (centre + centre);
-            const float lapZ = (smoothed[index(x, zm)] + smoothed[index(x, zp)]) - (centre + centre);
-            const float raw = heights[index(x, z)];
+    const int plainValue = RoundToInt(humidity_ * 255.0f);   // not clamped
+    int extraValue = RoundToInt(255.0f * peakExtraMoisture_) + plainValue;
+    if (!(extraValue < 0x100)) extraValue = 0xff;
+    if (extraValue < 1) extraValue = 0;
+    float wind[2] = {0.0f, 0.0f};
+    GetAmbientWind(wind);   // vslot 0x58: the direction times the speed
+    const float plainFloat = static_cast<float>(plainValue);
+    for (int x = xa; x < xb; ++x) {
+        const std::size_t previous = x == 0 ? 0 : static_cast<std::size_t>(x - 1) * static_cast<std::size_t>(cols);
+        const std::size_t current = index(x, 0);
+        const std::size_t next = x < rows - 1 ? static_cast<std::size_t>(x + 1) * static_cast<std::size_t>(cols) : current;
+        for (int z = za; z < zb; ++z) {
+            std::uint8_t& cell = work[current + static_cast<std::size_t>(z)];
+            if (cell == 0xff) continue;
+            const float up = smoothed[previous + static_cast<std::size_t>(z)];
+            const float down = smoothed[next + static_cast<std::size_t>(z)];
+            const float left = smoothed[current + static_cast<std::size_t>(z == 0 ? 0 : z - 1)];
+            const float right = smoothed[current + static_cast<std::size_t>(z < cols - 1 ? z + 1 : z)];
+            const float centre = smoothed[current + static_cast<std::size_t>(z)];
+            const float raw = heights[current + static_cast<std::size_t>(z)];
+            const float twice = centre * -2.0f;
+            const float lapX = (up + down) + twice;
+            const float lapZ = twice + (left + right);
             int sum = 0;
-            for (int sx = 0; sx < standardX; ++sx) {
-                for (int sz = 0; sz < standardZ; ++sz) {
-                    int value;
-                    if (raw <= centre || (lapZ >= 0.0f && lapX >= 0.0f)) {
-                        value = plainValue;
-                        if ((lapZ + lapX) > peakThreshold_) value = extraValue;
-                        if (lapX <= 0.0f) value = plainValue;
-                        if (lapZ <= 0.0f) value = plainValue;
+            for (unsigned sx = 0; sx < standardX; ++sx) {
+                for (unsigned sz = 0; sz < standardZ; ++sz) {
+                    if ((!(0.0f > lapX) && !(0.0f > lapZ)) || !(raw > centre)) {
+                        const float both = lapX + lapZ;
+                        if (both > peakThreshold_ && lapX > 0.0f && lapZ > 0.0f) sum += extraValue;
+                        else sum += plainValue;
                     } else {
                         float normal[3] = {0.0f, 0.0f, 0.0f};
-                        terrain->VertexNormal(x * standardX + sx, z * standardZ + sz, normal);
-                        const float dot = windDirectionX * normal[0] + windDirectionZ * normal[2];
-                        value = ClampByte(RoundToInt(baseFloat - dot * moistureScalar_));
+                        terrain->VertexNormal(static_cast<int>(sx + static_cast<unsigned>(x) * standardX),
+                                              static_cast<int>(sz + static_cast<unsigned>(z) * standardZ), normal);
+                        float dot = wind[0] * normal[0] + 0.0f * normal[1];
+                        dot = dot + wind[1] * normal[2];
+                        int value = RoundToInt(plainFloat - dot * moistureScalar_);
+                        if ((value & ~0xff) != 0) value = ~(value >> 31);
+                        sum += value & 0xff;
                     }
-                    sum += value;
                 }
             }
-            const int updated = static_cast<int>(flag) + (sum + half) / standardCells;
-            work[index(x, z)] = ClampByte(updated);
+            const int updated = static_cast<int>((standardCells >> 1) + static_cast<unsigned>(sum)) / standardCells +
+                                cell;
+            cell = static_cast<std::uint8_t>(updated < 0x100 ? updated : 0xff);
         }
     }
 
-    // ---- 1-4-6-4-1 blur into the moisture grid -----------------------------------------------------
+    // ---- 1-4-6-4-1 blur through one byte buffer ----------------------------------------------------
     {
-        std::vector<std::uint8_t> line(static_cast<std::size_t>(std::max(rows, cols) + 5), 0);
-        const auto kernel = [&line](std::size_t i) {
-            const std::uint32_t v = static_cast<std::uint32_t>(line[i]) + 4u * line[i + 1] + 6u * line[i + 2] +
-                                    4u * line[i + 3] + line[i + 4];
-            return static_cast<std::uint8_t>((v + 8u) >> 4);
+        std::vector<std::uint8_t> line(static_cast<std::size_t>((rows < cols ? cols : rows) + 4), 0);
+        std::uint8_t* buffer = line.data();
+        const auto kernel = [](const std::uint8_t* p) {
+            return static_cast<std::uint8_t>((p[0] + p[4] + 8 + (p[1] + p[3]) * 4 + p[2] * 6) >> 4);
         };
-        std::vector<std::uint8_t> mid(work.size(), 0);
-        const int width = std::max(1, zb - za);
         for (int x = xa; x < xb; ++x) {
-            for (int z = za; z < zb; ++z) line[static_cast<std::size_t>(z - za + 2)] = work[index(x, z)];
-            line[0] = line[2];
-            line[1] = line[3];
-            line[static_cast<std::size_t>(width + 2)] = line[static_cast<std::size_t>(width + 1)];
-            line[static_cast<std::size_t>(width + 3)] = line[static_cast<std::size_t>(width + 1)];
-            for (int z = za; z < zb; ++z) mid[index(x, z)] = kernel(static_cast<std::size_t>(z - za));
+            std::uint8_t* row = &work[index(x, 0)];
+            std::memmove(buffer + za + 2, row + za, static_cast<std::size_t>(zb - za));
+            ReflectTails(buffer, cols, 2);
+            for (int z = z0; z < z1; ++z) row[z] = kernel(buffer + z);
         }
-        const int height = std::max(1, xb - xa);
-        for (int z = za; z < zb; ++z) {
-            for (int x = xa; x < xb; ++x) line[static_cast<std::size_t>(x - xa + 2)] = mid[index(x, z)];
-            line[0] = line[2];
-            line[1] = line[3];
-            line[static_cast<std::size_t>(height + 2)] = line[static_cast<std::size_t>(height + 1)];
-            line[static_cast<std::size_t>(height + 3)] = line[static_cast<std::size_t>(height + 1)];
-            for (int x = xa; x < xb; ++x) {
-                if (x < x0 || x >= x1 || z < z0 || z >= z1) continue;
-                moistureMap_[static_cast<std::size_t>(x)][static_cast<std::size_t>(z)] =
-                    kernel(static_cast<std::size_t>(x - xa));
+        for (int z = z0; z < z1; ++z) {
+            for (int x = xa; x < xb; ++x) buffer[x + 2] = work[index(x, z)];
+            ReflectTails(buffer, rows, 2);
+            for (int x = x0; x < x1; ++x) {
+                moistureMap_[static_cast<std::size_t>(x)][static_cast<std::size_t>(z)] = kernel(buffer + x);
             }
         }
     }

@@ -224,7 +224,7 @@ public:
     std::uint32_t GetMoistureType(float x, float z);                   // 0x1000e4a62 (value >> 4)
     void SetManualMoistureAddition(float x, float z, float x2, float z2, float value);   // 0x1000e4a74
     void UpdateMoisture(const WeatherRect& rect);                     // 0x1000e623e
-    void SimulateMoisture(const WeatherRect& rect);                   // 0x1000e51ee (PARTIAL)
+    void SimulateMoisture(const WeatherRect& rect);                   // 0x1000e51ee
 
     // ---- simulation steps -----------------------------------------------------------------------
     void GenerateMoistureVariation();                    // 0x1000e3e1c
