@@ -970,3 +970,9 @@ src/app/NativeAudioAmbience.cpp
 src/gz/FileSystem.cpp
 src/sc4/TrainJunctionView.cpp
 src/app/NativeTrainJunctionView.cpp
+src/sndsys/SndArena.cpp
+src/sndsys/SndData.cpp
+src/sndsys/SndMem.cpp
+src/sndsys/SndSysCore.cpp
+src/sndsys/SndBank.cpp
+src/sndsys/SndDecode.cpp
