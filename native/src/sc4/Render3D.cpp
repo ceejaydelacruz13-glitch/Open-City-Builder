@@ -2347,7 +2347,7 @@ void cSC43DRender::ClearViewport(bool clearDepth) {
         drawContext_->EnableDepthTestFlag(true);
         drawContext_->SetDepthFunc(3);
     }
-    Set2DCameraView();
+    Set3DCameraView();   // i386 0x005086ba vslot 0x60: the blocks are ground-plane (world) positions
     viewUtilities_->GetDrawFrustumGroundPlanePositions(ground, ground + 2, ground + 4, ground + 6);
     SC4GeometryUtilities::GetBoundingBoxOfVertices2D(reinterpret_cast<const float(*)[2]>(ground), 4, boxMin, boxMax);
     if (!(boxMin[0] < 0.0f || clearDepth || citySizeX_ < boxMax[0]) &&
@@ -2373,17 +2373,18 @@ void cSC43DRender::ClearViewport(bool clearDepth) {
         {0.0f, 0.0f, 0.0f, 1.0f, 1.0f},
     };
     mpGDriver->InterleavedArrays(kVertexFormatV3fT2f, 0x14, vertices);
-    float blockMin[2] = {};
-    float blockMax[2] = {};
+    // ground-plane points (x, y, z): the x and z of each are rounded to the block grid (i386 0x005088b9..0x0050891b)
+    float blockMin[3] = {};
+    float blockMax[3] = {};
     viewUtilities_->GetGroundPlaneVisibleAreaRectangle(nullptr, nullptr, blockMin, blockMax);
     blockMin[0] = SC4ViewUtilities::RoundDownToNearestBlockBoundary(blockMin[0], block);
-    blockMin[1] = SC4ViewUtilities::RoundDownToNearestBlockBoundary(blockMin[1], block);
+    blockMin[2] = SC4ViewUtilities::RoundDownToNearestBlockBoundary(blockMin[2], block);
     blockMax[0] = SC4ViewUtilities::RoundUpToNearestBlockBoundary(blockMax[0], block);
-    blockMax[1] = SC4ViewUtilities::RoundUpToNearestBlockBoundary(blockMax[1], block);
+    blockMax[2] = SC4ViewUtilities::RoundUpToNearestBlockBoundary(blockMax[2], block);
     const int beginX = static_cast<int>(blockMin[0]);
     const int endX = static_cast<int>(blockMax[0]);
-    const int beginZ = static_cast<int>(blockMin[1]);
-    const int endZ = static_cast<int>(blockMax[1]);
+    const int beginZ = static_cast<int>(blockMin[2]);
+    const int endZ = static_cast<int>(blockMax[2]);
     for (int x = beginX; x < endX; x += block) {
         for (int z = beginZ; z < endZ; z += block) {
             // Only the border blocks are repainted unless the caller forced a depth clear; the interior is already
