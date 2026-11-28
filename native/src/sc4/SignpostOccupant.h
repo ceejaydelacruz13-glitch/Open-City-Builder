@@ -42,11 +42,6 @@
 //  * Read skips an extra u32 for version 1 records and ignores the record version otherwise.
 //  * Init stores the class id 0xab72fbb3 as the prop type (the prop type is not a kOccupantTypeProp value).
 //
-// PARTIAL: RebuildModel's second pick box (+0x190) and the last leg of its vectorised bounds block
-// (0x10070fde1..0x10070fed2) could not be decoded bit-for-bit (the compiler packed the corner coordinates across
-// vector lanes); the port computes both pick boxes as the axis-aligned boxes of the rotated sign / post
-// rectangles. Everything else in RebuildModel (sizes, all 11 static quads with their texture coordinates, the
-// glyph quads, the camera-facing yaw composition and the local / world bounds) is decoded from the disassembly.
 #pragma once
 #include <cstdint>
 #include <vector>

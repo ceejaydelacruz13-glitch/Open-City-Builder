@@ -138,11 +138,9 @@ void cSC4SignpostOccupant::LoadTextures() {
     if (g_host) g_host->StringToGlyphTextureArray(kSignpostFontId, text_, glyphTextures_);
 }
 
-// 0x10070ed0c
-//
-// PARTIAL: the second pick box and the tail of the vectorised bounds block are a geometric reconstruction (see the
-// header). Everything below is in the original's local space (the billboard is flat: z = 0) and is rotated into the
-// world by RebuildModel's own yaw composition, which is why the bounds come out of WorldBoxesFromTransform.
+// 0x10070ed0c (i386 0x004c5ddc, scalar: the sizes, the bounds and both pick boxes are read from that build).
+// Everything below is in the original's local space (the billboard is flat: z = 0) and is rotated into the world by
+// RebuildModel's own yaw composition; each box is BoundingBoxFromPoints of two transformed opposite corners.
 void cSC4SignpostOccupant::RebuildModel() {
     ISignpostHost* host = g_host;
 
@@ -168,17 +166,23 @@ void cSC4SignpostOccupant::RebuildModel() {
     const float scale = kSignpostScaleByZoom[zoom];
     const auto units = [host](float value) { return host ? host->ViewportUnitsToWorldUnits(value) : value; };
 
-    const float boardWidth = units(static_cast<float>(textWidth)) * scale;
-    const float boardHeight = units(static_cast<float>(textHeight)) * scale;
-    const float margin = units(8.0f) * scale;
-    const float postHeight = units(64.0f) * scale;
-    const float totalHeight = 3.0f * margin + postHeight + boardHeight;   // fVar32 in the original
-    const float boardTop = totalHeight - margin;
-    const float boardBottom = boardTop - boardHeight;
-    const float postTop = boardBottom - margin;
-    const float leftInner = -boardWidth * 0.5f, rightInner = boardWidth * 0.5f;
-    const float leftOuter = leftInner - margin, rightOuter = rightInner + margin;
-    const float halfPost = margin * 0.5f;
+    // i386 0x004c5eb9..0x004c60b2: every value below in the original's order of operations.
+    const float boardWidth = units(static_cast<float>(textWidth)) * scale;    // -0x100
+    const float boardHeight = units(static_cast<float>(textHeight)) * scale;  // -0xfc
+    const float margin = units(8.0f) * scale;                                 // -0x128
+    const float postHeight = units(64.0f) * scale;                            // -0x148
+    const float margin2 = units(8.0f) * scale;                                // a fourth conversion of 8
+    const float halfPost = margin2 * 0.5f;                                    // -0xf8
+    const float totalHeight = (boardHeight + ((margin + margin) + postHeight)) + margin2;   // -0xf4
+    const float boardTop = totalHeight - margin;                              // -0xf0
+    const float boardBottom = boardTop - boardHeight;                         // -0xec
+    const float postTop = boardBottom - margin;                               // -0xe8
+    const float leftOuter = -(boardWidth * 0.5f + margin);                    // -0xe4
+    const float leftInner = leftOuter + margin;                               // -0xe0
+    const float rightInner = boardWidth + leftInner;                          // -0xdc
+    const float rightOuter = margin + rightInner;                             // -0xd8
+    const float postBottom = postTop - postHeight;                            // -0xd4
+    const float ground = postBottom - margin2;                                // -0xd0
 
     // ---- the vertex buffers -----------------------------------------------------------------------------
     SetQuad(textQuad_, leftInner, rightInner, boardTop, boardBottom);   // +0x1a8 (never drawn, see the header)
@@ -191,8 +195,8 @@ void cSC4SignpostOccupant::RebuildModel() {
     SetQuad(pieceQuads_[5], leftInner, rightInner, boardBottom, postTop);
     SetMirroredQuad(pieceQuads_[6], leftOuter, leftInner, boardTop, boardBottom);
     SetMirroredQuad(pieceQuads_[7], rightInner, rightOuter, boardTop, boardBottom);
-    SetQuad(pieceQuads_[8], -halfPost, halfPost, postTop, margin);
-    SetQuad(pieceQuads_[9], -halfPost, halfPost, margin, 0.0f);
+    SetQuad(pieceQuads_[8], -halfPost, halfPost, postTop, postBottom);
+    SetQuad(pieceQuads_[9], -halfPost, halfPost, postBottom, ground);
 
     const std::uint32_t boardColor = kSignpostBoardColors[GetProperties() & 1];
     backgroundQuad_[0] = SignVertexC4B{leftInner, boardTop, 0.0f, boardColor};
@@ -259,8 +263,10 @@ void cSC4SignpostOccupant::RebuildModel() {
     ++transform_.changeCounter;
 
     // ---- the bounds and pick boxes ----------------------------------------------------------------------
+    // i386 0x004c69a7: the local box, then three BoundingBoxFromPoints (0x00806ee2) of two TransformPoint'ed corners: the
+    // world bounds (+0xf8, copied into the occupant's box), the board pick box (+0x110) and the post pick box (+0x128).
     localBounds_[0] = leftOuter;
-    localBounds_[1] = 0.0f;
+    localBounds_[1] = ground;
     localBounds_[2] = 0.0f;
     localBounds_[3] = rightOuter;
     localBounds_[4] = totalHeight;
@@ -274,8 +280,10 @@ void cSC4SignpostOccupant::RebuildModel() {
                      worldBounds_[2], worldBounds_[3], worldBounds_[4], worldBounds_[5], transform_.translation[0], transform_.translation[1],
                      transform_.translation[2]);
 
-    WorldBoxesFromTransform(localBounds_, localBounds_ + 3, pickBoxes_[0], pickBoxes_[0] + 3);
-    const float postMin[3] = {-halfPost, 0.0f, 0.0f};
+    const float boardMin[3] = {leftOuter, postTop, 0.0f};
+    const float boardMax[3] = {rightOuter, totalHeight, 0.0f};
+    WorldBoxesFromTransform(boardMin, boardMax, pickBoxes_[0], pickBoxes_[0] + 3);
+    const float postMin[3] = {-halfPost, ground, 0.0f};
     const float postMax[3] = {halfPost, postTop, 0.0f};
     WorldBoxesFromTransform(postMin, postMax, pickBoxes_[1], pickBoxes_[1] + 3);
 
@@ -291,32 +299,25 @@ void cSC4SignpostOccupant::RebuildModel() {
     }
 }
 
-// The axis-aligned world box of a flat local rectangle under transform_ (0x10070fbad..0x10070fed2, reconstructed:
-// the original packs the corner coordinates across vector lanes).
+// BoundingBoxFromPoints(box, TransformPoint(a), TransformPoint(b)) (i386 0x00806ee2 / 0x0065fdcc): each corner is
+// (M * p) * scale + translation with M * p summed (x m0 + y m1) + z m2; the box takes MINSS / MAXSS of the two points
+// per axis (an unordered pair gives the second point).
 void cSC4SignpostOccupant::WorldBoxesFromTransform(const float* localMin, const float* localMax, float* outMin,
                                                    float* outMax) const {
-    float mn[3] = {3.4028235e38f, 3.4028235e38f, 3.4028235e38f};
-    float mx[3] = {-3.4028235e38f, -3.4028235e38f, -3.4028235e38f};
-    for (int corner = 0; corner < 4; ++corner) {
-        const float x = (corner & 1) ? localMax[0] : localMin[0];
-        const float y = (corner & 2) ? localMax[1] : localMin[1];
-        const float z = localMin[2];   // the billboard is flat (min z == max z == 0)
-        const float wx = transform_.rotation[0][0] * x + transform_.rotation[0][1] * y + transform_.rotation[0][2] * z +
-                         transform_.translation[0];
-        const float wy = transform_.rotation[1][0] * x + transform_.rotation[1][1] * y + transform_.rotation[1][2] * z +
-                         transform_.translation[1];
-        const float wz = transform_.rotation[2][0] * x + transform_.rotation[2][1] * y + transform_.rotation[2][2] * z +
-                         transform_.translation[2];
-        mn[0] = std::min(mn[0], wx);
-        mn[1] = std::min(mn[1], wy);
-        mn[2] = std::min(mn[2], wz);
-        mx[0] = std::max(mx[0], wx);
-        mx[1] = std::max(mx[1], wy);
-        mx[2] = std::max(mx[2], wz);
+    float a[3], b[3];
+    const float* points[2] = {localMin, localMax};
+    float* out[2] = {a, b};
+    for (int k = 0; k < 2; ++k) {
+        const float* p = points[k];
+        for (int r = 0; r < 3; ++r) {
+            float v = p[0] * transform_.rotation[r][0] + p[1] * transform_.rotation[r][1];
+            v = v + p[2] * transform_.rotation[r][2];
+            out[k][r] = v * transform_.scale + transform_.translation[r];
+        }
     }
     for (int i = 0; i < 3; ++i) {
-        outMin[i] = mn[i];
-        outMax[i] = mx[i];
+        outMin[i] = a[i] < b[i] ? a[i] : b[i];
+        outMax[i] = a[i] > b[i] ? a[i] : b[i];
     }
 }
 

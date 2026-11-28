@@ -2,6 +2,7 @@
 // picking boxes, the flag / permission gating, the messages (refresh, visibility, blink tick), the transform
 // composition and the version-2 record — driven through the class's seams (host, glyph textures, texture bindings,
 // the occupant manager) and a recording gd driver for the draw context.
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -506,6 +507,34 @@ int main() {
         sign->GetPosition(propPosition);
         CHECK_NEAR(propPosition[0], 10.0f);
         CHECK_NEAR(propPosition[2], 20.0f);
+    }
+
+    // ---- RebuildModel's sizes and boxes in the i386 order of operations (0x004c5eb9..0x004c6c0b): at 0.1 world units
+    // per viewport unit and zoom 3 (scale 1.5) the empty sign's values, worked out in single precision by hand from
+    // the asm: total height (6 + ((1.2 + 1.2) + 9.6)) + 1.2, the ground (post bottom - margin) a hair above 0, the inner
+    // board edges from the outer edge (not +-width / 2); the board pick box spans post top .. total height, the post
+    // pick box ground .. post top (the y axis is untouched by the yaw, + the translation 2) ----
+    {
+        const auto bits = [](float v) { return std::bit_cast<std::uint32_t>(v); };
+        host.zoom = 3;
+        host.worldPerViewportUnit = 0.1f;
+        sign->SetText(empty);   // the empty sign: 1 x 24 viewport units; SetText rebuilds
+        cS3DBoundingBox box;
+        sign->GetBounds(box);
+        CHECK(bits(box.min[1]) == 0x35400000u);   // ground 7.1525574e-07
+        CHECK(bits(box.max[1]) == 0x41866667u);   // total height 16.800001
+        CHECK(bits(box.min[0]) == 0xbfa33334u && bits(box.max[0]) == 0x3fa33333u);   // -1.2750001 .. 1.275
+        CHECK(bits(sign->TextQuad()[0].x) == 0xbd9999a0u);   // left inner -0.07500005
+        CHECK(bits(sign->TextQuad()[2].x) == 0x3d999994u);   // right inner 0.07499996
+        const SignVertexT2F* pieces = sign->PieceQuads();
+        CHECK(bits(pieces[8 * 4 + 1].y) == 0x3f9999a0u);    // post bottom 1.2000008 (post top - post height)
+        CHECK(bits(pieces[9 * 4 + 1].y) == 0x35400000u);    // the foot reaches the ground
+        CHECK(bits(sign->PickBox(0)[1]) == 0x414cccceu);    // board box from the post top 10.800001 (+2)
+        CHECK(bits(sign->PickBox(0)[4]) == 0x41966667u);    // .. to the total height (+2)
+        CHECK(bits(sign->PickBox(1)[1]) == 0x40000003u);    // post box from the ground (+2)
+        host.zoom = 2;
+        host.worldPerViewportUnit = 0.25f;
+        sign->SetText(text);
     }
 
     // ---- Pick: hits the sign box, misses away from it -----------------------------------------------------
