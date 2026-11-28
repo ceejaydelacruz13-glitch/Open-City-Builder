@@ -57,64 +57,123 @@ cS3DVector3 Normalize2D(const cS3DVector3& v) {
     return cS3DVector3{v.x * inverse, 0.0f, v.z * inverse};
 }
 
-// The rotation matrix of a quaternion (x, y, z, w), written into the transform's 3x3 block. This is the matrix the
-// original's inlined quaternion code produces (Movement_Pitch / Movement_Rotation).
-void SetQuaternionRotation(cS3DTransform& transform, float x, float y, float z, float w) {
-    const float xx = x * x, yy = y * y, zz = z * z;
-    const float xy = x * y, xz = x * z, yz = y * z;
-    const float wx = w * x, wy = w * y, wz = w * z;
-    transform.rotation[0][0] = 1.0f - 2.0f * (yy + zz);
-    transform.rotation[0][1] = 2.0f * (xy - wz);
-    transform.rotation[0][2] = 2.0f * (xz + wy);
-    transform.rotation[1][0] = 2.0f * (xy + wz);
-    transform.rotation[1][1] = 1.0f - 2.0f * (xx + zz);
-    transform.rotation[1][2] = 2.0f * (yz - wx);
-    transform.rotation[2][0] = 2.0f * (xz - wy);
-    transform.rotation[2][1] = 2.0f * (yz + wx);
-    transform.rotation[2][2] = 1.0f - 2.0f * (xx + yy);
-    transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformRotation);
-    ++transform.changeCounter;
+// ---- the S3D primitives the watercraft calls, as the i386 build has them (no zero guards, the original sum orders) ----
+// cross (0x0065fb68).
+cS3DVector3 Cross(const cS3DVector3& a, const cS3DVector3& b) {
+    return cS3DVector3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
-// v' = M v for the transform's row-major 3x3 block.
-cS3DVector3 TransformVector(const cS3DTransform& transform, const cS3DVector3& v) {
-    return cS3DVector3{
-        transform.rotation[0][0] * v.x + transform.rotation[0][1] * v.y + transform.rotation[0][2] * v.z,
-        transform.rotation[1][0] * v.x + transform.rotation[1][1] * v.y + transform.rotation[1][2] * v.z,
-        transform.rotation[2][0] * v.x + transform.rotation[2][1] * v.y + transform.rotation[2][2] * v.z,
-    };
+// cS3DVector3::Normalize (0x0062c712): 1 / sqrt((x x + y y) + z z) times each component.
+void NormalizeInPlace(cS3DVector3& v) {
+    const float inverse = 1.0f / std::sqrt((v.x * v.x + v.y * v.y) + v.z * v.z);
+    v.x = inverse * v.x;
+    v.y = inverse * v.y;
+    v.z = inverse * v.z;
 }
 
-void SetForwardUpRotation(cS3DTransform& transform, const cS3DVector3& forward, const cS3DVector3& up,
-                          bool withTranslation, const cS3DVector3& translation) {
-    cS3DVector3 right = Normalize(cS3DVector3{
-        up.y * forward.z - up.z * forward.y,
-        up.z * forward.x - up.x * forward.z,
-        up.x * forward.y - up.y * forward.x,
-    });
-    const cS3DVector3 up2 = cS3DVector3{
-        forward.y * right.z - forward.z * right.y,
-        forward.z * right.x - forward.x * right.z,
-        forward.x * right.y - forward.y * right.x,
-    };
-    transform.rotation[0][0] = right.x;
-    transform.rotation[1][0] = right.y;
-    transform.rotation[2][0] = right.z;
-    transform.rotation[0][1] = up2.x;
-    transform.rotation[1][1] = up2.y;
-    transform.rotation[2][1] = up2.z;
-    transform.rotation[0][2] = forward.x;
-    transform.rotation[1][2] = forward.y;
-    transform.rotation[2][2] = forward.z;
-    if (withTranslation) {
-        transform.translation[0] = translation.x;
-        transform.translation[1] = translation.y;
-        transform.translation[2] = translation.z;
-        transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation);
+// cS3DMatrix3 * cS3DVector3 (0x0062d038): row r gives (v.x m[r][0] + v.y m[r][1]) + v.z m[r][2].
+cS3DVector3 MatrixTimesVector(const float m[3][3], const cS3DVector3& v) {
+    return cS3DVector3{(v.x * m[0][0] + v.y * m[0][1]) + v.z * m[0][2],
+                       (v.x * m[1][0] + v.y * m[1][1]) + v.z * m[1][2],
+                       (v.x * m[2][0] + v.y * m[2][1]) + v.z * m[2][2]};
+}
+
+// cS3DTransform::TransformDirection (0x0063eb4a): the rotation only.
+void TransformDirectionInPlace(const cS3DTransform& t, cS3DVector3& v) { v = MatrixTimesVector(t.rotation, v); }
+
+// cS3DTransform::TransformVector (0x0062d0c2): the rotation, then the scale.
+void TransformVectorInPlace(const cS3DTransform& t, cS3DVector3& v) {
+    v = MatrixTimesVector(t.rotation, v);
+    v.x = t.scale * v.x;
+    v.y = t.scale * v.y;
+    v.z = t.scale * v.z;
+}
+
+// cS3DMatrix3::RotateY (0x0062d1f6): column 0 becomes cos col0 - sin col2, column 2 cos col2 + sin col0.
+void RotateYMatrix(float m[3][3], float radians) {
+    const float c = std::cos(radians);
+    const float s = std::sin(radians);
+    for (int r = 0; r < 3; ++r) {
+        const float c0 = m[r][0], c2 = m[r][2];
+        m[r][0] = c * c0 - s * c2;
+        m[r][2] = c2 * c + c0 * s;
     }
-    transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformRotation);
-    ++transform.changeCounter;
 }
+
+// A cS3DTransform built, made identity and RotateY'd, flags | 4 and the change counter bumped (the i386 inline pattern).
+cS3DTransform YawTransform(float radians) {
+    cS3DTransform t;
+    RotateYMatrix(t.rotation, radians);
+    t.flags = static_cast<std::uint8_t>(t.flags | nS3D::kTransformRotation);
+    ++t.changeCounter;
+    return t;
+}
+
+// cS3DMatrix3::From(axis, angle) (0x00668930): the quaternion of half angle -0.5 angle about axis / |axis|.
+void MatrixFromAxisAngle(float m[3][3], const cS3DVector3& axis, float angle) {
+    const float half = -0.5f * angle;
+    const float length = std::sqrt((axis.x * axis.x + axis.y * axis.y) + axis.z * axis.z);
+    const float inverse = 1.0f / length;   // cS3DVector3::operator/= (0x006338a2)
+    const float s = std::sin(half);
+    const float qx = s * (inverse * axis.x), qy = s * (inverse * axis.y), qz = s * (inverse * axis.z);
+    const float w = std::cos(half);
+    float yy = qy * qy; yy = yy + yy;
+    float xx = qx * qx; xx = xx + xx;
+    float zz = qz * qz; zz = zz + zz;
+    m[2][2] = (1.0f - xx) - yy;
+    m[1][1] = (1.0f - xx) - zz;
+    m[0][0] = (1.0f - yy) - zz;
+    float xz = qx * qz; xz = xz + xz;
+    float xy = qy * qx; xy = xy + xy;
+    float wx = qx * w; wx = wx + wx;
+    float yz = qy * qz; yz = yz + yz;
+    float wy = qy * w; wy = wy + wy;
+    float wz = qz * w; wz = wz + wz;
+    m[0][1] = xy + wz;
+    m[0][2] = xz - wy;
+    m[1][0] = xy - wz;
+    m[1][2] = wx + yz;
+    m[2][0] = xz + wy;
+    m[2][1] = yz - wx;
+}
+
+// A fresh identity transform with From(axis, angle), flags | 4 and the counter bumped.
+cS3DTransform AxisAngleTransform(const cS3DVector3& axis, float angle) {
+    cS3DTransform t;
+    MatrixFromAxisAngle(t.rotation, axis, angle);
+    t.flags = static_cast<std::uint8_t>(t.flags | nS3D::kTransformRotation);
+    ++t.changeCounter;
+    return t;
+}
+
+// cS3DTransform::SetRotation(forward, up) (0x00660144): f = normalized forward, r = normalized cross(up, f),
+// u = cross(f, r); the columns are (r, u, f); flags | 4 and the counter bumped. The translation is untouched.
+void SetRotationForwardUp(cS3DTransform& t, const cS3DVector3& forward, const cS3DVector3& up) {
+    cS3DVector3 f = forward;
+    NormalizeInPlace(f);
+    cS3DVector3 r = Cross(up, f);
+    NormalizeInPlace(r);
+    const cS3DVector3 u = Cross(f, r);
+    t.rotation[0][0] = r.x; t.rotation[1][0] = r.y; t.rotation[2][0] = r.z;
+    t.rotation[0][1] = u.x; t.rotation[1][1] = u.y; t.rotation[2][1] = u.z;
+    t.rotation[0][2] = f.x; t.rotation[1][2] = f.y; t.rotation[2][2] = f.z;
+    t.flags = static_cast<std::uint8_t>(t.flags | nS3D::kTransformRotation);
+    ++t.changeCounter;
+}
+
+// The sign idiom (0 > v ? -1 : 1, NaN gives 1).
+float SignOf(float v) { return 0.0f > v ? -1.0f : 1.0f; }
+
+// MINSS a, b: a < b ? a : b (NaN gives b).
+float MinSS(float a, float b) { return a < b ? a : b; }
+// MAXSS a, b: a > b ? a : b (NaN gives b).
+float MaxSS(float a, float b) { return a > b ? a : b; }
+
+// The i386 "x >= 0 or unordered ? MINSS(limit, x) : 0" step clamp.
+float StepClamp(float limit, float x) { return (x >= 0.0f || std::isnan(x)) ? MinSS(limit, x) : 0.0f; }
+
+constexpr float kDegreesPerRadian = 57.29578f;      // 0x00a709f8
+constexpr float kRadiansPerDegree = 0.017453292f;   // 0x00a70840
 
 }  // namespace
 
@@ -595,32 +654,31 @@ bool cSC4Watercraft::DoAnimationTick(std::uint32_t unknown, float milliseconds) 
     return true;
 }
 
-// @ 0x1004f9ce0.
+// @ 0x1004f9ce0 (i386 0x00388b38). A tow target ahead of the boat (occupant positions) is let go; with both triggers
+// released the speed coasts towards 0 by ms / 1000 * +0x4ec (stopping at 0 rather than reversing); then the frame,
+// capped at +0x56c, moves the boat.
 bool cSC4Watercraft::DoPlayerDriveTick(float milliseconds) {
     cSC4Automaton::DoPlayerDriveTick(milliseconds);
     if (towTarget_) {
-        const cS3DVector3 delta = towTarget_->simulatedPosition_ - simulatedPosition_;
-        const float inverse = 1.0f / Length(delta);
-        if (0.0f < simulatedOrientation_.x * delta.x * inverse + simulatedOrientation_.y * delta.y * inverse +
-                        simulatedOrientation_.z * delta.z * inverse) {
-            EndTowing();
-        }
+        const cSC4Watercraft* target = towTarget_.get();
+        cS3DVector3 delta{target->position_.x - position_.x, target->position_.y - position_.y,
+                          target->position_.z - position_.z};
+        NormalizeInPlace(delta);
+        if ((orientation_.x * delta.x + orientation_.y * delta.y) + orientation_.z * delta.z > 0.0f) EndTowing();
     }
-    tAutomataState* current = GetState();
+    tAutomataState* current = GetState();   // vslot 0xe0; the original reads the player-drive history of any state
     if (current && current->stateType == kStatePlayerDrive) {
         auto* drive = static_cast<tAutomataStatePlayerDrive*>(current);
-        if (drive->history[0] == -1.0f && drive->history[1] == -1.0f) {
-            if (speed_ != 0.0f || std::isnan(speed_)) {
-                const float sign = speed_ < 0.0f ? -1.0f : 1.0f;
-                float updated = (milliseconds / -1000.0f) * driveParameters_.brakeRate * sign + speed_;
-                const float updatedSign = updated < 0.0f ? -1.0f : 1.0f;
-                speed_ = 0.0f < updatedSign == 0.0f < sign ? updated : 0.0f;
-            }
+        if (drive->history[0] == -1.0f && drive->history[1] == -1.0f && speed_ != 0.0f) {
+            const bool positive = SignOf(speed_) > 0.0f;
+            speed_ = ((milliseconds / -1000.0f) * driveParameters_.brakeRate) * SignOf(speed_) + speed_;
+            if (positive != (SignOf(speed_) > 0.0f)) speed_ = 0.0f;
         }
     }
     if (Engine_MovementPossible()) {
-        float step = milliseconds <= driveParameters_.maxStep ? milliseconds : driveParameters_.maxStep;
-        step = milliseconds < 0.0f ? 0.0f : step;
+        const float step = (milliseconds >= 0.0f || std::isnan(milliseconds))
+                               ? MinSS(driveParameters_.maxStep, milliseconds)
+                               : 0.0f;
         Movement_PositionNew(step);
         Engine_DetectCollision();
     }
@@ -918,48 +976,58 @@ bool cSC4Watercraft::HandleExitState(const tAutomataState* state) {
 }
 
 // ---- movement helpers ------------------------------------------------------------------------------------------------
-// @ 0x1004fcea0. PARTIAL: the original composes the sideways step with a rotation of the caller's transform and then
-// steps along the composed basis; the port keeps the sideways step, the yaw composition and the resulting position,
-// but approximates the basis composition (the decompiler's SSE register pairing for the matrix rows is ambiguous).
+// @ 0x1004fcea0 (i386 0x00383920). The boat turns on a circle: the radius is the stride from the speed and turn ratios,
+// the centre sits that far to the right (turning right) or left of the heading at sea level, and the new position is
+// the centre plus the radius along the old centre-to-boat direction rotated by distance / radius about Y. `extra`
+// carries that rotation back to Movement_PositionNew; the heading itself is not touched here. The original also
+// builds a fixed -0.0412 rad yaw of the offset and a tangent from a second sea-level query; neither result is used.
 void cSC4Watercraft::Movement_PositionTurning(float milliseconds, cS3DTransform& transform, cS3DVector3& position,
                                               cS3DTransform& extra) {
-    const float horizontal = Length2D(simulatedOrientation_);
-    const float inverseHorizontal = horizontal != 0.0f ? 1.0f / horizontal : 0.0f;
-    const bool reverse = speed_ <= 0.0f;
-    const float strideBase = reverse ? driveParameters_.reverseTurnStride : driveParameters_.turnStride;
-    const float speedRatio = reverse ? std::fabs(speed_) / std::fabs(driveParameters_.minSpeed)
-                                     : speed_ / driveParameters_.maxSpeed;
-    const float turnRatio = std::fabs(turn_) / (reverse ? std::fabs(driveParameters_.minTurn)
-                                                       : driveParameters_.maxTurn);
-    const float stride = ((1.0f - turnRatio) + speedRatio + 0.5f) * strideBase;
-    if (stride == 0.0f) return;
-    const float side = (turn_ > 0.0f ? simulatedOrientation_.z : -simulatedOrientation_.z) * inverseHorizontal;
-    const float forward = (turn_ > 0.0f ? -simulatedOrientation_.x : simulatedOrientation_.x) * inverseHorizontal;
-    const float newX = simulatedPosition_.x + side * stride;
-    const float newZ = simulatedPosition_.z + forward * stride;
-    const float newY = watercraftHost_ ? watercraftHost_->TerrainHeight(newX, newZ) : simulatedPosition_.y;
-    cS3DVector3 back{simulatedPosition_.x - newX, simulatedPosition_.y - newY, simulatedPosition_.z - newZ};
-    const float backLength = Length(back);
-    if (backLength == 0.0f) return;
-    back = back * (1.0f / backLength);
-    const float angle = (milliseconds * speed_ * driveParameters_.movementScale) / stride;
-    // Rotate the caller's transform around its Y axis; a zeroed transform is reset to identity first.
-    if (extra.changeCounter != 0 || extra.flags != 0) {
-        extra = cS3DTransform{};
+    const cS3DVector3 up{0.0f, 1.0f, 0.0f};
+    cS3DVector3 right = Cross(up, simulatedOrientation_);
+    cS3DVector3 left = Cross(simulatedOrientation_, up);
+    NormalizeInPlace(right);
+    NormalizeInPlace(left);
+    float distance = milliseconds * speed_;
+    distance = distance * driveParameters_.movementScale;
+    float radius;
+    if (speed_ > 0.0f) {
+        float ratio = speed_ / driveParameters_.maxSpeed + 0.5f;
+        ratio = (1.0f - std::fabs(turn_) / driveParameters_.maxTurn) + ratio;
+        radius = ratio * driveParameters_.turnStride;
+    } else {
+        float ratio = std::fabs(speed_) / std::fabs(driveParameters_.minSpeed) + 0.5f;
+        ratio = (1.0f - std::fabs(turn_) / std::fabs(driveParameters_.minTurn)) + ratio;
+        radius = ratio * driveParameters_.reverseTurnStride;
     }
-    extra.flags = 0;
-    const float half = -0.5f * angle;
-    const float s = std::sin(half), c = std::cos(half);
-    SetQuaternionRotation(extra, 0.0f, s, 0.0f, c);
-    // Compose the boat's heading with that rotation, then take a step back along the new basis.
-    simulatedOrientation_ = Normalize(TransformVector(extra, simulatedOrientation_));
-    const float stepScale = std::fabs(milliseconds * speed_) * driveParameters_.movementScale;
-    const float step = stepScale < backLength ? stepScale : backLength;
-    position = cS3DVector3{newX + simulatedOrientation_.x * step, newY + simulatedOrientation_.y * step,
-                           newZ + simulatedOrientation_.z * step};
-    transform.translation[0] = position.x;
-    transform.translation[1] = position.y;
-    transform.translation[2] = position.z;
+    const cS3DVector3& side = turn_ > 0.0f ? right : left;
+    cS3DVector3 centre;
+    centre.z = radius * side.z + simulatedPosition_.z;
+    centre.y = watercraftHost_ ? watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z)
+                               : 0.0f;   // i386 0x74 GetSeaLevel (no arguments)
+    centre.x = radius * side.x + simulatedPosition_.x;
+    cS3DVector3 offset{simulatedPosition_.x - centre.x, simulatedPosition_.y - centre.y,
+                       simulatedPosition_.z - centre.z};
+    NormalizeInPlace(offset);
+    float angle = distance / radius;
+    if (!(turn_ > 0.0f)) angle = -angle;
+    // cS3DTransform::MakeIdentity (0x0061a566) resets only a transform with flags set.
+    if (extra.flags != 0) {
+        const std::uint8_t counter = extra.changeCounter;
+        extra = cS3DTransform{};
+        extra.changeCounter = static_cast<std::uint8_t>(counter + 1);
+    }
+    RotateYMatrix(extra.rotation, angle);
+    extra.flags = static_cast<std::uint8_t>(extra.flags | nS3D::kTransformRotation);
+    ++extra.changeCounter;
+    TransformVectorInPlace(extra, offset);
+    NormalizeInPlace(offset);
+    position.x = radius * offset.x + centre.x;
+    position.y = radius * offset.y + centre.y;
+    position.z = radius * offset.z + centre.z;
+    transform.translation[0] = (position.x - simulatedPosition_.x) + simulatedPosition_.x;
+    transform.translation[1] = (position.y - simulatedPosition_.y) + simulatedPosition_.y;
+    transform.translation[2] = (position.z - simulatedPosition_.z) + simulatedPosition_.z;
     transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation);
     ++transform.changeCounter;
 }
@@ -979,53 +1047,59 @@ void cSC4Watercraft::Movement_PositionStraight(float milliseconds, cS3DTransform
     ++transform.changeCounter;
 }
 
-// @ 0x1004fda16: pitch about the heading axis by speed/maxSpeed * turn * pitchRate, clamped to +-maxPitch.
+// @ 0x1004fda16 (i386 0x00383e1a): moving forward, the pitch (speed / max speed) * turn * +0x52c becomes
+// cS3DMatrix3::From(heading, a) with a = -pitch clamped to +-maxPitch (a pitch below -maxPitch gives +maxPitch, one
+// above maxPitch gives -maxPitch).
 void cSC4Watercraft::Movement_Pitch(cS3DTransform& transform) {
-    if (!(0.0f < speed_)) return;
-    float amount = (speed_ / driveParameters_.maxSpeed) * turn_ * driveParameters_.pitchRate;
-    amount = Clamp(amount, -driveParameters_.maxPitch, driveParameters_.maxPitch);
-    const cS3DVector3 axis = Normalize(simulatedOrientation_);
-    const float half = amount * 0.5f;
-    const float s = std::sin(half), c = std::cos(half);
-    SetQuaternionRotation(transform, axis.x * s, axis.y * s, axis.z * s, c);
-}
-
-// @ 0x1004fd56c. Applies the pitch, then the roll about (dir.x, 0, -dir.z), then writes the basis
-// (right, up, forward) and adds the planing lift to the translation.
-void cSC4Watercraft::Movement_Rotation(cS3DTransform& transform) {
-    if (speed_ == 0.0f && !std::isnan(speed_)) return;
-    Movement_Pitch(transform);
-    cS3DVector3 up{transform.rotation[0][1] * transform.scale, transform.rotation[1][1] * transform.scale,
-                   transform.rotation[2][1] * transform.scale};
-    up = Normalize(up);
-    const float rollAmount = speed_ * driveParameters_.rollRate;
-    const float clampedRoll = Clamp(rollAmount, -driveParameters_.maxRoll, driveParameters_.maxRoll);
-    const float half = -0.5f * clampedRoll;
-    const float s = std::sin(half), c = std::cos(half);
-    cS3DVector3 axis{simulatedOrientation_.x, 0.0f, -simulatedOrientation_.z};
-    axis = Normalize(axis);
-    cS3DTransform roll;
-    SetQuaternionRotation(roll, axis.x * s, axis.y * s, axis.z * s, c);
-    cS3DVector3 forward = Normalize(TransformVector(roll, simulatedOrientation_));
-    const float lift = speed_ != 0.0f || std::isnan(speed_) ? driveParameters_.maxRoll * 0.5f : 0.0f;
-    SetForwardUpRotation(transform, forward, up, false, cS3DVector3{});
-    transform.translation[1] += lift;
-    transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation |
-                                                nS3D::kTransformRotation);
+    if (!(speed_ > 0.0f)) return;
+    const float amount = ((speed_ / driveParameters_.maxSpeed) * turn_) * driveParameters_.pitchRate;
+    const float limit = driveParameters_.maxPitch;
+    float angle;
+    if (-limit > amount) angle = limit;
+    else if (amount > limit) angle = -limit;
+    else angle = -amount;
+    MatrixFromAxisAngle(transform.rotation, simulatedOrientation_, angle);
+    transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformRotation);
     ++transform.changeCounter;
 }
 
-// @ 0x1004f89f0. PARTIAL: the straight path is exact; the turning path calls Movement_PositionTurning (partial) and
-// the final heading composition from the extra transform is approximated.
+// @ 0x1004fd56c (i386 0x00383ea2). Moving: the pitch, then up = the pitched (0, 1, 0), forward = the heading rolled
+// about heading x up by speed * +0x524 (0 when negative, at most +0x528), the rotation set from forward / up and the
+// translation lifted by maxRoll / 2.
+void cSC4Watercraft::Movement_Rotation(cS3DTransform& transform) {
+    const cS3DVector3 side = Cross(simulatedOrientation_, cS3DVector3{0.0f, 1.0f, 0.0f});
+    if (speed_ == 0.0f) return;
+    Movement_Pitch(transform);
+    cS3DVector3 up{0.0f, 1.0f, 0.0f};
+    TransformVectorInPlace(transform, up);
+    NormalizeInPlace(up);
+    float roll = speed_ * driveParameters_.rollRate;
+    roll = 0.0f > roll ? 0.0f : MinSS(driveParameters_.maxRoll, roll);
+    const cS3DTransform rolled = AxisAngleTransform(side, roll);
+    cS3DVector3 forward = simulatedOrientation_;
+    TransformVectorInPlace(rolled, forward);
+    NormalizeInPlace(forward);
+    float translation[3] = {transform.translation[0], transform.translation[1], transform.translation[2]};
+    if (speed_ != 0.0f) translation[1] = 0.5f * driveParameters_.maxRoll + translation[1];
+    SetRotationForwardUp(transform, forward, up);
+    transform.translation[0] = translation[0];
+    transform.translation[1] = translation[1];
+    transform.translation[2] = translation[2];
+    transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation);
+    ++transform.changeCounter;
+}
+
+// @ 0x1004f89f0 (i386 0x00384074). Clamp the turn and speed, then: no turn and some speed moves straight; a turn and
+// some speed moves on the turning circle, and only then the pre-move heading is kept and the heading turned by the
+// circle's rotation; no speed only looks the player-drive state up (vslot 0xe4, the answer is dropped).
 void cSC4Watercraft::Movement_PositionNew(const float& milliseconds) {
     cS3DTransform transform;
     cS3DVector3 position = simulatedPosition_;
     GetTransform(transform);
     turn_ = Clamp(turn_, driveParameters_.minTurn, driveParameters_.maxTurn);
     speed_ = Clamp(speed_, driveParameters_.minSpeed, driveParameters_.maxSpeed);
-    previousOrientation_ = simulatedOrientation_;   // the original copies the pre-move heading first
     if (speed_ == 0.0f || turn_ == 0.0f) {
-        if (speed_ != 0.0f || std::isnan(speed_)) {
+        if (speed_ != 0.0f) {
             Movement_PositionStraight(milliseconds, transform, position);
         } else {
             FindState(kStatePlayerDrive);   // the original looks the state up and ignores the answer
@@ -1033,11 +1107,13 @@ void cSC4Watercraft::Movement_PositionNew(const float& milliseconds) {
     } else {
         cS3DTransform extra;
         Movement_PositionTurning(milliseconds, transform, position, extra);
-        simulatedOrientation_ = Normalize(TransformVector(extra, simulatedOrientation_));
+        previousOrientation_ = simulatedOrientation_;
+        TransformDirectionInPlace(extra, simulatedOrientation_);
+        NormalizeInPlace(simulatedOrientation_);
     }
     previousPosition_ = simulatedPosition_;
     simulatedPosition_ = position;
-    if (speed_ != 0.0f || turn_ != 0.0f || std::isnan(turn_)) Movement_Rotation(transform);
+    if (speed_ != 0.0f || turn_ != 0.0f) Movement_Rotation(transform);
     SetTransform(transform);
     position_ = simulatedPosition_;
     orientation_ = simulatedOrientation_;
@@ -1063,15 +1139,14 @@ void cSC4Watercraft::Crash_RegressToPreviousLocation() {
     UpdateLighting();
 }
 
-// @ 0x1004fc3e2: true when the boat's heading is within 2 degrees of `direction` (both normalized in place in the
-// original; the port normalizes copies).
+// @ 0x1004fc3e2 (i386 0x00381ae6): true when the occupant's heading (+0x58) is within 2 degrees of `direction`. Both are
+// normalized in place first (the heading for good); the dot is clamped to [-1, 1] (NaN passes).
 bool cSC4Watercraft::Helper_OrientationCloseEnough(cS3DVector3 direction) {
-    direction = Normalize(direction);
-    simulatedOrientation_ = Normalize(simulatedOrientation_);
-    float dot = simulatedOrientation_.x * direction.x + simulatedOrientation_.y * direction.y +
-                simulatedOrientation_.z * direction.z;
-    dot = Clamp(dot, -1.0f, 1.0f);
-    return std::acos(dot) * kRadiansToDegrees < 2.0f;
+    NormalizeInPlace(direction);
+    NormalizeInPlace(orientation_);
+    float dot = (direction.x * orientation_.x + direction.y * orientation_.y) + direction.z * orientation_.z;
+    dot = (dot >= -1.0f || std::isnan(dot)) ? MinSS(1.0f, dot) : -1.0f;
+    return 2.0f > std::acos(dot) * kDegreesPerRadian;   // sfCloseDegree
 }
 
 // ---- AI location picking ---------------------------------------------------------------------------------------------
@@ -1487,185 +1562,190 @@ bool cSC4Watercraft::Engine_AIPickLocation() {
     return !lookahead_.empty();
 }
 
-// @ 0x1004f7ea0. PARTIAL: the point-advance/erase logic and the speed/turn integration are recovered, but the
-// original's two-midpoint steering (the SSE vector pairs at 0x1004f7ea0..0x1004f89ee) is approximated by steering
-// at the second lookahead midpoint; the travel-point flags/invalidations are kept.
+// @ 0x1004f7ea0 (i386 0x00389bbc). Steer the occupant's own position / heading (+0x40 / +0x58) along the lookahead:
+// the first target is the midpoint of points 0 and 1, the second the midpoint of points 1 and 2. Within 7 m of the
+// first midpoint the boat pivots towards the second (and drops point 0 once it faces it); farther out it pivots
+// towards the first while not turning, else slides straight at it on the sea level. The pivot is at most 0.1 degree
+// per millisecond, the slide at most 0.0025 m; the speed and turn targets that come out of it are reached at the
+// AI rates (+0x514 / +0x518 per millisecond). The original also converts the last point and walks every midpoint of
+// the lookahead, and crosses the heading with the up vector twice, and drops all of it (i386 0x00389c25..0x00389f2b).
 void cSC4Watercraft::Engine_AIBoatMotion(float milliseconds) {
     if (!watercraftHost_) return;
     if (lookahead_.size() < 10) {
         const bool picked = Engine_AIPickLocation();
         speed_ = 0.0f;
+        turn_ = 0.0f;
         if (!picked) return;
     }
     if (lookahead_.empty()) return;
-    if (lookahead_.size() < 2) return;
-    auto midpoint = [this](std::size_t index, float& x, float& z) {
-        float x0 = 0.0f, z0 = 0.0f, x1 = 0.0f, z1 = 0.0f;
-        watercraftHost_->CellToWorld(lookahead_[index].x, lookahead_[index].z, x0, z0);
-        watercraftHost_->CellToWorld(lookahead_[index + 1].x, lookahead_[index + 1].z, x1, z1);
-        x = (x0 + x1) * 0.5f;
-        z = (z0 + z1) * 0.5f;
-    };
-    float firstX = 0.0f, firstZ = 0.0f;
-    midpoint(0, firstX, firstZ);
-    cS3DVector3 toFirst{firstX - simulatedPosition_.x, 0.0f, firstZ - simulatedPosition_.z};
-    const float firstDistance = Length(toFirst);
-    if (firstDistance < 0.1f) {
+    if (lookahead_.size() <= 2) return;
+    float x0 = 0.0f, z0 = 0.0f, x1 = 0.0f, z1 = 0.0f, x2 = 0.0f, z2 = 0.0f;
+    watercraftHost_->CellToWorld(lookahead_[0].x, lookahead_[0].z, x0, z0);
+    watercraftHost_->CellToWorld(lookahead_[1].x, lookahead_[1].z, x1, z1);
+    watercraftHost_->CellToWorld(lookahead_[2].x, lookahead_[2].z, x2, z2);
+    const float firstX = x0 + (x1 - x0) * 0.5f;
+    const float firstZ = z0 + (z1 - z0) * 0.5f;
+    const float secondX = x1 + (x2 - x1) * 0.5f;
+    const float secondZ = z1 + (z2 - z1) * 0.5f;
+    cS3DVector3 toFirst{firstX - position_.x, 0.0f, firstZ - position_.z};
+    cS3DVector3 toSecond{secondX - position_.x, 0.0f, secondZ - position_.z};
+    const float firstDistance = std::sqrt((toFirst.x * toFirst.x + 0.0f) + toFirst.z * toFirst.z);
+    const float secondDistance = std::sqrt((toSecond.x * toSecond.x + 0.0f) + toSecond.z * toSecond.z);
+    if (firstDistance < 0.1f || 0.1f > secondDistance) {
         lookahead_.clear();
-        PushState(kWatercraftStateRemoveNow, nullptr, -1.0f, false, 0, 0, nullptr);
+        SetStateInternal(kChangeIdle);
         return;
     }
-    if (lookahead_.size() < 3) return;
-    float secondX = 0.0f, secondZ = 0.0f;
-    midpoint(1, secondX, secondZ);
-    cS3DVector3 toSecond{secondX - simulatedPosition_.x, 0.0f, secondZ - simulatedPosition_.z};
-    const float secondDistance = Length(toSecond);
-    if (secondDistance < 0.1f) {
-        lookahead_.clear();
-        PushState(kWatercraftStateRemoveNow, nullptr, -1.0f, false, 0, 0, nullptr);
-        return;
-    }
-    cS3DVector3 steerDirection = Normalize(toSecond);
-    if (firstDistance < 7.0f && Helper_OrientationCloseEnough(toFirst)) {
+    NormalizeInPlace(toSecond);
+    float targetSpeed = 0.0f;
+    float targetTurn = 0.0f;
+    if (7.0f > firstDistance && Helper_OrientationCloseEnough(toSecond)) {
         turningFlag_ = false;
-        lookahead_.erase(lookahead_.begin());
-        UpdateEffects();
-        UpdateLighting();
-        return;
-    }
-    simulatedOrientation_ = Normalize(simulatedOrientation_);
-    if (!turningFlag_) {
-        const float angle = std::acos(Clamp(simulatedOrientation_.x * steerDirection.x +
-                                                simulatedOrientation_.y * steerDirection.y +
-                                                simulatedOrientation_.z * steerDirection.z,
-                                            -1.0f, 1.0f)) * kRadiansToDegrees;
-        const float maxAngle = milliseconds * 0.1f;
-        const float applied = angle <= maxAngle ? angle : maxAngle;
-        const float crossY = simulatedOrientation_.z * steerDirection.x - simulatedOrientation_.x * steerDirection.z;
-        const float sign = crossY < 0.0f ? -1.0f : 1.0f;
-        const float rotation = sign * applied * 0.017453292f;
-        const float half = rotation * 0.5f;
-        cS3DTransform rot;
-        SetQuaternionRotation(rot, 0.0f, std::sin(half), 0.0f, std::cos(half));
-        simulatedOrientation_ = Normalize(TransformVector(rot, simulatedOrientation_));
-        turn_ = (angle * driveParameters_.maxTurn) / maxAngle;
-        if (maxAngle == 0.0f) turn_ = 0.0f;
+        if (!lookahead_.empty()) lookahead_.erase(lookahead_.begin());
     } else {
-        const float angle = std::acos(Clamp(simulatedOrientation_.x * steerDirection.x +
-                                                simulatedOrientation_.y * steerDirection.y +
-                                                simulatedOrientation_.z * steerDirection.z,
-                                            -1.0f, 1.0f)) * kRadiansToDegrees;
-        if (7.0f <= firstDistance) {
-            const float step = milliseconds * 0.0025f;
-            const float travel = firstDistance <= step ? firstDistance : step;
-            simulatedPosition_ = simulatedPosition_ + Normalize(toFirst) * travel;
-        } else if (!Helper_OrientationCloseEnough(toFirst)) {
-            turningFlag_ = true;
+        if (std::isnan(orientation_.y)) orientation_.y = 0.0f;
+        NormalizeInPlace(toFirst);
+        NormalizeInPlace(orientation_);
+        // One pivot step towards `direction`: the angle (degrees, the dot is not clamped) capped at `maxChange`, signed
+        // by the Y of heading x direction, applied as RotateY of the degrees.
+        const auto pivot = [this](const cS3DVector3& direction, float maxChange) {
+            const float dot = (orientation_.x * direction.x + orientation_.y * direction.y) + orientation_.z * direction.z;
+            const float angle = std::acos(dot) * kDegreesPerRadian;
+            const float applied = StepClamp(maxChange, angle);
+            const float rotation = SignOf(Cross(orientation_, direction).y) * applied;
+            const cS3DTransform yaw = YawTransform(rotation * kRadiansPerDegree);
+            TransformDirectionInPlace(yaw, orientation_);
+            return rotation;
+        };
+        if (!turningFlag_ && !Helper_OrientationCloseEnough(toFirst)) {
+            const float maxChange = milliseconds * 0.1f;   // sfMaxOrientationChangePerMillisecond
+            const float rotation = pivot(toFirst, maxChange);
+            const float scaled = (rotation * driveParameters_.maxTurn) / maxChange;
+            targetTurn = ((rotation >= 0.0f || std::isnan(rotation)) ? 1.0f : -1.0f) * scaled;
+        } else if (7.0f > firstDistance) {
+            if (!Helper_OrientationCloseEnough(toSecond)) {
+                turningFlag_ = true;
+                const float maxChange = milliseconds * 0.1f;
+                const float rotation = pivot(toSecond, maxChange);
+                targetTurn = (rotation * driveParameters_.maxTurn) / maxChange;
+            }
+        } else {
+            const float maxStep = milliseconds * 0.0025f;   // sfMaxPositionChangePerMillisecond
+            const float sea = watercraftHost_->TerrainHeight(position_.x, position_.z);   // i386 0x74 GetSeaLevel
+            cS3DVector3 delta{firstX - position_.x, sea - position_.y, firstZ - position_.z};
+            const float length = std::sqrt((delta.x * delta.x + delta.y * delta.y) + delta.z * delta.z);
+            const float step = StepClamp(maxStep, length);
+            NormalizeInPlace(delta);
+            delta.x = step * delta.x;
+            delta.y = step * delta.y;
+            delta.z = step * delta.z;
+            position_.x = position_.x + delta.x;
+            position_.y = position_.y + delta.y;
+            position_.z = position_.z + delta.z;
+            targetSpeed = (step * driveParameters_.maxSpeed) / maxStep;
         }
-        turn_ = 0.0f;
-        (void)angle;
+        NormalizeInPlace(orientation_);
+        const cS3DVector3 movedPosition = position_;
+        const cS3DVector3 movedOrientation = orientation_;
+        MoveTo(&movedPosition.x, &movedOrientation.x);   // vslot 0x40: sets the simulated position / heading first
+        previousPosition_ = simulatedPosition_;
+        simulatedPosition_ = position_;
+        previousOrientation_ = simulatedOrientation_;
+        simulatedOrientation_ = orientation_;
     }
-    speed_ = Clamp(speed_, driveParameters_.minSpeed, driveParameters_.maxSpeed);
-    turn_ = Clamp(turn_, driveParameters_.minTurn, driveParameters_.maxTurn);
-    (void)secondDistance;
+    // Reach the targets at the AI rates, then clamp to the drive ranges.
+    const auto approach = [milliseconds](float current, float target, float rate) {
+        const float step = milliseconds * rate;
+        if (std::fabs(target - current) > step) return current > target ? current - step : step + current;
+        return target;
+    };
+    speed_ = approach(speed_, targetSpeed, driveParameters_.aiTimeScale);
+    speed_ = driveParameters_.minSpeed > speed_ ? driveParameters_.minSpeed : MinSS(driveParameters_.maxSpeed, speed_);
+    turn_ = approach(turn_, targetTurn, driveParameters_.turnRampScale);
+    turn_ = driveParameters_.minTurn > turn_ ? driveParameters_.minTurn : MinSS(driveParameters_.maxTurn, turn_);
 }
 
 // ---- crash sequences -------------------------------------------------------------------------------------------------
-// @ 0x1004f9f4a. PARTIAL: the progress curve, the pitch/roll choice and the MoveTo/FinishMove tail are recovered;
-// the two quaternion compositions that tilt the model into the terrain use the simplified Y/X rotation below because
-// the decompiler's basis construction (0x1004fa1xx..0x1004fa4e3) is not unambiguously recoverable.
+// @ 0x1004f9f4a (i386 0x003846e6). While the roll is on and within the first half of the crash time, the boat keeps
+// sliding up the shore: when the reversed heading is more than the crash angle off the terrain normal it slows by
+// +0x53c and steps ahead onto the next cell's surface (the pitched normal as up), unless that leaves the city or the
+// surface is +0x548 or more above the boat, which ends the roll. Then the tilt: the progress follows the crash time
+// (times +0x540 while rolling in the first half, else times 2.5 * +0x540) and, below +0x540, the terrain normal is
+// turned about the previous heading by the progress and the heading about Y by this step's progress change.
 bool cSC4Watercraft::Crash_SequenceRunAground(float milliseconds) {
-    if (driveParameters_.crashStateTimer <= crashTimer_) return false;
-    if (driveParameters_.crashStateTimer * 0.5f <= crashTimer_ || !crashRollEnabled_) {
-        // fall through to the progress integration
-    } else {
-        cS3DVector3 normal{0.0f, 1.0f, 0.0f};
-        if (watercraftHost_) watercraftHost_->TerrainNormal(simulatedPosition_.x, simulatedPosition_.z, normal);
-        normal = Normalize(normal);
-        const cS3DVector3 orientation = Normalize(simulatedOrientation_);
-        const float dot = Clamp(-(normal.x * orientation.x + normal.y * orientation.y + normal.z * orientation.z),
-                                -1.0f, 1.0f);
-        if (std::acos(dot) < driveParameters_.crashAngleDegrees) {
-            crashRollEnabled_ = false;
-        } else {
-            speed_ = driveParameters_.agroundSpeedScale * speed_;
-            if (watercraftHost_) {
-                const float step = milliseconds * speed_ * driveParameters_.movementScale;
-                const float newX = simulatedPosition_.x + simulatedOrientation_.x * step;
-                const float newZ = simulatedPosition_.z + simulatedOrientation_.z * step;
-                int cellX = 0, cellZ = 0;
-                watercraftHost_->WorldToCell(newX, newZ, cellX, cellZ);
-                const bool inCity = watercraftHost_->PointInCity(newX, newZ);
-                const float cellHeight = watercraftHost_->TerrainHeightAtCell(cellX, cellZ);
-                if (!inCity ||
-                    !(std::fabs(cellHeight - simulatedPosition_.y) < driveParameters_.groundHeightTolerance)) {
-                    crashRollEnabled_ = false;
+    if (crashTimer_ >= driveParameters_.crashStateTimer) return false;
+    if (crashRollEnabled_ && driveParameters_.crashStateTimer * 0.5f > crashTimer_) {
+        bool keepRolling = false;
+        if (watercraftHost_) {
+            cS3DVector3 reversed{-simulatedOrientation_.x, -simulatedOrientation_.y, -simulatedOrientation_.z};
+            cS3DVector3 normal;
+            watercraftHost_->TerrainNormal(simulatedPosition_.x, simulatedPosition_.z, normal);   // i386 0x6c
+            NormalizeInPlace(reversed);
+            NormalizeInPlace(normal);
+            const float angle = std::acos((reversed.x * normal.x + reversed.y * normal.y) + reversed.z * normal.z);
+            if (angle > driveParameters_.crashAngleDegrees) {
+                speed_ = speed_ * driveParameters_.agroundSpeedScale;
+                cS3DTransform pitch;
+                Movement_Pitch(pitch);
+                cS3DVector3 up;
+                watercraftHost_->TerrainNormal(simulatedPosition_.x, simulatedPosition_.z, up);
+                TransformDirectionInPlace(pitch, up);
+                const float step = (milliseconds * speed_) * driveParameters_.movementScale;
+                cS3DVector3 next{step * simulatedOrientation_.x + simulatedPosition_.x,
+                                 step * simulatedOrientation_.y + simulatedPosition_.y,
+                                 step * simulatedOrientation_.z + simulatedPosition_.z};
+                if (watercraftHost_->PointInCity(next.x, next.z)) {   // i386 0x188
+                    int cellX = -1, cellZ = -1;
+                    watercraftHost_->WorldToCell(next.x, next.z, cellX, cellZ);   // i386 0x17c
+                    next.y = watercraftHost_->TerrainHeightAtCell(cellX, cellZ);  // i386 0x48 GetMaxSurfaceLevel
+                    if (driveParameters_.groundHeightTolerance > std::fabs(next.y - simulatedPosition_.y)) {
+                        cS3DTransform transform;
+                        GetTransform(transform);
+                        transform.translation[0] = next.x;
+                        transform.translation[1] = next.y;
+                        transform.translation[2] = next.z;
+                        transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation);
+                        ++transform.changeCounter;
+                        SetRotationForwardUp(transform, simulatedOrientation_, up);
+                        SetTransform(transform);
+                        previousPosition_ = simulatedPosition_;
+                        simulatedPosition_ = next;
+                        orientation_ = simulatedOrientation_;
+                        FinishMove(true, true);
+                        UpdateEffects();
+                        UpdateLighting();
+                        keepRolling = true;
+                    }
                 }
             }
         }
+        if (!keepRolling) crashRollEnabled_ = false;
     }
-    if (crashTimer_ < driveParameters_.crashStateTimer) {
-        const float half = driveParameters_.crashStateTimer * 0.5f;
-        const float rate = crashTimer_ < half && crashRollEnabled_
-                               ? driveParameters_.agroundProgressRate
-                               : driveParameters_.agroundProgressRate * 2.5f;
-        const float target = (crashTimer_ / driveParameters_.crashStateTimer) * rate;
-        const float delta = target - crashProgress_;
-        crashProgress_ += delta;
-        if (crashProgress_ < driveParameters_.agroundProgressRate * 2.5f) {
-            cS3DTransform transform;
-            GetTransform(transform);
-            const float pitch = delta * -0.5f;
-            const float halfPitch = pitch * 0.5f;
-            cS3DTransform tilt;
-            SetQuaternionRotation(tilt, std::sin(halfPitch), 0.0f, 0.0f, std::cos(halfPitch));
-            cS3DVector3 forward = Normalize(TransformVector(tilt, simulatedOrientation_));
-            cS3DVector3 up = Normalize(TransformVector(tilt, cS3DVector3{0.0f, 1.0f, 0.0f}));
-            SetForwardUpRotation(transform, forward, up, true, simulatedPosition_);
-            SetTransform(transform);
-            simulatedOrientation_ = forward;
-            position_ = simulatedPosition_;
-            FinishMove(true, true);
-            UpdateEffects();
-            UpdateLighting();
-            return true;
-        }
-    }
-    return false;
-}
-
-// @ 0x1004fab22. PARTIAL: the progress curve (0x538 cap), the roll/pitch signs and the water-level lowering are
-// recovered; the two quaternion basis compositions are simplified the same way as Crash_SequenceRunAground.
-bool cSC4Watercraft::Crash_SequenceSink() {
+    if (!(driveParameters_.crashStateTimer > crashTimer_)) return false;
+    const float ratio = crashTimer_ / driveParameters_.crashStateTimer;
+    const float rate = driveParameters_.agroundProgressRate;
+    float delta;
+    if (crashRollEnabled_ && driveParameters_.crashStateTimer * 0.5f > crashTimer_) delta = ratio * rate - crashProgress_;
+    else delta = ratio * (rate * 2.5f) - crashProgress_;
+    crashProgress_ = delta + crashProgress_;
+    if (!(rate > crashProgress_)) return false;
     cS3DTransform transform;
     GetTransform(transform);
-    const float maxProgress = driveParameters_.sinkMaxProgress;
-    const float target = (crashTimer_ / driveParameters_.crashStateTimer) * maxProgress;
-    const float delta = target - crashProgress_;
-    crashProgress_ += delta;
-    if (maxProgress <= crashProgress_) return false;
-    cS3DVector3 up = Normalize(cS3DVector3{transform.rotation[0][1], transform.rotation[1][1], transform.rotation[2][1]});
-    const float sign = crashRollSign_ ? 0.5f : -0.5f;
-    const float roll = sign * crashProgress_;
-    const float halfRoll = roll * 0.5f;
-    cS3DTransform rollTransform;
-    SetQuaternionRotation(rollTransform, 0.0f, 0.0f, std::sin(halfRoll), std::cos(halfRoll));
-    cS3DVector3 forward = Normalize(TransformVector(rollTransform, simulatedOrientation_));
-    const float pitchSign = crashPitchSign_ ? 0.5f : -0.5f;
-    const float pitch = pitchSign * crashProgress_;
-    const float halfPitch = pitch * 0.5f;
-    cS3DTransform pitchTransform;
-    SetQuaternionRotation(pitchTransform, std::sin(halfPitch), 0.0f, 0.0f, std::cos(halfPitch));
-    forward = Normalize(TransformVector(pitchTransform, forward));
-    up = Normalize(TransformVector(pitchTransform, up));
-    SetForwardUpRotation(transform, forward, up, true, simulatedPosition_);
-    if (maxProgress * 0.6f < crashProgress_ && watercraftHost_) {
-        const float level = watercraftHost_->WaterLevel(simulatedPosition_.x, simulatedPosition_.z);
-        const float terrain = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z);
-        const float drop = (crashProgress_ - maxProgress * 0.6f) / (maxProgress * 0.6f);
-        simulatedPosition_.y = terrain - drop * std::fabs(level - terrain) * 0.5f;
-        transform.translation[1] = simulatedPosition_.y;
-    }
+    cS3DVector3 forward = simulatedOrientation_;
+    cS3DVector3 up;
+    if (watercraftHost_) watercraftHost_->TerrainNormal(simulatedPosition_.x, simulatedPosition_.z, up);
+    const cS3DTransform tilt = AxisAngleTransform(previousOrientation_, crashProgress_);
+    TransformVectorInPlace(tilt, up);
+    NormalizeInPlace(up);
+    const cS3DTransform yaw = AxisAngleTransform(cS3DVector3{0.0f, 1.0f, 0.0f}, delta);
+    TransformVectorInPlace(yaw, forward);
+    NormalizeInPlace(forward);
+    transform.translation[0] = simulatedPosition_.x;
+    transform.translation[1] = simulatedPosition_.y;
+    transform.translation[2] = simulatedPosition_.z;
+    transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation);
+    ++transform.changeCounter;
+    SetRotationForwardUp(transform, forward, up);
     SetTransform(transform);
     simulatedOrientation_ = forward;
     orientation_ = simulatedOrientation_;
@@ -1675,101 +1755,166 @@ bool cSC4Watercraft::Crash_SequenceSink() {
     return true;
 }
 
-// ---- docking / following / undocking ---------------------------------------------------------------------------------
-// @ 0x1004f67da. PARTIAL: the docking approach (the original's pair of station records, the acos alignment and the
-// dt*speed scaling in 0x1004f67da..0x1004f6d98) is approximated: within dockDistance the boat steers at the station
-// and takes a speed-scaled step; beyond it the AI motion runs. OnLand still forces the remove state.
-bool cSC4Watercraft::DoDockingTick(float milliseconds) {
-    FerryStationInformation other = Ferry_OtherStationInformation();
-    const cS3DVector3 delta = other.position - simulatedPosition_;
-    if (OnLand()) PushState(kWatercraftStateRemoveNow, nullptr, -1.0f, false, 0, 0, nullptr);
-    simulatedOrientation_ = Normalize2D(simulatedOrientation_);
-    if (Length(delta) <= driveParameters_.dockDistance) {
-        const float step = milliseconds * driveParameters_.dockSpeedScale;
-        const float turnStep = milliseconds * driveParameters_.dockTurnScale;
-        cS3DVector3 direction = Normalize2D(delta);
-        if (Length2D(direction) > 0.0f) {
-            const float angle = std::acos(Clamp(simulatedOrientation_.x * direction.x +
-                                                    simulatedOrientation_.z * direction.z, -1.0f, 1.0f)) *
-                                kRadiansToDegrees;
-            const float applied = angle <= turnStep ? angle : turnStep;
-            const float crossY = simulatedOrientation_.z * direction.x - simulatedOrientation_.x * direction.z;
-            const float rotation = (crossY < 0.0f ? -1.0f : 1.0f) * applied * 0.017453292f;
-            const float half = rotation * 0.5f;
-            cS3DTransform rot;
-            SetQuaternionRotation(rot, 0.0f, std::sin(half), 0.0f, std::cos(half));
-            simulatedOrientation_ = Normalize(TransformVector(rot, simulatedOrientation_));
-            const float travel = Length2D(delta) <= step ? Length2D(delta) : step;
-            simulatedPosition_ = simulatedPosition_ + direction * travel;
-            if (watercraftHost_) {
-                simulatedPosition_.y = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z);
-            }
-        }
-        previousPosition_ = simulatedPosition_;
-        previousOrientation_ = simulatedOrientation_;
-        position_ = simulatedPosition_;
-        orientation_ = simulatedOrientation_;
-        cS3DTransform transform;
-        GetTransform(transform);
-        transform.translation[0] = simulatedPosition_.x;
-        transform.translation[1] = simulatedPosition_.y;
-        transform.translation[2] = simulatedPosition_.z;
-        cS3DTransform basis;
-        SetForwardUpRotation(basis, simulatedOrientation_, cS3DVector3{0.0f, 1.0f, 0.0f}, false, cS3DVector3{});
-        for (int row = 0; row < 3; ++row) {
-            for (int column = 0; column < 3; ++column) transform.rotation[row][column] = basis.rotation[row][column];
-        }
-        transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation |
-                                                    nS3D::kTransformRotation);
+// @ 0x1004fab22 (i386 0x003842c4). The progress follows the crash time up to +0x538: up is turned about the previous
+// heading by +-progress (the pitch sign), the previous heading about its side (previous heading x up) by -+progress
+// (the roll sign), and the transform's rotation set from the two; the heading is turned through it. Past 0.6 of the
+// cap the boat sinks: depth = min((sea - terrain) / 2, 0), the model to sea - ((progress - 0.6 cap) / 0.6 cap) depth
+// and the boat to sea - depth * (crash time / crash state time).
+bool cSC4Watercraft::Crash_SequenceSink() {
+    const cS3DVector3 up{0.0f, 1.0f, 0.0f};
+    const cS3DVector3 side = Cross(previousOrientation_, up);
+    cS3DTransform transform;
+    GetTransform(transform);
+    const float ratio = crashTimer_ / driveParameters_.crashStateTimer;
+    const float cap = driveParameters_.sinkMaxProgress;
+    crashProgress_ = (ratio * cap - crashProgress_) + crashProgress_;
+    if (!(cap > crashProgress_)) return false;
+    const cS3DTransform pitch = AxisAngleTransform(previousOrientation_, crashPitchSign_ ? crashProgress_ : -crashProgress_);
+    cS3DVector3 tiltedUp = up;
+    TransformVectorInPlace(pitch, tiltedUp);
+    NormalizeInPlace(tiltedUp);
+    const cS3DTransform roll = AxisAngleTransform(side, crashRollSign_ ? -crashProgress_ : crashProgress_);
+    cS3DVector3 forward = previousOrientation_;
+    TransformVectorInPlace(roll, forward);
+    NormalizeInPlace(forward);
+    SetRotationForwardUp(transform, forward, tiltedUp);
+    TransformDirectionInPlace(transform, simulatedOrientation_);
+    NormalizeInPlace(simulatedOrientation_);
+    if (crashProgress_ > cap * 0.6f && watercraftHost_) {
+        cS3DVector3 sunk = simulatedPosition_;
+        const float sea = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z);   // i386 0x74
+        const float ground = watercraftHost_->WaterLevel(simulatedPosition_.x, simulatedPosition_.z);  // i386 0x30
+        float depth = (sea - ground) * 0.5f;
+        if (!(0.0f > depth) && !std::isnan(depth)) depth = 0.0f;   // CMPNLESS 0, depth: keeps depth < 0 (and NaN)
+        transform.translation[1] = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z) -
+                                   ((cap * -0.6f + crashProgress_) / (cap * 0.6f)) * depth;
+        sunk.y = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z) - depth * ratio;
+        transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation);
         ++transform.changeCounter;
-        cSC4Automaton::MoveTo(&simulatedPosition_.x, &simulatedOrientation_.x);
-        UpdateEffects();
-        UpdateLighting();
-        return true;
+        previousPosition_ = simulatedPosition_;
+        simulatedPosition_ = sunk;
     }
-    const float step = milliseconds <= driveParameters_.maxStep ? milliseconds : driveParameters_.maxStep;
-    Engine_AIBoatMotion(step);
-    Movement_PositionNew(step);
-    Engine_DetectCollision();
+    SetTransform(transform);
+    orientation_ = simulatedOrientation_;
+    FinishMove(true, true);
+    UpdateEffects();
+    UpdateLighting();
     return true;
 }
 
-// @ 0x1004f6d9c. PARTIAL: follows the tow target's tail (leader position minus leader heading times its radius) with
-// the same steering/step shape as the docking approach; the original's second bounding-sphere target is folded in.
-bool cSC4Watercraft::DoFollowingTick(float milliseconds) {
-    if (!tower_) return false;
-    if (watercraftHost_) simulatedPosition_.y = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z);
-    const cSC4Watercraft* leader = tower_.get();
-    const float leaderRadius = leader->GetRadius();
-    const cS3DVector3 target = leader->simulatedPosition_ - leader->simulatedOrientation_ * leaderRadius;
-    const cS3DVector3 delta = target - simulatedPosition_;
-    const float distance = Length(delta);
-    if (distance < 1.0f) return false;
-    const cS3DVector3 direction = Normalize(delta);
-    const float angle = std::acos(Clamp(simulatedOrientation_.x * direction.x + simulatedOrientation_.y * direction.y +
-                                            simulatedOrientation_.z * direction.z,
-                                        -1.0f, 1.0f)) *
-                        kRadiansToDegrees;
-    const float maxStep = milliseconds * driveParameters_.dockSpeedScale;
-    if (angle < 1.0f && distance < 1.0f) return false;
-    const float travel = maxStep <= (distance - (GetRadius() + 10.0f)) ? maxStep : distance - (GetRadius() + 10.0f);
-    if (travel <= 0.0f) return false;
-    const float applied = angle <= maxStep ? angle : maxStep;
-    const float crossY = simulatedOrientation_.z * direction.x - simulatedOrientation_.x * direction.z;
-    const float rotation = (crossY < 0.0f ? -1.0f : 1.0f) * applied * 0.017453292f;
-    const float half = rotation * 0.5f;
-    cS3DTransform rot;
-    SetQuaternionRotation(rot, 0.0f, std::sin(half), 0.0f, std::cos(half));
-    simulatedOrientation_ = Normalize(TransformVector(rot, simulatedOrientation_));
-    simulatedPosition_ = simulatedPosition_ + direction * travel;
-    if (watercraftHost_) simulatedPosition_.y = watercraftHost_->TerrainHeight(simulatedPosition_.x, simulatedPosition_.z);
+// ---- docking / following / undocking ---------------------------------------------------------------------------------
+// @ 0x1004f67da (i386 0x0038ad0c). The other station's dock point and dock direction. Beyond +0x574 the boat runs the
+// AI motion (the frame capped at +0x56c); within it the boat's own position / heading (+0x40 / +0x58) pivot towards the
+// dock direction by at most ms * +0x578 degrees and slide towards the dock point by at most ms * +0x57c, until both are
+// within 1 (degree / metre): then the tick answers false. OnLand ends the docking but the tick goes on.
+bool cSC4Watercraft::DoDockingTick(float milliseconds) {
+    const cS3DVector3 station = Ferry_OtherStationInformation().position;
+    cS3DVector3 dockDirection = Ferry_OtherStationInformation().dockDirection;
+    const float dx = position_.x - station.x, dy = position_.y - station.y, dz = position_.z - station.z;
+    const float distance = std::sqrt((dx * dx + dy * dy) + dz * dz);
+    if (OnLand()) SetStateInternal(kChangeIdle);
+    if (orientation_.y != 0.0f) {
+        orientation_.y = 0.0f;
+        NormalizeInPlace(orientation_);
+    }
+    if (distance > driveParameters_.dockDistance) {
+        const float step = (milliseconds >= 0.0f || std::isnan(milliseconds))
+                               ? MinSS(driveParameters_.maxStep, milliseconds)
+                               : 0.0f;
+        Engine_AIBoatMotion(step);
+        Movement_PositionNew(step);
+        Engine_DetectCollision();
+        return true;
+    }
+    const float maxTurn = milliseconds * driveParameters_.dockSpeedScale;   // +0x578: degrees per millisecond
+    const float maxSlide = milliseconds * driveParameters_.dockTurnScale;   // +0x57c: metres per millisecond
+    NormalizeInPlace(orientation_);
+    NormalizeInPlace(dockDirection);
+    float angle = std::acos((orientation_.x * dockDirection.x + orientation_.y * dockDirection.y) +
+                            orientation_.z * dockDirection.z) *
+                  kDegreesPerRadian;
+    if (std::isnan(angle)) angle = 0.0f;
+    cS3DVector3 delta{station.x - position_.x, station.y - position_.y, station.z - position_.z};
+    const float length = std::sqrt((delta.x * delta.x + delta.y * delta.y) + delta.z * delta.z);
+    if (angle < 1.0f && 1.0f > length) return false;
+    const float turnStep = StepClamp(maxTurn, angle);
+    const float slide = 0.0f > length ? 0.0f : MinSS(maxSlide, length);
+    const float rotation = SignOf(Cross(orientation_, dockDirection).y) * turnStep;
+    if (length != 0.0f) {
+        NormalizeInPlace(delta);
+        delta.x = slide * delta.x;
+        delta.y = slide * delta.y;
+        delta.z = slide * delta.z;
+        position_.x = position_.x + delta.x;
+        position_.y = position_.y + delta.y;
+        position_.z = position_.z + delta.z;
+    }
+    const cS3DTransform yaw = YawTransform(rotation * kRadiansPerDegree);
+    TransformDirectionInPlace(yaw, orientation_);
+    const cS3DVector3 movedPosition = position_;
+    const cS3DVector3 movedOrientation = orientation_;
+    MoveTo(&movedPosition.x, &movedOrientation.x);   // vslot 0x40
     previousPosition_ = simulatedPosition_;
+    simulatedPosition_ = position_;
     previousOrientation_ = simulatedOrientation_;
-    position_ = simulatedPosition_;
-    orientation_ = simulatedOrientation_;
-    cSC4Automaton::MoveTo(&simulatedPosition_.x, &simulatedOrientation_.x);
-    UpdateEffects();
-    UpdateLighting();
+    simulatedOrientation_ = orientation_;
+    return true;
+}
+
+// @ 0x1004f6d9c (i386 0x00389234). Towed: the boat (its own position on the sea level) heads for the tower's stern
+// (GetBoatBackPosition: position - heading * radius, also lifted to the sea level) from its own bow (GetBoatFrontPosition:
+// position + heading * radius). Unless both the angle to the stern (in the ground plane) and the bow-stern gap are under
+// 1, the boat moves the gap minus (radius + 10) towards the stern and pivots by at most ms * +0x578 degrees, but only
+// when that move is positive.
+bool cSC4Watercraft::DoFollowingTick(float milliseconds) {
+    cSC4Watercraft* tower = tower_.get();
+    if (!tower) return false;
+    position_.y = watercraftHost_ ? watercraftHost_->TerrainHeight(position_.x, position_.z) : position_.y;
+    const float keepAway = GetRadius() + 10.0f;   // sfTowDistance
+    const auto back = [](const cSC4Watercraft& boat) {
+        const float radius = boat.GetRadius();
+        return cS3DVector3{boat.simulatedPosition_.x - radius * boat.simulatedOrientation_.x,
+                           boat.simulatedPosition_.y - radius * boat.simulatedOrientation_.y,
+                           boat.simulatedPosition_.z - radius * boat.simulatedOrientation_.z};
+    };
+    cS3DVector3 stern = back(*tower);
+    stern.y = watercraftHost_ ? watercraftHost_->TerrainHeight(stern.x, stern.z) : stern.y;
+    const cS3DVector3 sternAgain = back(*tower);
+    cS3DVector3 heading{sternAgain.x - position_.x, 0.0f, sternAgain.z - position_.z};
+    NormalizeInPlace(heading);
+    const float maxTurn = milliseconds * driveParameters_.dockSpeedScale;
+    NormalizeInPlace(orientation_);
+    NormalizeInPlace(heading);
+    float angle = std::acos((orientation_.x * heading.x + orientation_.y * heading.y) + orientation_.z * heading.z) *
+                  kDegreesPerRadian;
+    if (std::isnan(angle)) angle = 0.0f;
+    const float radius = GetRadius();
+    const cS3DVector3 bow{radius * simulatedOrientation_.x + simulatedPosition_.x,
+                          radius * simulatedOrientation_.y + simulatedPosition_.y,
+                          radius * simulatedOrientation_.z + simulatedPosition_.z};
+    cS3DVector3 gap{stern.x - bow.x, stern.y - bow.y, stern.z - bow.z};
+    const float length = std::sqrt((gap.x * gap.x + gap.y * gap.y) + gap.z * gap.z);
+    if (angle < 1.0f && 1.0f > length) return true;
+    const float move = length - keepAway;
+    const float turnStep = StepClamp(maxTurn, angle);
+    const float rotation = SignOf(Cross(orientation_, heading).y) * turnStep;
+    if (!(move > 0.0f)) return true;
+    NormalizeInPlace(gap);
+    gap.x = move * gap.x;
+    gap.y = move * gap.y;
+    gap.z = move * gap.z;
+    position_.x = position_.x + gap.x;
+    position_.y = position_.y + gap.y;
+    position_.z = position_.z + gap.z;
+    const cS3DTransform yaw = YawTransform(rotation * kRadiansPerDegree);
+    TransformDirectionInPlace(yaw, orientation_);
+    const cS3DVector3 movedPosition = position_;
+    const cS3DVector3 movedOrientation = orientation_;
+    MoveTo(&movedPosition.x, &movedOrientation.x);   // vslot 0x40
+    previousPosition_ = simulatedPosition_;
+    simulatedPosition_ = position_;
+    previousOrientation_ = simulatedOrientation_;
+    simulatedOrientation_ = orientation_;
     return true;
 }
 
@@ -1808,14 +1953,23 @@ bool cSC4Watercraft::DoUndockingTick(float milliseconds) {
 }
 
 // ---- player drive ----------------------------------------------------------------------------------------------------
-// @ 0x1004fb362. PARTIAL: the steering-mode selection, the speed ramp through AccelerationFunction, the waterski /
-// wake effect hooks, the tow-search handshake and the heading/steering output are recovered; the original's analogue
-// trigger integration (state +0xb0/+0xb4) and its effect-frame tables are only partly modelled.
+// @ 0x1004fb362 (i386 0x00382fb4). The triggers pick the mode and the throttle (forward = history 0 from +0x564,
+// reverse = -history 1 from +0x560), whose AccelerationFunction (clamped to the speed range) is the target speed:
+//   * against the current direction the speed brakes by ms * +0x508 * +0x4e0 (forward, the reverse trigger rearmed)
+//     or, reversing, climbs by it unless that already covers |target| + |speed| (the forward trigger rearmed);
+//   * along the throttle's direction it accelerates by ms * +0x508 towards a larger target, or, when it is already
+//     faster, the held trigger time is set back to the speed's inverse; across zero it steps by ms * +0x508 forward,
+//     ms * +0x508 * +0x4e0 in reverse.
+// The fire command (7) starts the "whalefire" effects while ready; the waterski wake (animation 5) toggles on its tap
+// and follows the boat while it moves; the rudder (state +0x5c) follows history 2 / 3 at +0x4e4 per held second with the
+// release rate ms / 1000 * +0x4e8 (times +0x4f4 when the other side was held), and the tow rope of a towable boat
+// (group 0x4410) is thrown on command 9 at a standstill. Then the dials and the speed tween.
 bool cSC4Watercraft::TranslatePlayerDriveCommands(tAutomataStatePlayerDrive* state, float milliseconds) {
     if (!state) return false;
+    const float seconds = milliseconds / 1000.0f;
     IAutomatonGroupTemplate* group = GetAutomataGroup();
     if (!group) return false;
-    bool hasProperty = false;
+    bool hasProperty = false;   // group +0x74, else cSC4OccupantGroupTemplate::GetPlayerDriveParams of +0xc
     for (IAutomatonGroupTemplate* node = group; node; node = node->Parent()) {
         if (dynamic_cast<IWatercraftGroupTemplate*>(node)) {
             hasProperty = true;
@@ -1823,96 +1977,163 @@ bool cSC4Watercraft::TranslatePlayerDriveCommands(tAutomataStatePlayerDrive* sta
         }
     }
     if (!hasProperty) return false;
-    float throttle = 0.0f;
-    if (driveParameters_.rightTriggerThreshold <= state->history[0]) {
+    const WatercraftDriveParameters& p = driveParameters_;
+    if (!(state->history[0] < p.rightTriggerThreshold) && !std::isnan(state->history[0])) {
         driveMode_ = 2;
-        throttle = state->history[0];
-    } else if (driveParameters_.leftTriggerThreshold <= state->history[1]) {
+        state->value38 = state->history[0];
+    } else if (!(state->history[1] < p.leftTriggerThreshold) && !std::isnan(state->history[1])) {
         driveMode_ = 1;
-        throttle = -state->history[1];
+        state->value38 = -state->history[1];
     } else {
         driveMode_ = 0;
-        throttle = 0.0f;
+        state->value38 = 0.0f;
     }
-    state->value38 = throttle;
-    if (throttle != 0.0f || std::isnan(throttle)) {
-        const float ramp = driveParameters_.reverseAcceleration * driveParameters_.timeScale * milliseconds;
-        const float reverseRamp = driveParameters_.reverseRate * driveParameters_.timeScale * milliseconds;
-        const float target = AccelerationFunction(throttle);
-        if (speed_ != 0.0f || std::isnan(speed_)) {
-            const float targetSign = target < 0.0f ? -1.0f : 1.0f;
-            const float speedSign = speed_ < 0.0f ? -1.0f : 1.0f;
-            if (targetSign != speedSign || std::isnan(targetSign) || std::isnan(speedSign)) {
-                if (speed_ <= 0.0f) {
-                    speed_ = std::fabs(speed_) + std::fabs(target) < reverseRamp ? speed_ + reverseRamp : target;
-                    state->history[0] = driveParameters_.rightTriggerThreshold;
-                } else {
-                    speed_ = std::fabs(target - speed_) < reverseRamp ? target : speed_ - reverseRamp;
-                    state->history[1] = driveParameters_.leftTriggerThreshold;
-                }
+    const float ramp = milliseconds * p.timeScale;
+    const float brake = ramp * p.reverseAcceleration;
+    if (state->value38 != 0.0f) {
+        float target = AccelerationFunction(state->value38);
+        target = p.minSpeed > target ? p.minSpeed : MinSS(p.maxSpeed, target);
+        const float speed = speed_;
+        const float throttle = state->value38;
+        if (speed != 0.0f && SignOf(target) != SignOf(speed)) {
+            if (speed > 0.0f) {
+                speed_ = brake > std::fabs(target - speed) ? target : speed - brake;
+                state->history[1] = p.leftTriggerThreshold;
             } else {
-                speed_ = std::fabs(target - speed_) < ramp ? target : speedSign * ramp + speed_;
+                const double both = static_cast<double>(std::fabs(target)) + static_cast<double>(std::fabs(speed));
+                speed_ = static_cast<double>(brake) > both ? target : brake + speed;
+                state->history[0] = p.rightTriggerThreshold;
+            }
+        } else if (SignOf(throttle) == SignOf(speed)) {
+            if (std::fabs(target) > std::fabs(speed)) {
+                speed_ = ramp > std::fabs(target - speed) ? target : SignOf(throttle) * ramp + speed;
+            } else if (throttle != 0.0f) {
+                if (speed > 0.0f) state->history[0] = AccelerationFunctionInverse(speed_);
+                else state->history[1] = AccelerationFunctionInverse(speed_);
             }
         } else {
-            speed_ = target;
+            const float step = !(throttle < 0.0f) ? ramp : brake;   // CMPNLTSS
+            speed_ = step > std::fabs(target - speed) ? target : step * SignOf(throttle) + speed;
         }
     }
-    if (0.0f <= state->history[tAutomataStatePlayerDrive::kFireCommand]) {
-        UpdateEffects();
-        if (state->ready[tAutomataStatePlayerDrive::kFireCommand]) {
-            if (animations_[5]) animations_[5]->Play(false);
-            state->timer[tAutomataStatePlayerDrive::kFireCommand] = 0.0f;
-            state->ready[tAutomataStatePlayerDrive::kFireCommand] = 0;
-            ++state->used[tAutomataStatePlayerDrive::kFireCommand];
-        }
-    }
-    if (watercraftHost_ && animations_[5]) {
-        if (state->tapped[7]) {
-            if (!animations_[5]->IsPlaying()) {
-                if (0.0f < speed_) {
-                    cS3DTransform transform;
-                    GetTransform(transform);
-                    animations_[5]->SetTransform(transform);
-                    animations_[5]->Play(false);
-                }
-            } else {
-                animations_[5]->SetPaused(true);
+
+    // The fire command: the registered "whalefire" effects (cSC4ModelRegEffects at +0x190).
+    constexpr int fire = tAutomataStatePlayerDrive::kFireCommand;
+    if (state->history[fire] >= 0.0f) {
+        if (IAutomatonEffects* effects = Effects()) {
+            effects->UpdatePlacement();
+            if (state->ready[fire] && effects->StartNamedEffects(cRZString("whalefire"), 0, false)) {
+                state->timer[fire] = 0.0f;
+                state->ready[fire] = 0;
+                ++state->used[fire];
             }
         }
-        if (speed_ <= 0.0f) {
-            if (animations_[5]->IsPlaying()) animations_[5]->SetPaused(true);
-        } else if (animations_[5]->IsPlaying()) {
+    }
+
+    // The waterski wake (animation 5, "waterski") of a player-drive boat (group 0x4409).
+    IWatercraftAnimation* wake = animations_[5].get();
+    if (IsOccupantGroup(kWatercraftGroupPlayerDrive) && wake) {
+        if (state->tapped[fire]) {
+            if (wake->IsPlaying()) {
+                wake->SetPaused(true);
+            } else if (speed_ > 0.0f) {
+                cS3DTransform transform;
+                GetTransform(transform);
+                wake->SetTransform(transform);
+                wake->Play(false);
+            }
+        }
+        if (!(0.0f < speed_) && !std::isnan(speed_) && wake->IsPlaying()) {
+            wake->SetPaused(true);
+        } else if (speed_ > 0.0f && wake->IsPlaying()) {
             cS3DTransform transform;
             GetTransform(transform);
-            animations_[5]->SetTransform(transform);
+            wake->SetTransform(transform);
         }
     }
-    // Throttle/steer integration: the original ramps state +0x6c towards the trigger value (PARTIAL above).
-    state->steering6c = Clamp(state->steering6c, driveParameters_.minTurn, driveParameters_.maxTurn);
-    turn_ = state->steering6c;
-    speed_ = Clamp(speed_, driveParameters_.minSpeed, driveParameters_.maxSpeed);
-    state->pitchGauge = state->steering6c * -0.125f;
+
+    // The rudder: history 3 steers one way, history 2 the other; a released side returns at the release rate.
+    float& rudder = state->steering6c;
+    float right = state->history[2];
+    const float left = state->history[3];
+    bool skipRelease = false;
+    if (left >= 0.0f && !(0.0f < rudder) && !std::isnan(rudder)) {
+        float held = left;
+        if (-held * p.acceleration > rudder) {
+            held = -rudder / p.acceleration - milliseconds;
+            state->history[3] = held;
+        }
+        rudder = -held * p.acceleration;
+        skipRelease = true;
+    }
+    if (!skipRelease && 0.0f > rudder) {
+        float rate = seconds * p.reverseRate;
+        float boosted = rate;
+        if (right > 0.0f) {
+            boosted = rate * p.reverseBoost;
+            state->history[2] = 0.0f;
+            rate = seconds * p.reverseRate;
+            right = 0.0f;
+        }
+        rudder = MinSS(0.0f, MaxSS(rate, boosted) + rudder);
+    }
+    if (right >= 0.0f) {
+        if (rudder >= 0.0f) {
+            float held = right;
+            if (rudder > held * p.acceleration) {
+                held = rudder / p.acceleration + milliseconds;
+                state->history[2] = held;
+            }
+            rudder = held * p.acceleration;
+        }
+    } else if (rudder > 0.0f) {
+        float rate = seconds * p.reverseRate;
+        float boosted = rate;
+        if (state->history[3] > 0.0f) {
+            boosted = rate * p.reverseBoost;
+            state->history[3] = 0.0f;
+            rate = seconds * p.reverseRate;
+        }
+        rudder = MaxSS(0.0f, rudder - MaxSS(rate, boosted));
+    }
+
+    // The tow rope (animation 3) of a towable boat at a standstill, on command 9.
+    cS3DTransform transform;
+    GetTransform(transform);
+    IWatercraftAnimation* rope = animations_[3].get();
+    if (group->GroupId() == kWatercraftGroupTowable && speed_ == 0.0f && state->tapped[9]) {
+        if (!towTarget_) {
+            towSearchActive_ = true;
+            if (rope && !rope->IsPlaying()) {
+                rope->SetTransform(transform);
+                rope->Play(false);
+            }
+        } else {
+            EndTowing();
+        }
+    }
+    if (rope && rope->IsPlaying()) rope->SetTransform(transform);
+
+    // The rudder range, the turn, and the dials (i386 0x0038374f..0x003838e6).
+    rudder = rudder < p.minTurn ? p.minTurn : MinSS(p.maxTurn, rudder);
+    turn_ = rudder;
+    state->pitchGauge = -0.125f * rudder;
     state->compassMin = 0.0f;
     state->compassMax = kTwoPi;
-    // i386 0x003837c5..: the heading against -z. cross((0, 0, -1), orientation).y = -orientation.x; when that is not
-    // above 0 the angle is 2 pi - acos (in double), else acosf; the compass value is 2 pi minus it. No clamp of the dot.
     {
-        const float dot = -orientation_.z;
+        // cross((0, 0, -1), heading).y = -heading.x; when that is not above 0 the angle is 2 pi (the float's double)
+        // minus the double acos, else acosf. The compass value is 2 pi minus it. No clamp of the dot.
+        const cS3DVector3 north{0.0f, 0.0f, -1.0f};
+        const float dot = (orientation_.x * north.x + orientation_.y * north.y) + orientation_.z * north.z;
         float angle;
-        if (!(-orientation_.x > 0.0f)) angle = static_cast<float>(6.283185307179586 - std::acos(static_cast<double>(dot)));
-        else angle = std::acos(dot);
+        if (Cross(north, orientation_).y > 0.0f) {
+            angle = std::acos(dot);
+        } else {
+            angle = static_cast<float>(static_cast<double>(kTwoPi) - std::acos(static_cast<double>(dot)));
+        }
         state->compassValue = kTwoPi - angle;
     }
     SpeedTween().SetDesired(std::fabs(speed_), 0.0f);
-    if (watercraftHost_ && state->tapped[9] && speed_ == 0.0f && !towTarget_) {
-        towSearchActive_ = true;
-        if (animations_[3] && !animations_[3]->IsPlaying()) {
-            cS3DTransform transform;
-            GetTransform(transform);
-            animations_[3]->SetTransform(transform);
-            animations_[3]->Play(false);
-        }
-    }
     return cSC4Automaton::TranslatePlayerDriveCommands(state, milliseconds);
 }
 

@@ -35,7 +35,11 @@
 // DoStateTick's idle-timeout path falls through into the crash-sequence handler and adds the frame twice to the
 // crash timer; the collision response scales the boat's own speed by 0x554 (0.75) after regressing the position;
 // LoadDriveParameters treats 0.0 in the exemplar array as "use the default"; Assist_DirLookup refuses the last two
-// lookahead points; OutOfBounds reports "inside" only when all four bounding-box corners are city cells.
+// lookahead points; OutOfBounds reports "inside" only when all four bounding-box corners are city cells; the AI,
+// docking and towing ticks steer the occupant's own position / heading and call MoveTo (which already copies them into
+// the simulated ones) before keeping "previous = simulated", so previous and current end up equal; Movement_Pitch's
+// clamp turns a pitch past -maxPitch into +maxPitch and one past +maxPitch into -maxPitch; the sink only changes the
+// height where the terrain is above the sea (min((sea - ground) / 2, 0)).
 //
 // Seams: the watercraft manager, the city/terrain/water queries, the route reader and the named animations are
 // unrecovered neighbours. Each IWatercraftHost method carries the original vslot/global it replaces.

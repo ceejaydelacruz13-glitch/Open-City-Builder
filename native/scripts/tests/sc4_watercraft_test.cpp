@@ -869,8 +869,17 @@ int main() {
         FakeHost host;
         cSC4Watercraft* boat = MakeBoat(host);
         boat->Init();
-        boat->SetSimulatedPosition(cS3DVector3{88.0f, -3.5f, 88.0f});
-        boat->SetSimulatedOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
+        // The AI motion steers the occupant's own position / heading: keep it in step with the simulated one, and give
+        // the boat nowhere to go (every other cell is land), so it stays still.
+        for (int x = 0; x < 16; ++x)
+            for (int z = 0; z < 16; ++z)
+                if (x != 5 || z != 5) host.landCells.insert({x, z});
+        {
+            const float position[3] = {88.0f, -3.5f, 88.0f};
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+            boat->SetPreviousPosition(cS3DVector3{88.0f, -3.5f, 88.0f});
+        }
         // The still path: after 5000 ms without moving the original returns false.
         bool returnedFalse = false;
         for (int i = 0; i < 8; ++i) {
@@ -934,9 +943,13 @@ int main() {
         FakeHost host;
         cSC4Watercraft* boat = MakeBoat(host);
         boat->Init();
-        boat->SetSimulatedPosition(cS3DVector3{88.0f, -3.5f, 88.0f});
-        boat->SetSimulatedOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
+        {
+            const float position[3] = {88.0f, -3.5f, 88.0f};
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+        }
         boat->StationA().position = cS3DVector3{95.0f, -3.5f, 88.0f};
+        boat->StationA().dockDirection = cS3DVector3{1.0f, 0.0f, 0.0f};
         boat->StationB().position = cS3DVector3{200.0f, -3.5f, 80.0f};   // A != B, so A is "other"
         CHECK(boat->DoDockingTick(100.0f));
         CHECK(boat->SimulatedPosition().x > 88.0f);
@@ -957,11 +970,15 @@ int main() {
         CHECK(!boat->DoFollowingTick(100.0f));
         cSC4Watercraft* leader = MakeBoat(host);
         leader->Init();
-        leader->SetSimulatedPosition(cS3DVector3{120.0f, -3.5f, 88.0f});
+        leader->SetSimulatedPosition(cS3DVector3{140.0f, -3.5f, 88.0f});
         leader->SetSimulatedOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
         leader->SetRadius(4.0f);
         boat->SetTower(leader);
-        boat->SetSimulatedPosition(cS3DVector3{88.0f, -3.5f, 88.0f});
+        {
+            const float position[3] = {88.0f, -3.5f, 88.0f};
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+        }
         CHECK(boat->DoFollowingTick(100.0f));
         CHECK(boat->SimulatedPosition().x > 88.0f);
         boat->SetTower(nullptr);
@@ -975,21 +992,27 @@ int main() {
         host.group.hasParameters = true;
         host.group.parameters[4] = 0.2f;
         host.group.parameters[7] = 0.3f;
+        host.group.id = kWatercraftGroupTowable;   // the tow rope is thrown by a towable boat (group id 0x4410)
         cSC4Watercraft* boat = MakeBoat(host);
         boat->SetAutomataGroup(&host.group);
         boat->Init();
+        boat->AddOccupantGroup(kWatercraftGroupPlayerDrive);   // the waterski wake is a player boat's (0x4409)
         boat->PushState(kStatePlayerDrive, nullptr, 0.0f, false, 0, 0, nullptr);
         auto* drive = static_cast<tAutomataStatePlayerDrive*>(boat->GetState());
         CHECK(drive != nullptr);
         drive->history[0] = 0.5f;   // right trigger
         drive->history[1] = -1.0f;
         drive->steering6c = 0.25f;
+        drive->history[2] = 0.0f;   // the right rudder held: the rudder follows held time * +0x4e4
         drive->tapped[7] = 1;
         CHECK(boat->TranslatePlayerDriveCommands(drive, 1000.0f));
         CHECK(boat->DriveMode() == 2);
         CHECK_NEAR(drive->value38, 0.5f);
         CHECK(boat->Speed() != 0.0f);
-        CHECK_NEAR(drive->pitchGauge, -0.03125f);
+        // 0.25 > 0 * 0.001: history 2 = 0.25 / 0.001 + 1000 (= 1249.99998 in floats), the rudder that times 0.001.
+        CHECK_NEAR(drive->history[2], 0.25f / 0.001f + 1000.0f);
+        CHECK_NEAR(drive->steering6c, (0.25f / 0.001f + 1000.0f) * 0.001f);
+        CHECK_NEAR(drive->pitchGauge, -0.125f * drive->steering6c);
         CHECK_NEAR(drive->compassMax, 6.2831855f);
         // The compass: the heading clockwise from -z (+x = pi/2; -x = 3 pi/2; -z = 0 or 2 pi).
         CHECK(boat->Orientation().x == 1.0f && boat->Orientation().z == 0.0f);
@@ -1092,6 +1115,183 @@ int main() {
         boat->DoMessage(&message);
         CHECK(!boat->TowSearchActive());
         CHECK(boat->Release() == 0);
+    }
+
+    // ---- the i386 motion math (SC4RH-i386 0x00383920 / 0x00384074 / 0x00383ea2 / 0x00389bbc / 0x003842c4 / 0x003846e6 /
+    // 0x0038ad0c / 0x00389234 / 0x00382fb4): values worked out in single precision step by step from the asm (default
+    // drive parameters). Within a few ulps (the sinf / cosf / acosf of the platform); the replaced approximations were off
+    // by far more ----
+    {
+        const auto near = [](float a, float b) { return std::fabs(a - b) <= 4e-6f * (std::fabs(b) > 1.0f ? std::fabs(b) : 1.0f); };
+        // Turning on the circle: at (100, -3.5, 100) heading +x, speed 0.3, turn 1, 100 ms. Radius (0.3 / 0.3 + 0.5 + 0.5)
+        // * 50 = 100 to the right (+z... the right of +x under cross(up, heading) is -z), arc 6 m, angle 0.06 rad.
+        {
+            FakeHost host;
+            cSC4Watercraft* boat = MakeBoat(host);
+            boat->Init();
+            const float position[3] = {100.0f, -3.5f, 100.0f};
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+            boat->SetSpeed(0.3f);
+            boat->SetTurn(1.0f);
+            const float frame = 100.0f;
+            boat->Movement_PositionNew(frame);
+            CHECK(near(boat->SimulatedPosition().x, 105.996399f));
+            CHECK(boat->SimulatedPosition().y == -3.5f);
+            CHECK(near(boat->SimulatedPosition().z, 99.8200531f));
+            CHECK(near(boat->SimulatedOrientation().x, 0.998200536f));
+            CHECK(near(boat->SimulatedOrientation().z, -0.0599640124f));
+            CHECK(boat->PreviousOrientation().x == 1.0f);   // kept only on the turning path
+            // Movement_Rotation: pitch about the heading, roll about heading x up, lift maxRoll / 2.
+            cS3DTransform transform;
+            boat->GetTransform(transform);
+            CHECK(near(transform.rotation[0][0], -0.0171014164f) && near(transform.rotation[1][0], -0.130408973f) &&
+                  near(transform.rotation[2][0], -0.991312861f));
+            CHECK(near(transform.rotation[0][1], -0.313769639f) && near(transform.rotation[1][1], 0.942073286f) &&
+                  near(transform.rotation[2][1], -0.118518494f));
+            CHECK(near(transform.rotation[0][2], 0.949345112f) && near(transform.rotation[1][2], 0.309017003f) &&
+                  near(transform.rotation[2][2], -0.0570291616f));
+            CHECK(near(transform.translation[1], -3.3429203f));
+            CHECK(boat->Release() == 0);
+        }
+        // The AI pivot: ten lookahead points along z cell 6 from x cell 6, the occupant at (88, -3.5, 88) heading +z:
+        // the first midpoint is 28.84 m away, the boat pivots 0.1 degree/ms * 100 ms = 10 degrees towards it and the turn
+        // ramps to 0.1 of its target 2.
+        {
+            FakeHost host;
+            cSC4Watercraft* boat = MakeBoat(host);
+            boat->Init();
+            const float position[3] = {88.0f, -3.5f, 88.0f};
+            const float heading[3] = {0.0f, 0.0f, 1.0f};
+            boat->MoveTo(position, heading);
+            boat->Lookahead().clear();
+            for (int i = 0; i < 10; ++i) boat->Lookahead().push_back(WatercraftTravelPoint{6 + i, 6, 0, 2});
+            boat->Engine_AIBoatMotion(100.0f);
+            CHECK(boat->Lookahead().size() == 10);
+            CHECK(near(boat->Orientation().x, 0.173648193f) && boat->Orientation().y == 0.0f &&
+                  near(boat->Orientation().z, 0.984807849f));
+            CHECK(near(boat->SimulatedOrientation().x, 0.173648193f));
+            CHECK(boat->Position().x == 88.0f && boat->Position().z == 88.0f);   // a pivot does not slide
+            CHECK(near(boat->Turn(), 0.1f));
+            CHECK(boat->Speed() == 0.0f);
+            CHECK(boat->Release() == 0);
+        }
+        // Sinking: 6000 of 8000 ms, the progress 0.75 * 0.7854 = 0.589; pitch sign 0 turns up about the previous heading
+        // by -progress, roll sign 0 the previous heading about its side by +progress; over water (ground -20 below sea
+        // -3.5) the depth min((sea - ground) / 2, 0) is 0, so the boat keeps its height.
+        {
+            FakeHost host;
+            host.waterLevel = -20.0f;   // the terrain altitude query (i386 0x30)
+            cSC4Watercraft* boat = MakeBoat(host);
+            boat->Init();
+            boat->SetSimulatedPosition(cS3DVector3{100.0f, -3.5f, 100.0f});
+            boat->SetSimulatedOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
+            boat->SetPreviousOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
+            boat->SetCrashTimer(6000.0f);
+            CHECK(boat->Crash_SequenceSink());
+            CHECK(near(boat->CrashProgress(), 0.589048147f));
+            CHECK(near(boat->SimulatedOrientation().x, 0.348014295f) && near(boat->SimulatedOrientation().y, -0.520840764f) &&
+                  near(boat->SimulatedOrientation().z, -0.779494107f));
+            CHECK(boat->SimulatedPosition().y == -3.5f);
+            cS3DTransform transform;
+            boat->GetTransform(transform);
+            CHECK(near(transform.rotation[0][1], -0.433063418f) && near(transform.rotation[1][1], 0.648125887f) &&
+                  near(transform.rotation[2][1], -0.62640965f));
+            CHECK(boat->Release() == 0);
+        }
+        // Run aground, the tilt only (roll off): 2000 of 8000 ms, progress 0.25 * 2.5 * 2.1817 = 1.3635; the normal turns
+        // about the previous heading (+z) by the progress, the heading about Y by the change.
+        {
+            FakeHost host;
+            cSC4Watercraft* boat = MakeBoat(host);
+            boat->Init();
+            boat->SetSimulatedPosition(cS3DVector3{100.0f, -3.5f, 100.0f});
+            boat->SetSimulatedOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
+            boat->SetPreviousOrientation(cS3DVector3{0.0f, 0.0f, 1.0f});
+            boat->SetCrashTimer(2000.0f);
+            boat->SetCrashRollEnabled(false);
+            CHECK(boat->Crash_SequenceRunAground(100.0f));
+            CHECK(near(boat->CrashProgress(), 1.3635385f));
+            CHECK(near(boat->SimulatedOrientation().x, 0.205777109f) && boat->SimulatedOrientation().y == 0.0f &&
+                  near(boat->SimulatedOrientation().z, -0.978598952f));
+            cS3DTransform transform;
+            boat->GetTransform(transform);
+            CHECK(near(transform.rotation[0][1], -0.956760645f) && near(transform.rotation[1][1], 0.210080713f) &&
+                  near(transform.rotation[2][1], -0.201185003f));
+            CHECK(boat->Release() == 0);
+        }
+        // Docking within reach: the dock point (95, -3.5, 98), dock direction -z, the occupant at (88, -3.5, 88) heading +x,
+        // 10 ms: a 10 degree pivot towards the dock direction (-z, away from the dock point) and a 10 m slide straight at
+        // the dock point.
+        {
+            FakeHost host;
+            cSC4Watercraft* boat = MakeBoat(host);
+            boat->Init();
+            const float position[3] = {88.0f, -3.5f, 88.0f};
+            const float heading[3] = {1.0f, 0.0f, 0.0f};
+            boat->MoveTo(position, heading);
+            boat->StationA().position = cS3DVector3{95.0f, -3.5f, 98.0f};
+            boat->StationA().dockDirection = cS3DVector3{0.0f, 0.0f, -1.0f};
+            boat->StationB().position = cS3DVector3{200.0f, -3.5f, 80.0f};
+            CHECK(boat->DoDockingTick(10.0f));
+            CHECK(near(boat->Position().x, 93.7346268f) && boat->Position().y == -3.5f && near(boat->Position().z, 96.1923218f));
+            CHECK(near(boat->Orientation().x, 0.98480773f) && near(boat->Orientation().z, -0.173648179f));
+            CHECK(boat->SimulatedPosition().x == boat->Position().x);
+            CHECK(boat->Release() == 0);
+        }
+        // Towed: the tower at (140, -3.5, 88) heading +x, radius 4 (stern 136); the boat (radius 2) at (88, -3.5, 88)
+        // heading +z measures the gap from its bow (88, 90): it moves |(48, 0, -2)| - 12 along that gap and pivots 90
+        // degrees (capped at 100 * 1) towards the stern as seen from its centre.
+        {
+            FakeHost host;
+            cSC4Watercraft* boat = MakeBoat(host);
+            boat->Init();
+            boat->SetRadius(2.0f);
+            const float position[3] = {88.0f, -3.5f, 88.0f};
+            const float heading[3] = {0.0f, 0.0f, 1.0f};
+            boat->MoveTo(position, heading);
+            cSC4Watercraft* tower = MakeBoat(host);
+            tower->Init();
+            tower->SetRadius(4.0f);
+            tower->SetSimulatedPosition(cS3DVector3{140.0f, -3.5f, 88.0f});
+            tower->SetSimulatedOrientation(cS3DVector3{1.0f, 0.0f, 0.0f});
+            boat->SetTower(tower);
+            CHECK(boat->DoFollowingTick(100.0f));
+            CHECK(near(boat->Position().x, 124.010406f) && boat->Position().y == -3.5f && near(boat->Position().z, 86.4995651f));
+            CHECK(near(boat->Orientation().x, 1.0f) && std::fabs(boat->Orientation().z) < 1e-6f);
+            boat->SetTower(nullptr);
+            CHECK(boat->Release() == 0);
+            CHECK(tower->Release() == 0);
+        }
+        // The rudder with both rudder commands released returns at ms / 1000 * +0x4e8: 0.25 - 0.1 = 0.15.
+        {
+            FakeHost host;
+            host.group.hasParameters = true;
+            host.group.parameters[4] = 0.2f;
+            cSC4Watercraft* boat = MakeBoat(host);
+            boat->SetAutomataGroup(&host.group);
+            boat->Init();
+            boat->PushState(kStatePlayerDrive, nullptr, 0.0f, false, 0, 0, nullptr);
+            auto* drive = static_cast<tAutomataStatePlayerDrive*>(boat->GetState());
+            CHECK(drive != nullptr);
+            if (drive) {
+                for (float& h : drive->history) h = -1.0f;
+                drive->steering6c = 0.25f;
+                CHECK(boat->TranslatePlayerDriveCommands(drive, 100.0f));
+                CHECK(drive->steering6c == 0.150000006f);
+                CHECK(boat->Turn() == 0.150000006f);
+                // A forward throttle from a standstill accelerates by ms * +0x508 towards AccelerationFunction(throttle).
+                drive->history[0] = 0.5f;
+                boat->SetSpeed(0.0f);
+                CHECK(boat->TranslatePlayerDriveCommands(drive, 100.0f));
+                const float throttle = 0.5f;
+                float target = boat->AccelerationFunction(throttle);
+                target = -0.1f > target ? -0.1f : (0.3f < target ? 0.3f : target);
+                const float ramp = 100.0f * 0.001f;
+                CHECK(boat->Speed() == (ramp > std::fabs(target) ? target : ramp));
+            }
+            CHECK(boat->Release() == 0);
+        }
     }
 
     // ---- statistics text ----------------------------------------------------------------------------------------
