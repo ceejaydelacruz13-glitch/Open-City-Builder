@@ -16,6 +16,7 @@
 #include "sc4/CommonIIDs.h"
 #include "sc4/Exemplar.h"
 #include "sc4/LightingManager.h"
+#include "sc4/NetworkOccupant.h"
 #include "sc4/cSC424HourClock.h"
 #include "sc4/cSC4City.h"
 #include "sc4/Render3D.h"
@@ -169,7 +170,19 @@ public:
         buffer->Release();
         return map;
     }
-    bool OccupantHasNetworkFlag(cISC4Occupant*, std::uint32_t) override { return false; }
+    // GZCOM_Interface<cISC4NetworkOccupant>(owner) and its HasNetworkFlag (i386 vslot 0x20, all the bits): a bridge piece (0x40000) is
+    // lit without the terrain's shadow (GetModelLight i386 0x00516fa6).
+    bool OccupantHasNetworkFlag(cISC4Occupant* occupant, std::uint32_t flags) override {
+        auto* network = dynamic_cast<sc4::cSC4NetworkOccupant*>(occupant);
+        const bool has = network && network->HasNetworkFlag(flags);
+        static const bool debug = std::getenv("SC4_DEBUG") != nullptr;
+        static bool reported = false;
+        if (debug && has && !reported) {
+            reported = true;
+            std::printf("lighting: network piece %08x with flags %08x lit without the terrain shadow\n", network->GetType(), flags);
+        }
+        return has;
+    }
 private:
     TerrainAdapter terrain_;
 };

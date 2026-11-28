@@ -257,8 +257,8 @@ public:
     // CreateColorMap 0x10077651e: loads the resource and copies it into a new cImageARGB8. Null when missing;
     // the manager deletes it through ILightingColorMap::Release in Shutdown.
     virtual ILightingColorMap* CreateColorMap(std::uint32_t resourceKey) = 0;
-    // GetModelLight asks the model's owner for cISC4NetworkOccupant (iid 0xa821ef94) and reads its vslot 0x40 flag
-    // word. The interface is not recovered as a class, so the host bridges the one query.
+    // GetModelLight asks the model's owner for cISC4NetworkOccupant (iid 0xa821ef94) and its HasNetworkFlag(flags) (all of them);
+    // the host bridges the one query.
     virtual bool OccupantHasNetworkFlag(cISC4Occupant* occupant, std::uint32_t flags) = 0;
 };
 ILightingHost* LightingManagerHost();
