@@ -718,7 +718,6 @@ public:
         camera = render = modelMaker = simulator = nullptr;
         return false;
     }
-    virtual void BudgetFailure() { SC4_UNWIRED("IView3DWinHost::BudgetFailure: the budget failure dialog is not shown (DoBudgetFailure 0x100788d0e)"); }                                     // DoBudgetFailure: the scripted dialog 0xa5cf71d / 0x2a5cfb2c
     virtual void ClockChanged(std::uint32_t hour, std::uint32_t minute) {
         (void)hour;
         (void)minute;
@@ -1027,7 +1026,7 @@ public:
     void DoPostCityInit();                                         // @ 0x1007867d8 (PARTIAL: host)
     void DoLoad(cIGZPersistDBSegment* segment, cIGZVariant* version);   // @ 0x100787092 (PARTIAL: host)
     void DoSave(cIGZPersistDBSegment* segment);                    // @ 0x1007871e4 (PARTIAL: host)
-    void DoBudgetFailure();                                        // @ 0x100788d0e (PARTIAL: host)
+    void DoBudgetFailure();                                        // @ 0x100788d0e
     void Update24HourClock(std::uint32_t hour, std::uint32_t minute);   // @ 0x100788912 (PARTIAL: host)
     void UpdateAmbientLightLevel();                                // @ 0x100788bfc (PARTIAL: host)
     void UpdateMayorRatingBar();                                   // @ 0x100788084 (PARTIAL: host)

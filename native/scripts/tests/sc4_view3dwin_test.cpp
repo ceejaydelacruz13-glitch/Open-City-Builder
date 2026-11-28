@@ -1108,7 +1108,8 @@ struct FakeHost final : IView3DWinHost {
     bool lastSaveAnnounce = false, lastSaveAlternate = false;
     cSC4ViewInputControl* CreateSignTool() override { ++signTools; return nullptr; }
     void RequestSaveCity(bool announce, bool alternate) override { ++saves; lastSaveAnnounce = announce; lastSaveAlternate = alternate; }
-    void RequestGoToRegionView(bool) override { ++regionRequests; }
+    bool lastRegionAsk = true;
+    void RequestGoToRegionView(bool ask) override { ++regionRequests; lastRegionAsk = ask; }
     void ExecuteAcceleratorCommand(std::uint32_t command) override {
         ++acceleratorCommands; lastAcceleratorCommand = command;
     }
@@ -1918,6 +1919,23 @@ int main() {
         CHECK(host.server.posted.size() == 1 && host.server.posted[0] == 0x5150);
         host.popupSafe = false;
         host.popupEnabled = false;
+        // The budget failure (0xaa5cf1e3, i386 0x0051d6d8): with popups safe the game-over dialog runs and the city goes back to the
+        // region without the save question; while popups are unsafe the message waits in the deferred list.
+        {
+            auto* failed = new cRZMessage2Standard();
+            failed->AddRef();
+            failed->SetType(0xaa5cf1e3);
+            const int requests = host.regionRequests;
+            host.popupSafe = true;
+            CHECK(view->DoMessage(static_cast<cIGZMessage2*>(failed)));
+            CHECK(host.regionRequests == requests + 1 && !host.lastRegionAsk);
+            host.popupSafe = false;
+            CHECK(view->DoMessage(static_cast<cIGZMessage2*>(failed)));
+            CHECK(host.regionRequests == requests + 1);
+            CHECK(View3DWinTestAccess::Deferred(*view).size() == 1);
+            View3DWinTestAccess::Deferred(*view).clear();
+            failed->Release();
+        }
         // A scrolling frame moves the camera by the angle / speed and consumes the stop speed.
         View3DWinTestAccess::Scrolling(*view) = true;
         View3DWinTestAccess::Stopping(*view) = true;

@@ -3781,7 +3781,18 @@ void cSC4View3DWin::DoSave(cIGZPersistDBSegment* segment) {
         stream->SetUint32(entry.second);
     }
 }
-void cSC4View3DWin::DoBudgetFailure() { if (host_) host_->BudgetFailure(); }                               // 0x100788d0e
+// 0x100788d0e (i386 0x0051d6d8): the mayor has run the city into the ground. The scripted dialog {0, 0x96a006b0, 0x0a5cf71d}
+// (window 0x2a5cfb2c) runs under cSC4AutoGamePause(false, false, true, true), its answer unused; then SL::spSC4 vslot 0x60
+// RequestGoToRegionView(false): the city closes without the save question.
+void cSC4View3DWin::DoBudgetFailure() {
+    std::uint32_t answer = 0;
+    {
+        cSC4AutoGamePause pause(false, false, true, true);
+        answer = nSC4UI::DoScriptedModalDialog(0x0a5cf71du, 0x2a5cfb2cu);
+    }
+    if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "view: budget failure dialog answered %08x, back to the region\n", answer);
+    if (host_) host_->RequestGoToRegionView(false);
+}
 void cSC4View3DWin::Update24HourClock(std::uint32_t hour, std::uint32_t minute) { if (host_) host_->ClockChanged(hour, minute); }   // 0x100788912
 void cSC4View3DWin::UpdateAmbientLightLevel() { if (host_) host_->AmbientLightChanged(); }                 // 0x100788bfc
 void cSC4View3DWin::UpdateMayorRatingBar() { if (host_) host_->MayorRatingChanged(); }                     // 0x100788084
