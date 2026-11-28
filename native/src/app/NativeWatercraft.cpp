@@ -607,8 +607,9 @@ void NativeWatercraftReport() {
         return;
     }
     cSC4WatercraftManager& m = g_component->Manager();
-    std::printf("watercraft: %d terminals, %d marina buildings, %d marina lots, %d ambient boats, %d automata (max %u)\n", m.TerminalCount(),
-                m.MarinaOccupantCount(), m.MarinaLotCount(), m.AmbientBoatCount(), g_component->GetAutomataCount(), g_component->MaxCount());
+    std::printf("watercraft: %d terminals, %d marina buildings, %d marina lots, %d ambient boats, %d automata (max %u) active %d min zoom %d\n",
+                m.TerminalCount(), m.MarinaOccupantCount(), m.MarinaLotCount(), m.AmbientBoatCount(), g_component->GetAutomataCount(),
+                g_component->MaxCount(), g_component->IsActive() ? 1 : 0, g_component->MinZoom());
     for (const auto& entry : m.Terminals()) {
         int x = -1, z = -1;
         if (entry.first) entry.first->GetLocation(x, z);

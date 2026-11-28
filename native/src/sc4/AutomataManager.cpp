@@ -672,12 +672,19 @@ IAutomataAutomaton* cSC4AutomataManager::CreateAutomatonInternal(std::uint32_t g
         }
         if (!usedBudget) {
             spawn = priority;
-            if (priority == 0 && !active_) return nullptr;
+            if (priority == 0 && !active_) {
+                if (std::getenv("SC4_CREATEDEBUG"))
+                    std::fprintf(stderr, "automata: create group 0x%x refused: the manager is inactive (min zoom %d)\n", group, minZoom_);
+                return nullptr;
+            }
         }
     }
     if (maxCount_ < automata_.size() && AdjustCountForAutomaton(spawn) && spawn != 0xff &&
-        static_cast<std::int8_t>(flags) >= 0 && !AdjustCountForAutomaton(spawn))
+        static_cast<std::int8_t>(flags) >= 0 && !AdjustCountForAutomaton(spawn)) {
+        if (std::getenv("SC4_CREATEDEBUG"))
+            std::fprintf(stderr, "automata: create group 0x%x refused: %zu automata over the maximum %d\n", group, automata_.size(), maxCount_);
         return nullptr;
+    }
 
     const tExemplarData* exemplar = data;
     if (!exemplar) {
@@ -706,7 +713,10 @@ IAutomataAutomaton* cSC4AutomataManager::CreateAutomatonInternal(std::uint32_t g
                      exemplar ? 1 : 0, exemplar ? exemplar->name.ToChar() : "-", exemplar ? exemplar->modelKey.instance : 0, groupId,
                      groupTemplate ? 1 : 0, classId);
     IAutomataAutomaton* automaton = g_host ? g_host->CreateAutomatonByClassId(classId) : nullptr;
-    if (!automaton) return nullptr;
+    if (!automaton) {
+        if (traceAll) std::fprintf(stderr, "automata: create group 0x%x: class 0x%08x made nothing\n", group, classId);
+        return nullptr;
+    }
     automaton->SetPriority(spawn);
     automaton->SetAutomataFlag(flags, true);   // i386 0x000c1842: vslot 0x78 (2 = self-controlling for spawned traffic)
     auto applyExemplar = [&]() {
