@@ -2,10 +2,9 @@
 // which no lot configuration was ever loaded: the tract developer found no lot to build and plopping had nothing to offer).
 // The configurations come from the lot configuration exemplars (type 0x6534284a, group 0xa8fbd372) of the resource manager; the
 // building, family and retaining-wall checks from the building development simulator's catalogue, the prop checks from the prop
-// manager.
+// manager, the flora checks from the city's flora simulator.
 //
-// Neutral (each named): the flora checks (the flora simulator is not wired natively: lot flora is skipped), the detail preference
-// (the native preferences blob is all defaults: 0), saving configurations (the lot editor's path).
+// Neutral (each named): the flora footprint (the lot editor's path), saving configurations (the lot editor's path).
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -15,6 +14,7 @@
 #include "app/NativeBoot.h"
 #include "app/NativeBuildingDevelopment.h"
 #include "app/NativeCity.h"
+#include "app/NativeFlora.h"
 #include "gz/cGZPersistResourceManager.h"
 #include "sc4/App.h"
 #include "gz/cIGZPersistResourceKeyList.h"
@@ -22,6 +22,7 @@
 #include "sc4/CommonIIDs.h"
 #include "sc4/DBSegment.h"
 #include "sc4/Exemplar.h"
+#include "sc4/FloraSimulator.h"
 #include "sc4/LotConfiguration.h"
 #include "sc4/LotConfigurationManager.h"
 #include "sc4/PropManager.h"
@@ -145,10 +146,14 @@ public:
         cSC4PropManager* p = Props();
         return p && p->GetPropTypesByFamily(out, family) > 0;
     }
-    bool IsFloraType(std::uint32_t) override { return false; }
-    bool FloraTypeExists(std::uint32_t) override { return false; }
+    // spFloraSimulator IsFloraTypeValid (i386 vslot 0x2c), IsFloraFamilyTypeValid (0x30), GetFloraTypesByFamily (0x38)
+    bool IsFloraType(std::uint32_t id) override { cSC4FloraSimulator* f = CityFloraSimulator(); return f && f->IsFloraTypeValid(id); }
+    bool FloraTypeExists(std::uint32_t id) override { cSC4FloraSimulator* f = CityFloraSimulator(); return f && f->IsFloraFamilyTypeValid(id); }
     bool FloraFootprint(std::uint32_t, SC4Footprint&) override { return false; }
-    bool FloraInFamily(std::uint32_t, std::unordered_set<std::uint32_t>&) override { return false; }
+    bool FloraInFamily(std::uint32_t family, std::unordered_set<std::uint32_t>& out) override {
+        cSC4FloraSimulator* f = CityFloraSimulator();
+        return f && f->GetFloraTypesByFamily(out, family) > 0;
+    }
     std::uint32_t NewGuid() override { return NewId(); }
     // the manager's record names the city's building development simulator, flora simulator and prop manager (by the
     // interfaces the city keeps them as); the references are written as the city's components so their ids match
