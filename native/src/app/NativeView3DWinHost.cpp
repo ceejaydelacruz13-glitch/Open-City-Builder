@@ -1019,9 +1019,8 @@ void RunGraphicOptionsDialog(std::function<std::uint8_t*()> preferences) {
     if (blob && chosen != height && chosen >= 480) SaveDisplayHeight(static_cast<int>(chosen));
 }
 
-// #City# #Mayor# #Year# #Population# for the string detokenizer (cSCStringDetokenizerDefault): the loaded city, its simulator
-// date and its residential population, numbers grouped as the English locale does. PARTIAL: #Region# (the region's name is
-// not asked) answers "unknown".
+// #City# #Mayor# #Year# #Population# #Region# for the string detokenizer (cSCStringDetokenizerDefault): the loaded city, its
+// simulator date, its residential population (numbers grouped as the English locale does) and the app's region name.
 class DetokenizerHost final : public sc4::IDetokenizerHost {
 public:
     bool CityName(cIGZString& out) override {
