@@ -1,0 +1,34 @@
+// SL::spRenderProperties read by index (the table of sc4/RenderPropertyDefaults.inc), falling back to the table's default
+// before the application has made the properties. Graphics Rules.sgr and the Graphic Options write them
+// (sc4/ConfigRuleManager.cpp).
+#pragma once
+#include <cstdint>
+
+#include "sc4/RenderProperties.h"
+#include "sc4/ServiceLocator.h"
+
+namespace native {
+
+inline sc4::cSC4RenderProperties* RenderProperties() { return dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties); }
+inline bool RenderBool(std::uint32_t index) {
+    sc4::cSC4RenderProperties* p = RenderProperties();
+    if (p && p->NumBoolProperties() > index) return p->BoolValue(index);
+    return sc4::DefaultRenderProperties().bools[index].value;
+}
+inline std::int32_t RenderInt(std::uint32_t index) {
+    sc4::cSC4RenderProperties* p = RenderProperties();
+    if (p && p->NumIntProperties() > static_cast<std::int32_t>(index)) return p->IntValue(index);
+    return sc4::DefaultRenderProperties().ints[index].value;
+}
+inline float RenderFloat(std::uint32_t index) {
+    sc4::cSC4RenderProperties* p = RenderProperties();
+    if (p && p->NumFloatProperties() > static_cast<std::int32_t>(index)) return p->FloatValue(index);
+    return sc4::DefaultRenderProperties().floats[index].value;
+}
+
+// int indices
+constexpr std::uint32_t kRenderShadowDebug = 4, kRenderShadowQuality = 12, kRenderModelLODOffset = 22;
+// float indices
+constexpr std::uint32_t kRenderShadowModelThreshold = 7, kRenderModelThreshold = 9;
+
+}  // namespace native

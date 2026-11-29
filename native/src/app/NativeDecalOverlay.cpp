@@ -1,5 +1,6 @@
 #include "app/NativeDecalOverlay.h"
 
+#include "app/NativeRenderProperties.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -73,8 +74,10 @@ public:
     cIGZMessageServer2* Messages() override { return nullptr; }   // the render-properties message only re-reads quality
     IOverlayTextureFactory* TextureFactory() override { return &g_factory; }
     IOverlayShadowService* ShadowService() override { return nullptr; }
-    int RenderQuality() override { return 5; }
-    int RenderSecondTextureStage() override { return 0; }
+    // cSTEOverlayManager::DoMessage i386 0x004d701e: render ints 12 (kShadowQuality) and 4 (kShadowDebug), bool 27
+    // (kUseOverlayCulling). Culling stays off: GetTerrainCullingInfo has no rows yet, and drawing every overlay shows the same.
+    int RenderQuality() override { return native::RenderInt(native::kRenderShadowQuality); }
+    int RenderSecondTextureStage() override { return native::RenderInt(native::kRenderShadowDebug); }
     bool RenderSpatialIndexValid() override { return false; }
     int TerrainCellCountX() override { return g_terrain ? static_cast<int>(g_terrain->CellCountX()) : 0; }
     int TerrainCellCountZ() override { return g_terrain ? static_cast<int>(g_terrain->CellCountZ()) : 0; }

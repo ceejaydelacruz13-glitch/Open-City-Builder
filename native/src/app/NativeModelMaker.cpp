@@ -50,6 +50,7 @@
 #include "sc4/UndergroundConnectionOccupant.h"
 #include "app/NativeNetworkManager.h"
 #include "app/NativeZoneDeveloperHost.h"
+#include "app/NativeRenderProperties.h"
 #include "sc4/Lot.h"
 
 namespace native {
@@ -722,20 +723,11 @@ bool TerrainHidingTrace() {   // SC4_TERRAINHIDEDEBUG=1: the cells whose hidden-
     return on;
 }
 
-// The render properties the model maker reads (SL::spRenderProperties, the Graphic Options and the video card rules write them).
-constexpr std::uint32_t kModelLODOffset = 22;          // ints
-constexpr std::uint32_t kShadowModelThreshold = 7;     // floats
-constexpr std::uint32_t kRenderModelThreshold = 9;
-std::int32_t RenderInt(std::uint32_t index) {
-    auto* properties = dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties);
-    if (properties && properties->NumIntProperties() > static_cast<std::int32_t>(index)) return properties->IntValue(index);
-    return sc4::DefaultRenderProperties().ints[index].value;
-}
-float RenderFloat(std::uint32_t index) {
-    auto* properties = dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties);
-    if (properties && properties->NumFloatProperties() > static_cast<std::int32_t>(index)) return properties->FloatValue(index);
-    return sc4::DefaultRenderProperties().floats[index].value;
-}
+// The render properties the model maker reads (app/NativeRenderProperties.h).
+using native::RenderFloat;
+using native::RenderInt;
+constexpr std::uint32_t kModelLODOffset = native::kRenderModelLODOffset, kShadowQuality = native::kRenderShadowQuality;
+constexpr std::uint32_t kShadowModelThreshold = native::kRenderShadowModelThreshold, kRenderModelThreshold = native::kRenderModelThreshold;
 
 class ModelMakerHost final : public sc4::IModelMakerHost {
 public:
@@ -760,7 +752,9 @@ public:
     }
     cIGZUnknown* BuildingDevelopmentSim() override { return CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::BuildingDevelopmentSimulator) : nullptr; }
     cIGZUnknown* Terrain() override { return CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::Terrain) : nullptr; }
-    int ShadowRenderQuality() override { const char* q = std::getenv("SC4_SHADOWQ"); return q ? std::atoi(q) : 5; }
+    // CreateOccupantShadow i386 0x0024696c: the render property kShadowQuality (int 12; the Graphic Options shadow setting, through
+    // Graphics Rules.sgr). Dev override SC4_SHADOWQ.
+    int ShadowRenderQuality() override { const char* q = std::getenv("SC4_SHADOWQ"); return q ? std::atoi(q) : RenderInt(kShadowQuality); }
     // CreateOccupantShadow i386 0x0024696c: a model casts its shadow when its height times the view's viewport units per world
     // unit (view utilities +0x154) reaches the render property kShadowModelThreshold (float 7).
     float ShadowMinimumHeight() override { return RenderFloat(kShadowModelThreshold); }

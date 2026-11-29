@@ -28,6 +28,8 @@
 #include "rz/cRZCmdLine.h"
 #include "sc4/App.h"
 #include "sc4/AppPlatform.h"
+#include "sc4/ConfigRuleManager.h"
+#include "app/NativeConfigInfo.h"
 
 static int g_gameW = 1024, g_gameH = 768;       // the game's (logical) resolution: the UI lays out in it
 static int g_screenW = 1440, g_screenH = 900;   // the display the window is on
@@ -65,18 +67,10 @@ struct Graphics final : IGraphicSystemControl {
     bool IsFullScreenMode() override { return g_fullScreen; }
     std::uint32_t GetScreenPixelFormatBits() override { return 32; }
 };
-// The video options (cSC4App::ApplyVideoPreferences writes them, GetAutoVideoPreferences reads the automatic choice).
-// Any machine that runs this build is far past the game's high tier: the automatic choice is High everywhere, every
-// effect on, hardware rendering, 32-bit colour. Option numbers: 0 visual effects, 1 cars / sims, 2 shadows, 3 texture
-// quality, 9 city detail, 0xf building draw speed (1..3); 4 clouds / fog, 5 waves, 7 colour cursor, 8 UI translucency,
-// 10 variable speed automata (0 / 1); 6 renderer (1 hardware); 0xb the native resolution's index; 0xc colour depth
-// (1 = 32 bit); 0xd (1).
-struct Options final : sc4::IVideoOptionStore {
-    std::map<int, int> values = {{0, 3}, {1, 3}, {2, 3}, {3, 3}, {9, 3}, {0xf, 3}, {4, 1}, {5, 1}, {7, 1}, {8, 1},
-                                 {10, 1}, {6, 1}, {0xb, 0}, {0xc, 1}, {0xd, 1}};
-    void SetOption(int option, int value) override { values[option] = value; }
-    int GetOption(int option) override { auto it = values.find(option); return it == values.end() ? 0 : it->second; }
-};
+// The video options go through the configuration rule manager (cSC4ConfigRuleManager): the machine rules of the game's
+// "Graphics Rules.sgr" pick each option group's automatic setting, and every applied setting (the Graphic Options choices,
+// cSC4App::ApplyVideoPreferences) sets that setting's render properties. Its machine information is this platform's
+// (app/NativeConfigInfo.cpp).
 }  // namespace
 
 
@@ -124,7 +118,14 @@ bool RunBoot(bool verbose, bool keepAlive, gd::cIGZGDriver* driver, const std::f
 
     // static: the start-up hooks outlive this function when the application is kept alive
     static Graphics graphics;
-    static Options options;
+    static sc4::cSC4ConfigRuleManager options;
+    static gd::cIGZGDriver* s_driver = nullptr;
+    static cSC4App* s_app = nullptr;
+    s_driver = driver;
+    s_app = app;
+    InstallConfigRuleServices(
+        [] { return ConfigMetrics{std::uint32_t(g_screenW), std::uint32_t(g_screenH), 32}; }, [] { return s_driver; },
+        [] { return s_app && s_app->Preferences().data()[sc4::prefs::kVideoAutoConfigure] != 0; });
     graphics.driver = driver;
     app->StartupHooks().graphicSystem = [&] { return &graphics; };
     app->StartupHooks().createVideoOptionStore = [&] { return &options; };

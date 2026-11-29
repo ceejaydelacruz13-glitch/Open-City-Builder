@@ -123,6 +123,7 @@ src/sc4/RegionViewThumbnail.cpp
 src/gz/GZFont.cpp
 src/rz/cRZDirectory.cpp
 src/sc4/SCResParser.cpp
+src/sc4/ConfigRuleManager.cpp
 src/sc4/Region.cpp
 src/rz/RZConvert.cpp
 src/gz/ScriptTerp.cpp
@@ -241,6 +242,7 @@ src/gz/DrawFontRenderer.cpp
 src/app/NativeFonts.cpp
 src/sc4/WinSC4App.cpp
 src/app/NativeBoot.cpp
+src/app/NativeConfigInfo.cpp
 src/app/NativeAppServices.cpp
 src/app/NativeGamePause.cpp
 src/app/NativeUi.cpp

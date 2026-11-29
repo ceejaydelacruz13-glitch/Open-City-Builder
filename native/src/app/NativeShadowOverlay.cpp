@@ -1,5 +1,6 @@
 #include "app/NativeShadowOverlay.h"
 
+#include "app/NativeRenderProperties.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -77,8 +78,10 @@ public:
     cIGZMessageServer2* Messages() override { return SL::spMS2; }
     IOverlayTextureFactory* TextureFactory() override { return nullptr; }   // the decal textures (0xaa592b77) are not needed for model shadows
     IOverlayShadowService* ShadowService() override { return &service_; }
-    int RenderQuality() override { const char* q = std::getenv("SC4_SHADOWQ"); return q ? std::atoi(q) : 5; }
-    int RenderSecondTextureStage() override { return 0; }
+    // cSTEOverlayManager::DoMessage i386 0x004d701e: render ints 12 (kShadowQuality) and 4 (kShadowDebug), bool 27
+    // (kUseOverlayCulling). Culling stays off: GetTerrainCullingInfo has no rows yet, and drawing every overlay shows the same.
+    int RenderQuality() override { const char* q = std::getenv("SC4_SHADOWQ"); return q ? std::atoi(q) : native::RenderInt(native::kRenderShadowQuality); }
+    int RenderSecondTextureStage() override { return native::RenderInt(native::kRenderShadowDebug); }
     bool RenderSpatialIndexValid() override { return false; }
     int TerrainCellCountX() override { return g_terrain ? static_cast<int>(g_terrain->CellCountX()) : 0; }
     int TerrainCellCountZ() override { return g_terrain ? static_cast<int>(g_terrain->CellCountZ()) : 0; }

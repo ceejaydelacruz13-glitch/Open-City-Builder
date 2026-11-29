@@ -111,6 +111,7 @@ src/sc4/SaveGame.cpp
 src/gz/GZFont.cpp
 src/rz/cRZDirectory.cpp
 src/sc4/SCResParser.cpp
+src/sc4/ConfigRuleManager.cpp
 src/sc4/Region.cpp
 src/rz/RZConvert.cpp
 src/gz/ScriptTerp.cpp
