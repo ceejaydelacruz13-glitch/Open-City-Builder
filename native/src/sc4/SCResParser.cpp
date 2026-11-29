@@ -841,7 +841,7 @@ void cFileParser::AddInputFilePath(const char* path, std::uint16_t flags) {
     cInputFileSpec spec;
     spec.path = path;
     spec.directory = FindParentDir(path);
-    spec.silent = (flags & 1) != 0;
+    spec.required = (flags & 1) != 0;
     files_.push_back(spec);
     if ((flags & 2) && watchers_.find(spec.directory) == watchers_.end()) {
         if (g_fileServices.watchDirectory) g_fileServices.watchDirectory(spec.directory);
@@ -860,16 +860,28 @@ bool cFileParser::ParseFiles(int first, int count) {
     modified_ = false;
     parser_->ParseBegin();
     int lines = 0;
+    bool failed = false;
+    // i386 0x0041e134: a file's error is caught; a missing file (code 2) that is not required is skipped quietly, any other
+    // error is kept as the error string and fails the parse only for a required file.
     for (int i = 0; i < count; ++i) {
         const cInputFileSpec& spec = files_[static_cast<std::size_t>(first + i)];
-        lines += DoParseFile(spec.path.c_str(), spec.directory.c_str());
+        try {
+            lines += DoParseFile(spec.path.c_str(), spec.directory.c_str());
+        } catch (const cParseError& error) {
+            if (spec.required || error.Code() != 2) {
+                error_ = error.What();
+                if (spec.required) failed = true;
+            }
+        }
     }
-    parser_->ParseEndSuccess();
-    char buffer[64];
-    std::snprintf(buffer, sizeof buffer, "Successfully parsed %d lines", lines);
-    error_ = buffer;
+    if (!failed) {
+        parser_->ParseEndSuccess();
+        char buffer[64];
+        std::snprintf(buffer, sizeof buffer, "Successfully parsed %d lines", lines);
+        error_ = buffer;
+    }
     parser_->ParseEnd();
-    return true;
+    return !failed;
 }
 
 // Reads one file line by line. Errors raised while handling a line are re-thrown as "<message> at <file>:<line>".

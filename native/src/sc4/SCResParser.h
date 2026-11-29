@@ -222,7 +222,7 @@ public:
     bool Shutdown();
     bool DoMessage(std::uint32_t type);                        // @ 0x1006012a0
     void SetParser(cICommandParser* parser);                   // @ 0x1006012f4
-    void AddInputFilePath(const char* path, std::uint16_t flags);   // @ 0x10060138e (bit 0: silent, bit 1: watch the folder)
+    void AddInputFilePath(const char* path, std::uint16_t flags);   // @ 0x10060138e (bit 0: required, bit 1: watch the folder)
     bool ParseFiles();                                         // @ 0x1006019c4
     bool ParseFiles(int first, int count);                     // @ 0x1006019e6
     int DoParseFile(const char* path, const char* directory);  // @ 0x100601d10: answers the number of lines read
@@ -233,7 +233,8 @@ public:
     const char* InputFilePath(int index) const { return files_[static_cast<std::size_t>(index)].path.c_str(); }
     bool ParseFilesModified() const { return modified_; }
 
-    struct cInputFileSpec { std::string directory, path; bool silent = false; };
+    // required (+0x18): any error in the file fails the parse; otherwise a missing file is skipped and other errors are noted
+    struct cInputFileSpec { std::string directory, path; bool required = false; };
 
 private:
     std::uint32_t refCount_ = 0;

@@ -128,9 +128,31 @@ int main() {
     cCommandParser* p3 = new cCommandParser;
     failing.SetParser(p3);
     failing.AddInputFilePath("/tmp/scres_c.txt", 0);
-    bool threw = false;
-    try { failing.ParseFiles(); } catch (const cParseError& e) { threw = std::string(e.What()).find("at scres_c.txt:2") != std::string::npos; }
-    CHECK(threw);
+    // i386 0x0041e134: errors are caught; a file that is not required (flag bit 0 clear) does not fail the parse
+    CHECK(failing.ParseFiles());
+    Write("/tmp/scres_d.txt", "set ok 1\nbogus 2\n");
+    cFileParser strict;
+    cCommandParser* p4 = new cCommandParser;
+    strict.SetParser(p4);
+    strict.AddInputFilePath("/tmp/scres_d.txt", 1);   // required: an error fails it and is the error string
+    CHECK(!strict.ParseFiles());
+    CHECK(std::string(strict.ErrorString()).find("at scres_d.txt:2") != std::string::npos);
+    cFileParser lenient;
+    cCommandParser* p7 = new cCommandParser;
+    lenient.SetParser(p7);
+    lenient.AddInputFilePath("/tmp/scres_d.txt", 0);  // not required: the same error does not
+    CHECK(lenient.ParseFiles());
+    cFileParser optional;
+    cCommandParser* p5 = new cCommandParser;
+    optional.SetParser(p5);
+    optional.AddInputFilePath("/tmp/scres_nofile.txt", 0);   // a missing optional file is skipped quietly
+    CHECK(optional.ParseFiles());
+    CHECK(std::string(optional.ErrorString()) == "Successfully parsed 0 lines");
+    cFileParser needed;
+    cCommandParser* p6 = new cCommandParser;
+    needed.SetParser(p6);
+    needed.AddInputFilePath("/tmp/scres_nofile.txt", 1);     // a missing required file fails
+    CHECK(!needed.ParseFiles());
     CHECK(files.DoMessage(cFileParser::kMessageFilesChanged) && files.ParseFilesModified());
 
     if (failures == 0) std::puts("sc4_scresparser: all passed");
