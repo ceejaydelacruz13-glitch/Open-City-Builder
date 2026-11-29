@@ -223,7 +223,8 @@ bool DefaultFilterIncludes(cISC4Occupant* occupant) {
     return true;
 }
 
-// The demolition filter Φ (demolition.md §4.2). PARTIAL: the foundation interface's slot 9 of step 5 (foundations pass).
+// The demolition filter Φ (demolition.md §4.2; cSC4DemolitionOccupantFilter::IsOccupantIncluded, i386 0x006326f6). Its position
+// rectangle (+0xf, +0x10..+0x1c) is applied by OccupantsInRect in rect-scan mode; a foundation passes on GetUsage (vslot 0x24) == 1.
 bool PhiIncludes(cISC4Occupant* occupant, const DemolitionFilterState& state) {
     // step 1, i386 0x0063270c: refused only when the realistic filter refuses (it runs the default filter first) while the
     // default filter alone accepts; an occupant the default filter refuses (a pipe) goes on to the later steps.
