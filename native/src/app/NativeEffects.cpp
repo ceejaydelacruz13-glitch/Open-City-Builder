@@ -9,6 +9,7 @@
 #include "app/NativeCheats.h"
 #include "platform/Unwired.h"
 #include "app/NativeEffects.h"
+#include "app/NativeWinMgr.h"
 #include "app/NativeEffectComponents.h"
 #include "sc4/NetworkOccupant.h"
 
@@ -359,6 +360,12 @@ public:
     float TerrainAltitude(float x, float z) override {
         sc4::cSTETerrain* t = CityTerrain();
         return t ? t->GetAltitude(x, z) : 0.0f;
+    }
+    bool CursorPosition(int& x, int& y) override {
+        native::WinMgr* manager = native::ActiveWinMgr();
+        if (!manager) { x = y = 0; return false; }
+        manager->GetMousePosition(x, y);
+        return true;
     }
     bool ViewportPositionToRay(int x, int y, float* origin, float* direction) override {
         return SL::spViewUtilities && SL::spViewUtilities->ViewportPositionToRay(x, y, origin, direction);

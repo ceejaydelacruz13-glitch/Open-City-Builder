@@ -79,6 +79,7 @@ public:
     bool SetModelFromOccupant(cISC4Occupant* occupant);
     void SetFinishNotifyMessage(std::uint32_t message, std::uint32_t data) { finishMessage_ = message; finishData_ = data; }
     bool SetVectorParams(std::uint32_t type, const cS3DVector3* values, int count);
+    bool IsDescriptionFlagSet(int bit) const { return ((flags_ >> bit) & 1u) != 0; }   // the +0x40 bitset<9>
     bool SetFloatParams(std::uint32_t type, const float* values, int count);
     bool SetVoidParams(std::uint32_t type, void** values, int count);
     void GetEffectTransform(cS3DTransform& out) const;

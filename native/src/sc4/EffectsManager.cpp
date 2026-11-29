@@ -1366,21 +1366,26 @@ void cSC4EffectsManager::DoEffectsTick() {
     }
 }
 
-// @ 0x1005ddd1c (PARTIAL: the tick accumulation is recovered; the cursor ray and the per-effect Update go through the
-// view manager / IParticlesDrawContext seam and are not ported).
+// @ 0x1005ddd1c (i386 0x0040448c): the scaled tick accumulates, the pointer's ray reaches the flag-5 effects, every started
+// effect applies the tick.
 void cSC4EffectsManager::DoAnimationTick(std::uint32_t elapsedMs) {
     std::uint32_t scaled = elapsedMs;
     if (host_) scaled = static_cast<std::uint32_t>(std::max(0.0f, static_cast<float>(elapsedMs) * host_->SimulatorSpeed()));
     tickCount_ += scaled;
     elapsedSeconds_ = static_cast<float>(static_cast<double>(tickCount_) * 1e-06);
-    // @ i386 0x0040448c: every running effect applies this tick (the cursor-ray parameter of effects with flag 5 is
-    // not ported).
     // By index, the size read again each time, as the original: an effect's tick can start other effects (a scrubber's
     // demolition makes the rubble effects), which grows this list under the loop; the new ones are ticked in this pass too.
     const float step = static_cast<float>(static_cast<double>(scaled) * 1e-06);
+    // i386 0x0040448c: the ray under the pointer (window manager GetMousePosition, ViewportPositionToRay) goes to every started effect
+    // with description flag 5 as vector parameter 9 (origin, direction) before it applies the tick.
+    float ray[6] = {0, 0, 0, 0, 0, 0};
+    int cursorX = 0, cursorY = 0;
+    if (host_ && host_->CursorPosition(cursorX, cursorY)) host_->ViewportPositionToRay(cursorX, cursorY, ray, ray + 3);
     for (std::size_t i = 0; i < activeVisualEffectSlots_.size(); ++i) {
         cSC4VisualEffect* effect = visualEffects_[static_cast<std::size_t>(activeVisualEffectSlots_[i])].get();
-        if (effect->IsStarted()) effect->ApplyEffect(step);
+        if (!effect->IsStarted()) continue;
+        if (effect->IsDescriptionFlagSet(5)) effect->SetVectorParams(9, reinterpret_cast<const cS3DVector3*>(ray), 2);
+        effect->ApplyEffect(step);
     }
 }
 

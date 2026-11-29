@@ -239,6 +239,8 @@ public:
     virtual int CityHemisphere() = 0;                                               // SL::spCity vslot 0xf0
     virtual bool WeatherEnabled() = 0;                                              // weather sim vslot 0x70
     virtual bool ViewportPositionToRay(int x, int y, float* origin, float* direction) = 0;   // SC4ViewUtilities::ViewportPositionToRay
+    // RZ::WM() vslot 0x84 GetMousePosition (the pointer in the game window); false without a window manager.
+    virtual bool CursorPosition(int& x, int& y) { x = y = 0; return false; }
     // SL::spTerrainMap GetAltitude(x, z) (i386 vslot 0x30), for SurfacePointTo3D; 0 without a terrain.
     virtual float TerrainAltitude(float x, float z) { (void)x; (void)z; return 0.0f; }
     virtual float SimulatorSpeed() = 0;                                             // SL::spSimulator vslot 0x100
