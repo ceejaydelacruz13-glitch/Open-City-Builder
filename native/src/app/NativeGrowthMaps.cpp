@@ -20,6 +20,7 @@ sc4::cSC4LandValueSimulator* LandValue() {
 }
 }  // namespace
 
+std::uint8_t NativeLandValueAt(int x, int z) { auto* s = LandValue(); return s ? s->GetLandValue(x, z) : 0; }   // vslot 0x18
 sc4::cSC4SimGrid<std::uint8_t>* NativeTotalLandValueMap() { auto* s = LandValue(); return s ? s->GetTotalLandValueMap() : nullptr; }
 sc4::cSC4SimGrid<std::uint8_t>* NativeIntrinsicLandValueMap() { auto* s = LandValue(); return s ? s->GetIntrinsicLandValueMap() : nullptr; }
 sc4::cSC4SimGrid<float>* NativeSlopeMap() { auto* s = LandValue(); return s ? s->GetSlopeMap() : nullptr; }

@@ -58,6 +58,7 @@
 #include "sc4/Lot.h"
 
 namespace native {
+int NativeViewZoom();   // NativeAutomataManagerHost.cpp
 int NativeZoneTypeAt(int x, int z);   // NativeDisasters.cpp: the zone manager's GetZoneType
 namespace {
 
@@ -384,7 +385,8 @@ public:
     void RemoveRenderLayer(sc4::INetworkPreview* layer) override {
         if (auto* view = dynamic_cast<sc4::cSC4NetworkPreview*>(layer); view && CityRenderer()) CityRenderer()->RemoveViewObject(view);
     }
-    std::uint32_t RendererAltitudeScale() override { return 0; }
+    // the draw context's zoom (SL::spRenderer vslot 0x28 -> +0x14); camera message 0xa6b79602 replaces it with void2's zoom
+    std::uint32_t RendererAltitudeScale() override { return static_cast<std::uint32_t>(NativeViewZoom()); }
     void RegisterMessage(cIGZMessageTarget2* target, std::uint32_t type) override { if (SL::spMS2) SL::spMS2->AddNotification(target, type); }
     void UnregisterMessage(cIGZMessageTarget2* target, std::uint32_t type) override { if (SL::spMS2) SL::spMS2->RemoveNotification(target, type); }
     cIGZUnknown* CreateNetworkOrFilter(std::uint32_t) override { return nullptr; }

@@ -53,8 +53,14 @@
 #include "sc4/Exemplar.h"
 #include "gz/cGZPersistResourceManager.h"
 #include "sc4/SurfaceWater.h"
+#include "sc4/PropOccupant.h"
+#include "sc4/PropOccupantInterface.h"
+#include "sc4/TrafficNetworkMap.h"
+#include "sc4/LotConfiguration.h"
 
 namespace native {
+int NativeViewZoom();   // NativeAutomataManagerHost.cpp
+std::uint8_t NativeLandValueAt(int x, int z);   // NativeGrowthMaps.cpp (LandValueSimulator.h clashes with this file's headers)
 namespace {
 using namespace sc4;
 
@@ -304,7 +310,8 @@ private:
 
 struct ZoneDeveloperHost final : IZoneDeveloperHost {
     cIGZMessageServer2* MessageServer() override { return SL::spMS2; }
-    int RendererHighlightScale() override { return 0; }
+    // the draw context's zoom (SL::spRenderer vslot 0x28 -> +0x14, i386 0x000e100c); message 0xa6b79602 replaces it with void2's zoom
+    int RendererHighlightScale() override { return NativeViewZoom(); }
     IZoneDeveloperService* Renderer() override { return &g_renderer; }
     IZoneDeveloperLotDeveloperApi* LotDeveloper() override { return &g_lotDeveloperApi; }
     IZoneDeveloperBuildingDevelopmentApi* BuildingDevelopment() override { return &g_buildingDevelopmentApi; }
@@ -390,15 +397,31 @@ struct BaseTextureServices final : ILotBaseTextureServices {
 // ILotHost: the lot's zone type, date, altitude and random come from the city's components. Everything about buildings,
 // business units, traffic and power is still the neutral answer of the generated stub (GROWTH-1: the building development
 // simulator, the residential / commercial simulators and the traffic simulator are not wired natively).
+// The building's property holder (cSC4Lot::GetBuilding -> cISC4Occupant -> AsPropertyHolder), borrowed.
+sc4::cISCPropertyHolder* BuildingProperties(const cSC4Lot& lot) {
+    cIGZUnknown* building = const_cast<cSC4Lot&>(lot).GetBuilding();
+    void* raw = nullptr;
+    if (!building || !building->QueryInterface(kGZIID_cISC4Occupant, &raw) || !raw) return nullptr;
+    auto* occupant = static_cast<cISC4Occupant*>(raw);
+    sc4::cISCPropertyHolder* holder = occupant->AsPropertyHolder();
+    occupant->Release();
+    return holder;
+}
+
 struct LotHost final : ILotHost {
     std::uint8_t ZoneTypeAt(int x, int z) override { cSC4ZoneManager* m = Zones(); return m ? static_cast<std::uint8_t>(m->GetZoneType(x, z)) : 0; }
     std::int32_t SimulatorDay() override { cSC4Simulator* sim = Component<cSC4Simulator>(CityComponent::Simulator, kGZCLSID_cSC4Simulator); return sim ? static_cast<std::int32_t>(sim->GetSimDateNumber()) : 0; }
     float TerrainAltitude(float x, float z) override { cSTETerrain* t = Terrain(); return t ? t->GetAltitude(x, z) : 0.0f; }
     const LotBuildingProfile* BuildingProfile(std::uint32_t buildingType) override { return NativeBuildingProfile(buildingType); }   // BDS vslot 0x138
-    float SlopeOf(const cSC4Lot& lot) override { return {}; }
+    // SL::spBuildingDevelopmentSim GetLotDeveloper -> GetLotSlope(lot, false) (cSC4Lot::SetAltitude / UpdateSlope, i386 0x0011dd90)
+    float SlopeOf(const cSC4Lot& lot) override { cSC4LotDeveloper* d = LotDeveloper(); return d ? d->GetLotSlope(lot, false) : 0.0f; }
     std::uint32_t DeveloperType(std::uint32_t purpose, std::int32_t wealth) override { return NativeDeveloperType(purpose, wealth); }   // BDS vslot 0xf0
-    void OnDeveloperLotAbandoned(std::uint16_t wealthIndex) override {}
-    std::uint8_t LandValueAt(int x, int z) override { return {}; }
+    // a built lot leaving state 2 gives its building's capacity back (SetState, i386 0x001210a8: BDS vslot 0xcc)
+    void OnDeveloperLotAbandoned(std::uint16_t capacity) override { NativeReleaseConstructionResources(capacity); }
+    // SL::spLandValueSim vslot 0x18 GetLandValue (cSC4Lot::GetLandValue, i386 0x0011dcba)
+    std::uint8_t LandValueAt(int x, int z) override {
+        return NativeLandValueAt(x, z);
+    }
     std::uint32_t RandomPercent() override { static cRZRandom random(0x107u); return random.RandomUint32Uniform(100); }
     cISC4LotConfigurationRef* LotConfigurationById(std::uint32_t id) override { return NativeLotConfigurationRef(id); }
     // The state change (0xe8bda2e7) and the condition change (0xe99b3d4d) go to SL::spMS2's subscribers (the lot developer turns a
@@ -478,8 +501,24 @@ struct LotHost final : ILotHost {
             else if (pairs[i] == 0x2030) out[3] = value;
         }
     }
-    bool ExemplarProperty(const cSC4Lot& lot, std::uint32_t id, std::int32_t& value) override { return {}; }
-    bool PowerRequirementExceeded(const cSC4Lot& lot, const LotBuildingProfile& profile, bool& available) override { return {}; }
+    // the building's property (cSC4Lot::UpdateNeedsPower, i386 0x0011e68e: building -> property holder GetProperty(id))
+    bool ExemplarProperty(const cSC4Lot& lot, std::uint32_t id, std::int32_t& value) override {
+        sc4::cISCPropertyHolder* holder = BuildingProperties(lot);
+        std::uint32_t raw = 0;
+        if (!holder || !cSCPropertyHelp::GetPropertyValue(holder, id, raw)) return false;
+        value = static_cast<std::int32_t>(raw);
+        return true;
+    }
+    // UpdateNeedsPower: the developer of the building's purpose and wealth (BDS vslot 0x80) against the lot configuration
+    // (lot vslot 0x24): a stage above the developer's power supply cap (vslot 0x4c) needs power; either missing = unavailable.
+    bool PowerRequirementExceeded(const cSC4Lot& lot, const LotBuildingProfile& profile, bool& available) override {
+        available = false;
+        cSC4GrowthDeveloper* developer = GrowthDeveloperOfType(NativeDeveloperType(profile.purpose, static_cast<std::int32_t>(profile.wealth)));
+        cSC4LotConfiguration* configuration = NativeLotConfiguration(lot.GetLotConfiguration());
+        if (!developer || !configuration) return false;
+        available = true;
+        return configuration->GetGrowthStage() > developer->GetPowerSupplyCap();
+    }
     bool TrafficHasJobAccess(const cSC4Lot& lot, int kind) override {   // traffic vslot 0x130 (Mac i386 cSC4Lot::HasJobAccess)
         return NativeTrafficConnectedDestinationCount(&const_cast<cSC4Lot&>(lot).Properties(), kind) != 0;
     }
@@ -537,8 +576,53 @@ struct LotHost final : ILotHost {
                          rect[2], rect[3], rotation, hasEdge, edge.x0, edge.z0, edge.x1, edge.z1, seen, found);
         return found;
     }
-    bool IsFerryTerminal(const cSC4Lot& lot) override { return {}; }
-    bool FerryTerminalRoadAccess(const cSC4Lot& lot) override { return {}; }
+    // cSC4Lot::CalculateRoadAccess (i386 0x0011ea0c): the building's occupant is in group 0x1304
+    bool IsFerryTerminal(const cSC4Lot& lot) override {
+        cIGZUnknown* building = const_cast<cSC4Lot&>(lot).GetBuilding();
+        void* raw = nullptr;
+        if (!building || !building->QueryInterface(kGZIID_cISC4Occupant, &raw) || !raw) return false;
+        auto* occupant = static_cast<cISC4Occupant*>(raw);
+        const bool terminal = occupant->IsOccupantGroup(0x1304);
+        occupant->Release();
+        return terminal;
+    }
+    // cSC4Lot::CalculateFerryTerminalRoadAccess (i386 0x0011e81a): true unless the lot holds a dock prop (types 0x2c520000 /
+    // 0x2c530000); then the last such prop decides: true when a cell beside its own (kDX / kDZ) has a road-type network
+    // occupant (traffic map FindNetworkOccupant(x, z, 0x449, true)) without network flag 0x200000.
+    bool FerryTerminalRoadAccess(const cSC4Lot& lot) override {
+        static constexpr int kDX[4] = {-1, 0, 1, 0}, kDZ[4] = {0, -1, 0, 1};
+        cISC4OccupantManager* occupants = Occupants();
+        if (!occupants) return true;
+        std::int32_t r[4] = {};
+        lot.GetBoundingRect(r);
+        const int a[2] = {r[0], r[1]}, b[2] = {r[2], r[3]};
+        OccupantList found;
+        occupants->GetOccupantsByStandardCityCells(found, a, b, 0xa823821eu, 0xffffffffu);
+        cSC4City* city = CurrentCity();
+        cIGZUnknown* mapObject = city ? city->GetComponent(CityComponent::TrafficNetwork) : nullptr;
+        auto* map = mapObject ? dynamic_cast<cSC4TrafficNetworkMap*>(mapObject) : nullptr;
+        bool access = true;
+        for (cISC4Occupant* occupant : found) {
+            void* raw = nullptr;
+            if (!occupant->QueryInterface(kGZIID_cISC4PropOccupant, &raw) || !raw) continue;
+            auto* prop = static_cast<cISC4PropOccupant*>(raw);
+            const std::uint32_t type = prop->GetPropType();
+            if (type == 0x2c520000u || type == 0x2c530000u) {
+                float p[3] = {};
+                occupant->GetPosition(p);
+                int cx = 0, cz = 0;
+                if (city) city->PositionToCell(p[0], p[2], cx, cz);
+                access = false;
+                for (int i = 0; i < 4; ++i) {
+                    ITrafficNetworkMapOccupant* road = map ? map->FindNetworkOccupant(cx + kDX[i], cz + kDZ[i], 0x449u, true) : nullptr;
+                    if (road && !road->HasNetworkFlag(0x200000u)) access = true;
+                }
+            }
+            prop->Release();
+        }
+        occupants->ReleaseOccupantList(found);
+        return access;
+    }
     // cSC4Lot::GetBuilding (vslot 0x180): the building occupant standing on one of the lot's cells (borrowed; the occupant
     // manager keeps it), as its cISC4BuildingOccupant view.
     cIGZUnknown* FindBuildingOccupant(const cSC4Lot& lot) override {
