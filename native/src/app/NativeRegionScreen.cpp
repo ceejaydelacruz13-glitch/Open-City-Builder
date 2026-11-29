@@ -508,7 +508,12 @@ public:
         left = rect.x0; top = rect.z0; right = rect.x1; bottom = rect.z1;
         return true;
     }
-    int CitySnapshotSet() override { return 0; }
+    // SetCitySnapshotsToDefault i386 0x001a216e: the active region's base terrain type picks the default city pictures (1 = the
+    // second set).
+    int CitySnapshotSet() override {
+        cISC4Region* region = ActiveRegion();
+        return region ? static_cast<int>(region->GetBaseTerrainType()) : 0;
+    }
     void CityLocations(std::vector<cISC4Region::cLocation>& out) override {
         if (cISC4Region* region = ActiveRegion()) region->GetCityLocations(out);
     }
