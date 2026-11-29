@@ -1833,7 +1833,7 @@ int main() {
         CHECK(!cheat(0x88f3d4bb, "RenderProp"));                // no property name: not taken
         CHECK(!cheat(0x12345678, "nothing"));                   // not one of the view's cheats
 
-        // The key message: param2 selects down / down-with-modifier / up, param3 points at the key record.
+        // The key message: param2 selects down (5) / up (6), param3 points at the key record.
         std::uint32_t keyRecord[5] = {0, 0, 0x51, 0, 0x2};
         CHECK(view->GetKeyAccelerator() == nullptr);
         message = cGZMessage{};
@@ -1849,16 +1849,23 @@ int main() {
         view->SetKeyAccelerator(&host.accelerator);
         host.accelerator.found = true;
         host.accelerator.tests = 0;
-        message.param2 = 4;                                        // key down with 0x20000000 added
+        message.param2 = 5;                                        // key down
         host.acceleratorCommands = 0;
         CHECK(view->DoMessage(message));
         CHECK(host.accelerator.tests == 1);
         CHECK(host.accelerator.lastKey == 0x51);
-        CHECK(host.accelerator.lastModifiers == (0x2u | kKeyModifierKeyUp));
+        CHECK(host.accelerator.lastModifiers == 0x2u);
         CHECK(host.accelerator.lastDown);
         CHECK(host.acceleratorCommands == 1);
         host.accelerator.found = false;
         CHECK(!view->DoMessage(message));
+        // Sub-type 4 is not a key the view takes (i386 0x0052b718): no accelerator test, the window answers.
+        host.accelerator.found = true;
+        host.accelerator.tests = 0;
+        message.param2 = 4;
+        view->DoMessage(message);
+        CHECK(host.accelerator.tests == 0);
+        host.accelerator.found = false;
         view->SetKeyAccelerator(nullptr);
 
         // Advice links and the HTML link message.

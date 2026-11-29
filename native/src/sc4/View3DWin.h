@@ -177,7 +177,6 @@ constexpr std::uint32_t kMsgViewAdviceLink = 0xea5bdfbc;            // -0x15a420
 constexpr std::uint32_t kMsgViewAdviceLink2 = 0x6a720993;
 constexpr std::uint32_t kMsgViewAdviceLink3 = 0x6a5bdfcd;
 constexpr std::uint32_t kMsgViewKey = 0x0000001b;                   // the key message (cGZMsgKey)
-constexpr std::uint32_t kKeyModifierKeyUp = 0x20000000;             // added for a "key down" message with param1 == 4
 
 // Cheat codes registered in Init / removed in Shutdown (0x10077fbe2 / 0x1007809f6) and their strings
 // (the cRZString pointers at 0x100b17a90..0x100b17af0, read from the Mach-O's __cstring).

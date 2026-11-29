@@ -3465,8 +3465,9 @@ bool cSC4View3DWin::DoMessage(cGZMessage& message) {                         // 
             HandleAdviceLinkMessage(message);
         }
     } else if (type == kMsgViewKey) {                        // cGZMsgKey
+        // i386 0x0052b718 takes key down (5) and key up (6) only; every other sub-type goes to cGZWin.
         const std::uint64_t sub = message.param2;
-        if (sub >= 4 && sub <= 6) {
+        if (sub == 5 || sub == 6) {
             const auto* keyInfo = reinterpret_cast<const std::uint32_t*>(message.param3);
             std::uint32_t key = 0;
             std::uint32_t modifiers = 0;
@@ -3476,9 +3477,6 @@ bool cSC4View3DWin::DoMessage(cGZMessage& message) {                         // 
             }
             bool handled = true;
             if (sub == 5) {
-                if (ProcessKeyDown(key, modifiers)) return true;
-            } else if (sub == 4) {
-                modifiers |= kKeyModifierKeyUp;
                 if (ProcessKeyDown(key, modifiers)) return true;
             } else {
                 if (ProcessKeyUp(key, modifiers)) return true;
