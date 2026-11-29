@@ -19,6 +19,7 @@
 #include <bit>
 #include <chrono>
 #include <mutex>
+#include <cstdlib>
 #include <thread>
 #include <vector>
 
@@ -721,6 +722,11 @@ void SNDDRV_createwintimer() {
         wr8(g_snddrv, 0);
         return;
     }
+    // A process that quits without restoring SNDSYS would leave the thread serving while the arena and its locks are destroyed
+    // (static destructors): it is stopped first. A handler registered now runs before the destructors of the statics that
+    // already exist.
+    static const bool stopAtExit = (std::atexit([] { if (rd8(g_snddrv + 1) != 0) SNDDRV_destroywintimer(); }), true);
+    (void)stopAtExit;
     std::thread(SNDDRV_wintimer).detach();   // pthread_create, never joined (the stop flag ends it)
 }
 void SNDDRV_destroywintimer() {
