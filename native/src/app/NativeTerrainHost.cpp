@@ -31,6 +31,10 @@
 #include "sc4/cSTETerrainView3D.h"
 #include "sc4/WeatherSimulator.h"
 #include "app/NativeCity.h"
+#include "app/NativeRegion.h"
+#include "app/NativeWinMgr.h"
+#include "sc4/SaveGame.h"
+#include "sc4/RegionalCity.h"
 #include "app/NativeFlora.h"
 #include "app/NativeDecalOverlay.h"
 #include "app/NativeEffects.h"
@@ -484,15 +488,27 @@ struct NativeTerrainHost final : ITerrainHost {
         return image;
     }
     std::mt19937 rng_{12345};
-    cISC4RegionalCity* RegionalCity() override { return {}; }
+    // The edge reconcile's region side (cSTETerrain::ReconcileEdgesWithNeighboringCities, i386 0x004e7b8a; a new city runs it without
+    // dialogs): the app's regional city (vslot 0x1c0) and region (vslot 0x118), the region cities' place and size, and each
+    // neighbour's save game opened for its edge altitudes (SC4OpenSaveGame / SC4CloseSaveGame).
+    cISC4RegionalCity* RegionalCity() override { return NativeCurrentRegionalCity(); }
     bool CityLoadInProgress() override { return {}; }
     cIGZMessageTarget2* TerrainMessageTarget() override { return &g_terrainTarget; }
-    cISC4Region* Region() override { return {}; }
-    void RegionalCityPosition(const cISC4RegionalCity& city, std::int32_t& x, std::int32_t& z) override {}
-    void RegionalCitySize(const cISC4RegionalCity& city, std::int32_t& width, std::int32_t& height) override {}
-    cIGZPersistDBSegment* OpenSaveGame(const cIGZString& path, bool readOnly, bool forReading) override { return {}; }
-    void CloseSaveGame(cIGZPersistDBSegment* segment) override {}
-    bool PopupDialogsEnabled() override { return {}; }
+    cISC4Region* Region() override { cSC4App* app = BootApplication(); return app ? app->GetRegion() : nullptr; }
+    void RegionalCityPosition(const cISC4RegionalCity& city, std::int32_t& x, std::int32_t& z) override {
+        int cx = 0, cz = 0;
+        if (auto* concrete = dynamic_cast<const ::cSC4RegionalCity*>(&city)) concrete->GetPosition(cx, cz);
+        x = cx; z = cz;
+    }
+    void RegionalCitySize(const cISC4RegionalCity& city, std::int32_t& width, std::int32_t& height) override {
+        int w = 0, h = 0;
+        if (auto* concrete = dynamic_cast<const ::cSC4RegionalCity*>(&city)) concrete->GetCitySize(w, h);
+        width = w; height = h;
+    }
+    cIGZPersistDBSegment* OpenSaveGame(const cIGZString& path, bool readOnly, bool forReading) override { return sc4::SC4OpenSaveGame(path, readOnly, forReading); }
+    void CloseSaveGame(cIGZPersistDBSegment* segment) override { if (segment) sc4::SC4CloseSaveGame(segment); }
+    // SC4GetPopupModalDialogsEnabled
+    bool PopupDialogsEnabled() override { return ActiveWinMgr() && ActiveWinMgr()->modalDialogs; }
     bool ShowEdgeReconcileDialog(std::int32_t kind) override { return {}; }
     // The city file's view (cSTETerrain::Read +0x110): kept for the city view, which draws with it when it opens (AttachTerrainView
     // links it to the terrain and Inits it, DoPostCityInit's part). The terrain holds no link before then.

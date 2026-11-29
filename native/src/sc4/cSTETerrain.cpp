@@ -4199,6 +4199,7 @@ void cSTETerrain::ReconcileEdgesWithNeighboringCities(bool a, bool b, bool c) {
     TerrainEdgeHeights heights;
     ComputeEdgeVerticesToReconcile(heights, c);
     const bool hasWork = !heights.empty();
+    if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "terrain: reconcile edges (inform %d, dialogs %d, default height %d): %zu vertices differ\n", a, b, c, heights.size());
     bool proceed = hasWork;
     if (a && !hasWork) host->ShowEdgeReconcileDialog(0);      // "no mismatch"
     if (hasWork && !a && b) proceed = host->ShowEdgeReconcileDialog(1);   // "mismatch, fix?"
