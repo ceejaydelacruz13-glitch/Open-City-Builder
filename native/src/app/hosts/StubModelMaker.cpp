@@ -35,9 +35,9 @@ struct StubModelMaker final : IModelMakerHost {
     std::uint32_t TerrainCellFlags(int x, int z) override { SC4_UNWIRED("StubModelMaker::TerrainCellFlags"); return {}; }
     void TerrainSetCellFlags(int x, int z, std::uint32_t flags) override { SC4_UNWIRED("StubModelMaker::TerrainSetCellFlags"); }
     void TerrainRedisplay(const SC4RectT<int>& cells) override { SC4_UNWIRED("StubModelMaker::TerrainRedisplay"); }
-    bool TerrainCellHasWater(int x, int z) override { SC4_UNWIRED("StubModelMaker::TerrainCellHasWater"); return {}; }
+    bool TerrainPointHidden(float x, float z) override { SC4_UNWIRED("StubModelMaker::TerrainPointHidden"); return {}; }
     void TerrainNormalAt(float x, float z, float out[3]) override { SC4_UNWIRED("StubModelMaker::TerrainNormalAt"); }
-    bool NetworkAt(float x, float z) override { SC4_UNWIRED("StubModelMaker::NetworkAt"); return {}; }
+    bool NetworkNormalAt(const float* position, float out[3]) override { SC4_UNWIRED("StubModelMaker::NetworkNormalAt"); return {}; }
     void PositionToCityCell(float x, float z, int& cx, int& cz) override { SC4_UNWIRED("StubModelMaker::PositionToCityCell"); }
     bool ReadConfigOption(const char* key, std::string& value) override { SC4_UNWIRED("StubModelMaker::ReadConfigOption"); return {}; }
     IModelBackgroundLoader* CreateBackgroundLoader() override { SC4_UNWIRED("StubModelMaker::CreateBackgroundLoader"); return {}; }

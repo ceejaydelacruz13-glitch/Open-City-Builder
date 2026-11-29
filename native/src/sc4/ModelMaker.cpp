@@ -2212,13 +2212,23 @@ void cSC4ModelMaker::FindModelTransform(cISCPropertyHolder* holder, bool objectR
     ++transform.changeCounter;
     transform.flags |= nS3D::kTransformRotation;
     if (followTerrain && g_host) {
-        // 0x100314a74..0x100314cbf: lay the model on the ground slope (the network piece's normal when the cell has a
-        // network - the host has no network normal, so the terrain's stands in - else the terrain's, skipped on water).
+        // i386 0x00245b2e..0x00245d2a: lay the model on the ground slope: the network piece's normal (normalized) where a
+        // surface network piece is, else the terrain's face normal, skipped where the terrain point is hidden.
         // A normal steeper than 30 degrees is pulled back towards a 0.5 horizontal component first.
-        const bool network = g_host->NetworkAt(position[0], position[2]);
-        if (network || !g_host->TerrainCellHasWater(static_cast<int>(position[0]), static_cast<int>(position[2]))) {
-            float n[3] = {0, 0, 0};
-            g_host->TerrainNormalAt(position[0], position[2], n);
+        float n[3] = {0, 0, 0};
+        const bool network = g_host->NetworkNormalAt(position, n);
+        const bool hidden = !network && g_host->TerrainPointHidden(position[0], position[2]);
+        static const bool modelDebug = std::getenv("SC4_MODELDEBUG") != nullptr;   // dev: the ground the follow-terrain models took
+        static int counts[3] = {}, tilted = 0;
+        if (!network && !hidden) g_host->TerrainNormalAt(position[0], position[2], n);
+        if (modelDebug) {
+            ++counts[network ? 0 : hidden ? 1 : 2];
+            if (!hidden && n[1] < 0.9999f) ++tilted;
+            const int total = counts[0] + counts[1] + counts[2];
+            if ((total & (total - 1)) == 0)
+                std::fprintf(stderr, "ModelMaker: follows terrain %d: network %d hidden %d terrain %d tilted %d\n", total, counts[0], counts[1], counts[2], tilted);
+        }
+        if (!hidden) {
             if (network) {
                 const float inverse = 1.0f / std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
                 n[0] *= inverse; n[1] *= inverse; n[2] *= inverse;

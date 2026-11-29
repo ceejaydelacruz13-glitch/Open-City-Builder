@@ -218,7 +218,7 @@ public:
     virtual void GetModelInstances(int zoom, int rotation, s3d::cIS3DModelInstance** out, int capacity,
                                    int& count);                               // 0x1001bb032 (vslot 0x108)
     float GetAltitude(float x, float z) const override;                       // 0x1001bc0a4 (vslot 0x1c0)
-    virtual void GetNormal(float x, float z, float out[3]) const;             // 0x1001bc178 (vslot 0x1c8)
+    void GetNormal(float x, float z, float out[3]) const override;            // 0x1001bc178 (vslot 0x1c8)
     virtual void SetTranslucency(bool on, std::uint8_t alpha) override;       // 0x1001bbdfc (vslot 0x1d0)
     virtual void SetLit(bool lit);                                            // 0x1001bc312 (vslot 0x1e8)
     void TransformNode(cS3DVector3& point) override;                          // 0x1001bbf5e (vslot 0x208)

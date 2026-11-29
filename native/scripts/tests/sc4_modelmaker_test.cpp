@@ -775,13 +775,25 @@ struct FakeHost final : sc4::IModelMakerHost {
         covered = found != baseTextureCovered.end() && found->second.count({x, z}) != 0;
         return found != baseTextureCovered.end();
     }
-    bool TerrainCellHasWater(int, int) override { return false; }
+    bool terrainHidden = false;
+    float terrainNormal[3] = {0, 1, 0};
+    bool hasNetwork = false;
+    float networkNormal[3] = {0, 1, 0};
+    int terrainNormalAsked = 0;
+    bool TerrainPointHidden(float, float) override { return terrainHidden; }
     void TerrainNormalAt(float, float, float out[3]) override {
-        out[0] = 0;
-        out[1] = 1;
-        out[2] = 0;
+        ++terrainNormalAsked;
+        out[0] = terrainNormal[0];
+        out[1] = terrainNormal[1];
+        out[2] = terrainNormal[2];
     }
-    bool NetworkAt(float, float) override { return false; }
+    bool NetworkNormalAt(const float*, float out[3]) override {
+        if (!hasNetwork) return false;
+        out[0] = networkNormal[0];
+        out[1] = networkNormal[1];
+        out[2] = networkNormal[2];
+        return true;
+    }
     void PositionToCityCell(float, float, int& cx, int& cz) override {
         cx = cityCellX;
         cz = cityCellZ;
@@ -1528,6 +1540,37 @@ int main() {
         maker->FindModelTransform(nullptr, true, 1, position, offset, quarter);
         CHECK(quarter.rotation[0][0] < 0.0001f && quarter.rotation[0][0] > -0.0001f);
         CHECK(quarter.rotation[0][2] < -0.99f && quarter.rotation[0][2] > -1.01f);
+        // a model that follows the terrain (0x69f14d33, i386 0x002459a4) stands on the face normal: the rotation's middle
+        // column is the normal, the other two stay perpendicular to it
+        sc4::cSCPropertyHolder follows;
+        sc4::cSCPropertyHelp::SetPropertyValue(&follows, 0x69f14d33, true);
+        const auto near = [](float a, float b) { return a - b < 0.001f && b - a < 0.001f; };
+        host.terrainNormal[0] = 0.2f; host.terrainNormal[1] = 0.9f; host.terrainNormal[2] = 0.1f;
+        cS3DTransform tilted;
+        maker->FindModelTransform(&follows, true, 0, position, nullptr, tilted);
+        CHECK(near(tilted.rotation[0][1], 0.2f) && near(tilted.rotation[1][1], 0.9f) && near(tilted.rotation[2][1], 0.1f));
+        CHECK(near(tilted.rotation[0][0] * 0.2f + tilted.rotation[1][0] * 0.9f + tilted.rotation[2][0] * 0.1f, 0.0f));
+        CHECK(tilted.changeCounter == 3);
+        // where the terrain point is hidden and no network piece is there, the model stays upright (the terrain is not asked)
+        host.terrainHidden = true;
+        const int asked = host.terrainNormalAsked;
+        cS3DTransform hidden;
+        maker->FindModelTransform(&follows, true, 0, position, nullptr, hidden);
+        CHECK(hidden.rotation[1][1] == 1.0f && hidden.rotation[0][1] == 0.0f && hidden.changeCounter == 2);
+        CHECK(host.terrainNormalAsked == asked);
+        // a network piece's normal wins over a hidden point and is normalized (0, 3, 4) -> (0, 0.6, 0.8)
+        host.hasNetwork = true;
+        host.networkNormal[0] = 0.0f; host.networkNormal[1] = 3.0f; host.networkNormal[2] = 4.0f;
+        cS3DTransform onNetwork;
+        maker->FindModelTransform(&follows, true, 0, position, nullptr, onNetwork);
+        CHECK(host.terrainNormalAsked == asked);
+        // the normal is pulled back to a 0.5 horizontal part: (0, 0.6, 0.5) normalized
+        const float f = 1.0f / std::sqrt(0.36f + 0.25f);
+        CHECK(near(onNetwork.rotation[1][1], 0.6f * f) && near(onNetwork.rotation[2][1], 0.5f * f));
+        // without the property the model never asks
+        cS3DTransform plain;
+        maker->FindModelTransform(nullptr, true, 0, position, nullptr, plain);
+        CHECK(plain.rotation[1][1] == 1.0f && plain.changeCounter == 2);
         maker->Release();
         sc4::SetModelMakerHost(nullptr);
     }

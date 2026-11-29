@@ -304,10 +304,13 @@ public:
     // cISC4LotBaseTextureOccupant (0x097f6d98) vslot 0x1c IsCellCovered(x, z, &covered); false = not a base texture
     // occupant or no texture on that cell
     virtual bool BaseTextureCellCovered(cISC4Occupant* occupant, int x, int z, bool& covered) { (void)occupant; (void)x; (void)z; covered = false; return false; }
-    virtual bool TerrainCellHasWater(int x, int z) = 0;
+    // FindModelTransform's ground for a model that follows the terrain (i386 0x002459a4): the terrain (+0x70) vslot 0x134
+    // IsPointHidden(x, z) and vslot 0x68 GetFaceNormal(x, z).
+    virtual bool TerrainPointHidden(float x, float z) = 0;
     virtual void TerrainNormalAt(float x, float z, float out[3]) = 0;
-    // SL::spTrafficNetworkMap vslot 0x58 network-at(x, z, 0x1f4f, 1); false when the cell has no network.
-    virtual bool NetworkAt(float x, float z) = 0;
+    // SL::spTrafficNetworkMap vslot 0x2c FindNetworkOccupant(position, 0x1f4f, true), then that piece's vslot 0xe4
+    // GetNormal(x, z); false when no network piece is there.
+    virtual bool NetworkNormalAt(const float* position, float out[3]) = 0;
     // SL::spCity vslot 0x2f8: a world position to a standard city cell.
     virtual void PositionToCityCell(float x, float z, int& cx, int& cz) = 0;
     // The simulator ini (framework vslot 0xa8, then vslot 0x58 GetValue(key, value, 1)).

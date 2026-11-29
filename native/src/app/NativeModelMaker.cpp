@@ -38,7 +38,9 @@
 #include "sc4/ModelMakerUtility.h"
 #include "sc4/OverlayManager.h"
 #include "sc4/NetworkOccupantModel.h"
+#include "sc4/NetworkOccupant.h"
 #include "sc4/OccupantManager.h"
+#include "sc4/TrafficNetworkMap.h"
 #include "sc4/PlaceableObject.h"
 #include "sc4/PowerPoleOccupant.h"
 #include "sc4/ServiceLocator.h"
@@ -839,9 +841,20 @@ public:
         auto* texture = dynamic_cast<sc4::cSC4LotBaseTextureOccupant*>(occupant);
         return texture && texture->IsCellCovered(x, z, &covered);
     }
-    bool TerrainCellHasWater(int, int) override { return false; }
-    void TerrainNormalAt(float, float, float out[3]) override { out[0] = 0; out[1] = 1; out[2] = 0; }
-    bool NetworkAt(float, float) override { return false; }
+    bool TerrainPointHidden(float x, float z) override { sc4::cSTETerrain* t = native::Terrain(); return t && t->IsPointHidden(x, z); }
+    void TerrainNormalAt(float x, float z, float out[3]) override {
+        sc4::TerrainVector3 normal{0.0f, 1.0f, 0.0f};
+        if (sc4::cSTETerrain* t = native::Terrain()) t->GetFaceNormal(x, z, normal);
+        out[0] = normal.x; out[1] = normal.y; out[2] = normal.z;
+    }
+    bool NetworkNormalAt(const float* position, float out[3]) override {
+        sc4::cSC4TrafficNetworkMap* map = CurrentCity() ? dynamic_cast<sc4::cSC4TrafficNetworkMap*>(CurrentCity()->GetComponent(sc4::CityComponent::TrafficNetwork)) : nullptr;
+        sc4::ITrafficNetworkMapOccupant* found = map ? map->FindNetworkOccupant(position, 0x1f4fu, true) : nullptr;
+        auto* piece = found ? dynamic_cast<sc4::cSC4NetworkOccupant*>(found->AsOccupant()) : nullptr;
+        if (!piece) return false;
+        piece->GetNormal(position[0], position[2], out);   // vslot 0xe4: a pre-built piece answers from its model
+        return true;
+    }
     void PositionToCityCell(float x, float z, int& cx, int& cz) override { cx = static_cast<int>(x / 16.0f); cz = static_cast<int>(z / 16.0f); }
     // No background loader thread natively: the model maker loads a new zoom / rotation's models at once.
     bool ReadConfigOption(const char* key, std::string& value) override {
