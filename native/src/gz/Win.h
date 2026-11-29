@@ -49,8 +49,9 @@ public:
     virtual bool GetTransparentColor(std::uint32_t& color) { (void)color; return false; }   // vslot 0xe0
     virtual void RemoveTransparency() {}                             // vslot 0xe8
     virtual bool Blt(IWinBuffer* source, const cRZRect& sourceRect, const cRZRect& destRect) { (void)source; (void)sourceRect; (void)destRect; return true; }   // vslot 0xf8 (no clip)
-    // The clipped blit (cIGZBuffer i386 vslot 0x74): the destination cut to `clip`, the source cut by the same amounts.
-    virtual bool BltClipped(IWinBuffer* source, const cRZRect& sourceRect, const cRZRect& destRect, const cRZRect& clip) {
+    // The clipped blit (cIGZBuffer i386 vslot 0x74): the destination cut to `clip`, the source cut by the same amounts. Not
+    // virtual: the slots of this interface are read through cIGZBuffer's layout elsewhere, so none may be added here.
+    bool BltClipped(IWinBuffer* source, const cRZRect& sourceRect, const cRZRect& destRect, const cRZRect& clip) {
         cRZRect from = sourceRect, to = destRect;
         if (to.left < clip.left) { from.left += clip.left - to.left; to.left = clip.left; }
         if (to.top < clip.top) { from.top += clip.top - to.top; to.top = clip.top; }
