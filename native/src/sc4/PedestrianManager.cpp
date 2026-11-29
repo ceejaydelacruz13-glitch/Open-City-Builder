@@ -73,25 +73,28 @@ bool cSC4PedestrianManager::Shutdown() {
     return cSC4TrafficAutomataManager::Shutdown();
 }
 
-// 0x1000f0eda: the cheat-code message is consumed (returning true without the base); the crowd-reaction message fans the
-// event out; everything else goes to the base.
+// 0x1000f0eda (i386 cSC4PedestrianManager::DoMessage): the cheat-code message answers false without the base; the crowd-reaction
+// message's occupant is its IGZUnknown asked for cISC4Occupant (a counted reference), the event its data1, the radius its data2.
 bool cSC4PedestrianManager::DoMessage(cIGZMessage2* message) {
     if (!message) return true;
     const std::uint32_t type = message->GetType();
-    if (type == kMessageCheatCode) return true;
+    if (type == kMessageCheatCode) return false;
     if (type != kPedestrianMessageCrowdReaction) return cSC4AutomataManager::DoMessage(message);
 
-    cISC4Occupant* occupant = nullptr;
     void* raw = nullptr;
-    if (message->QueryInterface(kGZIID_cIGZMessage2Standard, &raw) && raw) {
-        auto* payload = static_cast<cIGZMessage2Standard*>(raw);
-        occupant = static_cast<cISC4Occupant*>(payload->GetVoid1());
-        const std::uint32_t event = static_cast<std::uint32_t>(payload->GetData1());
-        const std::uint32_t radius = static_cast<std::uint32_t>(payload->GetData2());
-        payload->Release();
-        HandleCrowdReactionEvent(occupant, event, radius);
+    if (!message->QueryInterface(kGZIID_cIGZMessage2Standard, &raw) || !raw) return true;
+    auto* payload = static_cast<cIGZMessage2Standard*>(raw);
+    cISC4Occupant* occupant = nullptr;
+    if (cIGZUnknown* unknown = payload->GetIGZUnknown()) {
+        void* view = nullptr;
+        if (unknown->QueryInterface(kGZIID_cISC4Occupant, &view)) occupant = static_cast<cISC4Occupant*>(view);
     }
-    return true;
+    const std::uint32_t event = static_cast<std::uint32_t>(payload->GetData1());
+    const std::uint32_t radius = static_cast<std::uint32_t>(payload->GetData2());
+    payload->Release();
+    const bool handled = HandleCrowdReactionEvent(occupant, event, radius);
+    if (occupant) occupant->Release();
+    return handled;
 }
 
 // 0x1000f0fd2: for every pedestrian within `radius` of the occupant that does not carry flag 0x4000, run the crowd

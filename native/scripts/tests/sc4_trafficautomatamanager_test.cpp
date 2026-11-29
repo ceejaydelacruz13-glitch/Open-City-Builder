@@ -437,7 +437,14 @@ struct FakeCityOccupant final : cISC4Occupant {
     SC4CellRect rect{0, 0, 0, 0};
     std::set<std::uint32_t> groups;
     std::vector<std::uint32_t> occupantMessages;
-    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    bool answersOccupantIid = false;   // the crowd-reaction check: a message's IGZUnknown asked for cISC4Occupant
+    int positionsRead = 0;
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (!answersOccupantIid || iid != 0x26bb767eu) return false;
+        *out = static_cast<cISC4Occupant*>(this);
+        AddRef();
+        return true;
+    }
     std::uint32_t AddRef() override { return static_cast<std::uint32_t>(++refs); }
     std::uint32_t Release() override { return static_cast<std::uint32_t>(--refs); }
     bool Init() override { return true; }
@@ -445,7 +452,7 @@ struct FakeCityOccupant final : cISC4Occupant {
     bool IsInitialized() const override { return true; }
     cISCPropertyHolder* AsPropertyHolder() override { return nullptr; }
     std::uint32_t GetType() const override { return type; }
-    void GetPosition(float* xyz) override { xyz[0] = xyz[1] = xyz[2] = 0.0f; }
+    void GetPosition(float* xyz) override { ++positionsRead; xyz[0] = xyz[1] = xyz[2] = 0.0f; }
     void SetPosition(const float*) override {}
     void GetBoundingBox(float* minXyz, float* maxXyz) override { for (int i = 0; i < 3; ++i) { minXyz[i] = 0; maxXyz[i] = 0; } }
     void GetBoundingCityCells(SC4CellRect& out) override { out = rect; }
@@ -1518,6 +1525,23 @@ int main() {
         CHECK(manager->DispatchResponseCount() == 0);
         manager->SetMaxCount(0);   // the automaton limit stops the list; the answer stays true
         CHECK(manager->HandleNewBuilding(&building) && manager->DispatchResponseCount() == 0);
+        // crowd reaction 0xa9e3b6e2 (i386 cSC4PedestrianManager::DoMessage): the occupant is the message's IGZUnknown asked for
+        // cISC4Occupant (the fire crew sends it so; void1 stays empty), read once and given back
+        {
+            cityOccupant->answersOccupantIid = true;
+            const int refsBefore = cityOccupant->refs;
+            auto* reaction = new cRZMessage2Standard();
+            reaction->AddRef();
+            reaction->SetType(0xa9e3b6e2u);
+            reaction->SetIGZUnknown(cityOccupant);
+            reaction->SetData1(1);
+            reaction->SetData2(0x50);
+            CHECK(manager->DoMessage(reaction));
+            CHECK(cityOccupant->positionsRead == 1);
+            reaction->Release();
+            CHECK(cityOccupant->refs == refsBefore);
+            cityOccupant->answersOccupantIid = false;
+        }
         manager->Shutdown();
         manager->Release();
         host.cityOccupants.erase(&occupant);
