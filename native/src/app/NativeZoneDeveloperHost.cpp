@@ -737,6 +737,14 @@ sc4::cSC4Lot* NativeLotAtCell(int x, int z, bool exactCell) {
     return developer ? developer->GetLot(x, z, exactCell) : nullptr;
 }
 
+bool NativeLotSavvyAltitude(float x, float z, float& altitude, bool& onLot) {
+    onLot = false;
+    cSC4ZoneDeveloper* developer = Developer();
+    if (!developer) return false;
+    altitude = developer->GetLotSavvyTerrainAltitude(x, z, &onLot);
+    return true;
+}
+
 bool NativeForceEmptyLotBaseTextures() {
     cSC4LotDeveloper* developer = LotDeveloper();
     return developer && developer->GetForceEmptyLotBaseTextures();

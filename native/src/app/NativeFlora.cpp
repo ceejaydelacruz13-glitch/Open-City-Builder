@@ -2,6 +2,7 @@
 // (LoadAllStandardFloraTypes walks all 0x6534284a resources), the terrain, weather simulator, occupant manager and
 // simulator answer the placement questions (AddNewFloraOccupant / LocationIsOKForNewFlora), and a flora occupant read
 // from a save finds its species' data here.
+#include "app/NativeZoneDeveloperHost.h"
 #include "app/NativeAudio.h"
 #include "app/NativeFlora.h"
 
@@ -102,10 +103,10 @@ struct FloraSimulatorHost final : sc4::IFloraSimulatorHost {
         manager->Release();
         return manager;
     }
-    // SEAM: the lot manager's height (vslot 0x48) lifts a point on a lot to the lot's foundation; no lot is consulted yet,
-    // so every point is the bare terrain.
+    // The simulator's lot manager (+0x24) vslot 0x48 GetLotSavvyTerrainAltitude: a point on a lot stands at the lot's altitude.
     float GroundHeight(float x, float z, bool& onLot) override {
-        onLot = false;
+        float altitude = 0.0f;
+        if (native::NativeLotSavvyAltitude(x, z, altitude, onLot)) return altitude;
         return TerrainHeight(x, z);
     }
     float TerrainNormalY(float x, float z) override {
