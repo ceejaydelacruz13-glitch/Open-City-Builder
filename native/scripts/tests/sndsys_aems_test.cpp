@@ -10,6 +10,11 @@
 // SNDSYS_restore and a fresh init renders the same samples (checksum); nothing left the arena. Control: the same render
 // with the sound bank left out must be silent, so the audibility check can see a fault.
 //
+// Reverb: the bus the event system sets up (type 0x25 = the default room _fxdefault) gets the four delay lines at the
+// output rate (prime lengths for 100 / 70 / 49 / 34 ms at 22,050 Hz, worked out here independently) and wet mixing in
+// mode 2; an impulse placed on the wet bus rings on through the outputs for well past the longest delay. Control: the
+// same impulse with the bus set to type 0 (no room) must leave the outputs silent.
+//
 // The DirectSound layer runs over a test audio queue that accepts buffers and never plays them (silent; no device), and
 // the service thread is off (SetManualServe): the test drives the mixer itself. With SC4_TEST_OUT set the engine render
 // is written there as a WAV.
@@ -244,6 +249,43 @@ Run PlayEngine(SC4Audio::IAemsEngineHost* host, std::vector<std::uint8_t>& syste
     return run;
 }
 
+struct ReverbRun {
+    std::uint32_t mode = 0, post = 0;
+    std::int32_t lengths[4] = {};
+    std::int32_t lines = 0;
+    Pcm ring;
+    std::uint64_t late = 0;   // non-zero samples after the first 200 ms
+};
+
+// The bus as the event system sets it up (type `type`), then one impulse on the wet bus and a second of output.
+ReverbRun PlayReverb(SC4Audio::IAemsEngineHost* host, std::int32_t type) {
+    ReverbRun run;
+    std::uint8_t options[0x100] = {};
+    CHECK(host->SndSysGetOpts(options) >= 0);
+    CHECK(host->SndSysSetOpts(options) >= 0);
+    CHECK(host->SndSysInit(nullptr, 200000, 0x72b00) >= 0);
+    CHECK(host->SndFxInitBus(0, 1, type, 0, 0) >= 0);
+    host->SndMasterVol(127);
+    run.mode = rd8(g_sndmix + 0xf);
+    run.post = rd32(g_sndmix + 0x14);
+    run.lines = rds32(g_sndfxnummodules) + rds32(g_sndfxnummodules + 4) + rds32(g_sndfxnummodules + 8);
+    for (Addr i = 0; i != 4; ++i) run.lengths[i] = rds32(g_sndfb + i * 0x24 + 8);
+    _SNDSYS_entercritical();
+    wrf(g_sndfx, 8000.0f);
+    wr32(g_sndfx + 0xc00, 0);
+    _SNDSYS_leavecritical();
+    run.ring = Render(22050);
+    for (std::size_t i = 2 * 4410; i < run.ring.samples.size(); ++i) {
+        if (run.ring.samples[i] != 0) ++run.late;
+    }
+    host->SndSysRestore();
+    CHECK(rd32(g_sndfb + 0xc) == 0);   // the restore turned the bus off, which freed the lines
+    for (int i = 0; i < IDirectSound_Mac::MacGetSoundBufferMaxCount(); ++i) {
+        if (IDirectSoundBuffer_Mac* buffer = IDirectSound_Mac::MacGetSoundBuffer(i)) buffer->Release();
+    }
+    return run;
+}
+
 }  // namespace
 
 int main() {
@@ -319,6 +361,23 @@ int main() {
                 control.engine.peak);
     CHECK(control.engine.nonZero == 0);
     CHECK(!(control.engine.nonZero > 44100 && control.engine.peak > 200));
+
+    const ReverbRun room = PlayReverb(host, 0x25);
+    std::printf("sndsys_aems: reverb mode %u, %d lines %d %d %d %d, ring %llu non-zero (%llu after 200 ms), peak %d\n", room.mode,
+                room.lines, room.lengths[0], room.lengths[1], room.lengths[2], room.lengths[3],
+                static_cast<unsigned long long>(room.ring.nonZero), static_cast<unsigned long long>(room.late), room.ring.peak);
+    CHECK(room.mode == 2);
+    CHECK(room.post == code::SNDMIXI_fxadd);
+    CHECK(room.lines == 4);
+    CHECK(room.lengths[0] == 2207 && room.lengths[1] == 1543 && room.lengths[2] == 1087 && room.lengths[3] == 751);
+    CHECK(room.late > 4410);
+    CHECK(room.ring.peak > 100);
+    const ReverbRun dry = PlayReverb(host, 0);
+    std::printf("sndsys_aems: reverb control (no room) mode %u, ring %llu non-zero\n", dry.mode,
+                static_cast<unsigned long long>(dry.ring.nonZero));
+    CHECK(dry.mode == 0 && dry.post == 0);
+    CHECK(dry.ring.nonZero == 0);
+    CHECK(!(dry.late > 4410 && dry.ring.peak > 100));
 
     CHECK(Faults() == 0);
     if (failures == 0) std::printf("PASS sndsys_aems\n");

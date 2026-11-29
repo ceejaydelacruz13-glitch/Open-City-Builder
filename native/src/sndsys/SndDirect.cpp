@@ -364,15 +364,12 @@ void SNDDRV_setfx(std::int32_t location) {
         if (rds16(g_sndgs + 0x1dc) == 0) {
             _MIX_restorereverb();
         } else {
-            static platform::UnwiredSite site{"sndsys: _MIX_initreverb (the software reverb bus is not ported; the dry mix plays)", __FILE__, __LINE__};
-            platform::ReportUnwired(site);
+            const Addr room = rds16(g_sndgs + 0x1dc) == 1 ? rd32(g_sndgs + 0x1e0) : g_fxdefault;
+            _MIX_initreverb(rds16(g_sndgs + 0x2a), room);
         }
     }
     _SNDSYS_leavecritical();
 }
-
-// _MIX_restorereverb() @ 0x005912b0: no reverb was set up by the port, so there is nothing to free.
-void _MIX_restorereverb() {}
 
 // SNDDRV_directcreate() @ 0x0058fe10 / SNDDRV_directdestroy() @ 0x0058fe54. The original registers SNDREAL_exithandler
 // with atexit once; the port's teardown goes through the game's Shutdown instead.

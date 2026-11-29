@@ -414,9 +414,9 @@ std::int32_t SNDMIXI_volramp(Addr v) {
     if (rd8(g_sndmix + 0xf) != 0) {
         const float wet = rdf(v + 0x28);
         if (rdf(v + 0x24) == wet) {
-            if (wet != 0.0f) CallMix(rd32(g_sndmix + 0x1fc), 0x10, wet, out, rd32(g_sndfx));
+            if (wet != 0.0f) CallMix(rd32(g_sndmix + 0x1fc), 0x10, wet, out, g_sndfx);
         } else {
-            MIXI_interpolatemix(rdf(v + 0x24), wet, out, rd32(g_sndfx));
+            MIXI_interpolatemix(rdf(v + 0x24), wet, out, g_sndfx);
             wr32(v + 0x24, rd32(v + 0x28));
         }
     }
@@ -447,7 +447,7 @@ void CallMix(std::uint32_t fn, std::int32_t frames, float gain, Addr in, Addr ou
 // first 16 frames after a gain change ramp), run the post-mix callback, then each output's filter chain (the master low
 // pass, then ft16 into the caller's 16-bit buffer).
 void _MIX_audioslice(Addr outputs, std::int32_t frames) {
-    const Addr fx = rd32(g_sndfx);
+    const Addr fx = g_sndfx;
     if (rd8(g_sndmix + 0xf) != 0 && rdf(g_sndmix + 0x164) != 0.0f) MIXI_interpolateto0(g_sndmix + 0x164, fx);
     for (std::uint32_t c = 0; c < Outputs(); ++c) {
         Memset(rd32(g_sndmix + 0x140 + c * 4), 0, static_cast<std::uint32_t>(frames) << 2);
@@ -484,7 +484,10 @@ void _MIX_audioslice(Addr outputs, std::int32_t frames) {
             }
         }
     }
-    if (rd32(g_sndmix + 0x14) != 0) Unwired("_MIX_audioslice post-mix callback (reverb)");
+    if (const std::uint32_t post = rd32(g_sndmix + 0x14); post != 0) {
+        if (post == code::SNDMIXI_fxadd) _SNDMIXI_fxadd(frames);
+        else Unwired("_MIX_audioslice post-mix callback (the modular effects of a type 10 room)");
+    }
     for (std::uint32_t c = 0; c < Outputs(); ++c) {
         const Addr chain = rd32(g_sndmix + 0x168 + c * 4);
         const Addr lowpass = rd32(g_sndmix + 0x178 + c * 4);
@@ -692,6 +695,183 @@ std::int32_t SFILTER_rsf(Addr self, std::int32_t frames, Addr scratch, Addr out,
     for (Addr i = 0; i < 0x10; i += 4) wr32(self + 0x2c + i, rd32(h + i));
     wr32(self + 0x20, rd32(fraction) >> 0x10);
     return frames;
+}
+
+// --- The software reverb (i386 0x0059122c..0x00591528, 0x00594460, 0x005946b6, 0x00599340) ---
+//
+// A room (MIXFXFILTHEADER) is the 32-byte _fxdefault or the caller's block: +2 u8 type (0 the delay-line room, 10 the
+// modular effects of SNDMIXI_initfx2), +4..+6 u8 the delay lines in each of three groups, +7 u8 the output level
+// ((level + 100) / 350), +8.. four bytes per line: u16 big-endian delay in ms, s8 feedback / 127, s8 damping / 127.
+// _sndfb (0x00c6fba0) holds eleven lines of 0x24 bytes: +0 / +4 write and read countdowns, +8 length (a prime number of
+// frames), +0xc the float buffer, +0x10 feedback, +0x14 -feedback, +0x18 the damping state, +0x1c damping * level,
+// +0x20 (1 - damping) * level. _sndfxnummodules (0x00c6fb78) the three group counts. _sndfx (0x00c6fd60): three 256-float
+// wet buses, +0xc00 the slices since a voice last sent to them (3000 = idle; _MIX_audioslice clears it on each send).
+namespace {
+constexpr Addr kLine = 0x24;
+constexpr std::uint32_t kLines = 11;
+}  // namespace
+
+// cheapsqrt(int) @ 0x0059122c
+static std::int32_t cheapsqrt(std::int32_t v) {
+    std::int32_t i = 0;
+    for (;;) {
+        const std::int32_t r = i;
+        if (r * r - v == 0) return r;
+        i = r + 1;
+        if (!(r * r < v)) return r - 1;
+    }
+}
+
+// findprime(int, int) @ 0x0059124c: the first prime at or above rate * ms / 1000 (at least 3).
+std::int32_t findprime(std::int32_t rate, std::int32_t ms) {
+    std::int32_t n = (ms * rate) / 1000;
+    if (n < 3) n = 3;
+    for (;;) {
+        const std::int32_t root = cheapsqrt(n);
+        for (std::int32_t d = 2; d <= root + 1; ++d) {
+            if (n % d == 0) {
+                ++n;
+                break;
+            }
+            if (d == root + 1) return n;
+        }
+    }
+}
+
+// _MIX_restorereverb() @ 0x005912b0: no post-mix effect, free the delay lines, wet mixing off.
+void _MIX_restorereverb() {
+    wr32(g_sndmix + 0x10, 0);
+    wr32(g_sndmix + 0x14, 0);
+    if (rd32(g_SNDMIXfxv2inited) != 0) Unwired("SNDMIXI_restorefx2 (the modular effects of a type 10 room)");
+    for (Addr line = g_sndfb; line != g_sndfb + kLines * kLine; line += kLine) {
+        if (rd32(line + 0xc) != 0) {
+            _SNDMEMI_free(rd32(line + 0xc));
+            wr32(line + 0xc, 0);
+        }
+    }
+    wr8(g_sndmix + 0xf, 0);
+}
+
+// _MIX_initreverb(int rate, MIXFXFILTHEADER*) @ 0x0059131c: the room's delay lines at the output rate, then wet mixing
+// on in mode 2 (which gives every wet send 1.5x in _SNDMIX_setwetgain).
+void _MIX_initreverb(std::int32_t rate, Addr room) {
+    _MIX_restorereverb();
+    wr32(g_sndmix + 0x10, code::SNDMIXI_fxinit);
+    const std::uint8_t type = rd8(room + 2);
+    if (type == 0) {
+        wr32(g_sndmix + 0x14, code::SNDMIXI_fxadd);
+    } else if (type == 10) {
+        Unwired("SNDMIXI_initfx2 (the modular effects of a type 10 room)");
+        return;
+    }
+    const float level = static_cast<float>(rd8(room + 7) + 100) / F(0x43af0000);   // 350.0f @ 0x00a70c08
+    std::int32_t first = 0;
+    for (Addr g = 0; g != 3; ++g) {
+        const std::int32_t count = rd8(room + 4 + g);
+        wr32(g_sndfxnummodules + g * 4, static_cast<std::uint32_t>(count));
+        std::int32_t j = 0;
+        for (; j < count; ++j) {
+            const Addr params = room + 8 + static_cast<Addr>(first + j) * 4;
+            const Addr line = g_sndfb + static_cast<Addr>(first + j) * kLine;
+            const float damp = static_cast<float>(static_cast<std::int8_t>(rd8(params + 3))) / F(0x42fe0000);  // 127.0f @ 0x00a70c10
+            wrf(line + 0x1c, damp);
+            wrf(line + 0x20, F(0x3f800000) - damp);
+            wrf(line + 0x1c, level * rdf(line + 0x1c));
+            wrf(line + 0x20, level * rdf(line + 0x20));
+            const float feedback = static_cast<float>(static_cast<std::int8_t>(rd8(params + 2))) / F(0x42fe0000);
+            wrf(line + 0x10, feedback);
+            wrf(line + 0x14, -feedback);
+            const std::uint32_t ms = static_cast<std::uint32_t>(SNDI_getb(params, 2)) & 0xffff;
+            const std::int32_t len = findprime(rate, static_cast<std::int32_t>(((ms & 0xff) << 8) | (ms >> 8)));
+            const Addr buffer = _SNDMEMI_allocz(len * 4);
+            wr32(line + 0xc, buffer);
+            Memset(buffer, 0, static_cast<std::uint32_t>(len) * 4);
+            wr32(line + 8, static_cast<std::uint32_t>(len));
+            wr32(line + 4, static_cast<std::uint32_t>(len));
+            wr32(line + 0, 0);
+            wr32(line + 0x18, 0);
+        }
+        first += j;
+    }
+    _SNDMIXI_fxinit(room);
+    wr8(g_sndmix + 0xf, 2);
+}
+
+// _SNDMIXI_fxinit(MIXFXFILTHEADER*) @ 0x00594460: the buses idle (3000 slices) and cleared.
+void _SNDMIXI_fxinit(Addr room) {
+    wr32(g_sndfx + 0xc00, 3000);
+    Memset(g_sndfx, 0, 0x400);
+    if (rd8(room + 2) == 10) Unwired("_SNDMIXI_fxinit module count (the modular effects of a type 10 room)");
+}
+
+// _MIXI_reverbblock(line, frames, in, out) @ 0x00599340: an allpass delay with a damped (one-pole low pass) store.
+// The write and read positions count down through the buffer.
+void _MIXI_reverbblock(Addr line, std::int32_t frames, Addr in, Addr out) {
+    const Addr buffer = rd32(line + 0xc);
+    Addr write = buffer + rd32(line) * 4;
+    Addr read = buffer + rd32(line + 4) * 4;
+    const float denormal = F(0x0da24260);   // 1e-30f @ 0x00a70d84
+    for (std::int32_t i = 0; i < frames; ++i) {
+        const float x = rdf(in + static_cast<Addr>(i) * 4) + denormal;
+        const float y = x * rdf(line + 0x14) + rdf(read - 4);
+        wrf(write - 4, y * rdf(line + 0x10) + x);
+        wrf(out + static_cast<Addr>(i) * 4, y);
+        const float s = rdf(line + 0x20) * rdf(write - 4) + rdf(line + 0x18) * rdf(line + 0x1c);
+        wrf(line + 0x18, s);
+        wrf(write - 4, s);
+        write -= 4;
+        read -= 4;
+    }
+}
+
+// _SNDMIXI_fxadd(int frames) @ 0x005946b6, the post-mix callback of a type 0 room: while a voice sent in the last 3000
+// slices, run each group's delay lines (group 0 in place on bus 0, group 1 bus 0 -> bus 1, group 2 bus 0 -> bus 2, the
+// later lines of a group in place on its bus), add a bus to every output but the sixth, then clear bus 0.
+void _SNDMIXI_fxadd(std::int32_t frames) {
+    const Addr bus0 = g_sndfx;
+    const std::int32_t idle = rds32(g_sndfx + 0xc00) + 1;
+    wr32(g_sndfx + 0xc00, static_cast<std::uint32_t>(idle));
+    if (idle > 2999) return;
+    Addr in = bus0;
+    Addr out = bus0;
+    Addr line = g_sndfb;
+    for (Addr g = 0; g != 3; ++g) {
+        const std::int32_t count = rds32(g_sndfxnummodules + g * 4);
+        for (std::int32_t j = 0; j < count; ++j, line += kLine) {
+            if (g == 1) {
+                if (j == 0) out = bus0 + 0x400;
+                else if (j == 1) in = bus0 + 0x400;
+            } else if (g == 2) {
+                if (j == 0) {
+                    in = bus0;
+                    out = bus0 + 0x800;
+                } else if (j == 1) {
+                    in = bus0 + 0x800;
+                }
+            }
+            std::int32_t left = frames;
+            while (left > 0) {
+                if (rds32(line) < 1) wr32(line, rd32(line + 8));
+                if (rds32(line + 4) < 1) wr32(line + 4, rd32(line + 8));
+                std::int32_t n = rds32(line);
+                if (left <= n) n = left;
+                if (rds32(line + 4) < n) n = rds32(line + 4);
+                const Addr at = static_cast<Addr>(frames - left) * 4;
+                _MIXI_reverbblock(line, n, in + at, out + at);
+                left -= n;
+                wr32(line, static_cast<std::uint32_t>(rds32(line) - n));
+                wr32(line + 4, static_cast<std::uint32_t>(rds32(line + 4) - n));
+            }
+        }
+    }
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        if (c == 5) continue;
+        Addr src = bus0;
+        if ((c & 1) != 0 && rd32(g_sndfxnummodules + 4) != 0) src = bus0 + 0x800;
+        else if (rd32(g_sndfxnummodules + 8) != 0) src = bus0 + 0x400;
+        CallMix(rd32(g_sndmix + 0x1fc), frames, 1.0f, src, rd32(g_sndmix + 0x140 + c * 4));
+    }
+    Memset(bus0, 0, static_cast<std::uint32_t>(frames) << 2);
 }
 
 }  // namespace sndsys

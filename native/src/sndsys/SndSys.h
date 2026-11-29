@@ -72,6 +72,9 @@ constexpr std::uint32_t SFILTER_sarvsethighpass = 0x00597956;
 constexpr std::uint32_t SFILTER_sarvgetframe = 0x00597990;
 constexpr std::uint32_t SFILTER_sarvstop = 0x00597aee;
 constexpr std::uint32_t mixc = 0x00595b0c;
+constexpr std::uint32_t SNDMIXI_fxinit = 0x00594460;      // _sndmix+0x10 once a room is set
+constexpr std::uint32_t SNDMIXI_fxadd = 0x005946b6;       // _sndmix+0x14 for a type 0 room
+constexpr std::uint32_t SNDMIXI_modlapifxadd = 0x005944dc; // _sndmix+0x14 for a type 10 room
 constexpr std::uint32_t SFILTER_ft16 = 0x00593fcc;
 constexpr std::uint32_t SFILTER_rsf = 0x00598de4;
 constexpr std::uint32_t rsflc = 0x00599558;
@@ -330,6 +333,11 @@ std::int32_t SNDPLATFORM_restore();
 std::int32_t SNDPLATFORM_fxinit(std::int32_t bus, std::int32_t location);
 void SNDDRV_setfx(std::int32_t location);
 void _MIX_restorereverb();
+void _MIX_initreverb(std::int32_t rate, Addr room);
+std::int32_t findprime(std::int32_t rate, std::int32_t ms);
+void _SNDMIXI_fxinit(Addr room);
+void _SNDMIXI_fxadd(std::int32_t frames);
+void _MIXI_reverbblock(Addr line, std::int32_t frames, Addr in, Addr out);
 std::int32_t SNDDRV_directcreate();
 std::int32_t SNDDRV_directdestroy();
 std::int32_t SNDDX_start();
