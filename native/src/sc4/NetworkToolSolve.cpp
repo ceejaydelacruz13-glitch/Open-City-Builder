@@ -2281,8 +2281,8 @@ void cSC4NetworkTool::MarkTerrainChangedExistingOccupantsAsNewlySolved(const std
 
 // i386 0x00124878 (vslot 0xe4). The preview half (not placing) asks AddCellPreview for every solved cell, the placement
 // half inserts a network occupant per cell, or updates the occupant already there.
-// NOT PORTED YET: the intersection previews (+0xcc, multi-type crossings), the connection-piece update of an existing
-// occupant (network flag 0x200000) and the one-way update (0x400000): those cells get a new occupant instead.
+// The preview half also previews the pre-built intersections (+0xcc); the placing half updates connection pieces (0x200000) and
+// one-way pieces (0x400000) in place.
 void cSC4NetworkTool::InsertOccupantsForSolvedCells(std::vector<tSolvedCell>& cells, std::list<cSC4NetworkOccupant*>* out, bool preview) {
     if (!unknown98_ || preview) {
         for (const tSolvedCell& solved : cells) {
@@ -2291,6 +2291,40 @@ void cSC4NetworkTool::InsertOccupantsForSolvedCells(std::vector<tSolvedCell>& ce
             for (int i = 0; i < 4; ++i) cell->vertexHeights[i] = GetNetworkVertexHeight((cell->buildable ? 100000 : 0) + cell->vertexBaseHeights[i]);   // vslot 300
             if (!preview) cell->hasOccupant = true;
             AddCellPreview(*cell, solved);                                              // vslot 0xf0
+        }
+        // i386 0x00124878..: every pre-built intersection of the drag (+0xcc) previews its cells, each network type of the cell on its
+        // own: the rule's tile orientation seeds SolveMultiTypeSeparation; a solved piece is drawn textured (red tint), an unsolved
+        // type as an untextured selection.
+        static constexpr float kAltitudeForNetworkType[13] = {0, 0, 15.5f, 0, 0, 0, 0, 0, 15.5f, 15.5f, 0, 0, 0};
+        auto* drawn = preview_ ? dynamic_cast<cSC4NetworkPreview*>(preview_) : nullptr;
+        INetworkToolHost* host = GetNetworkToolHost();
+        for (const tIntersection& intersection : intersections_) {
+            const nSC4Networks::cIntRule* rule = GetIntersectionRule(intersection.ruleId);
+            for (std::uint32_t key : intersection.cells) {
+                cSC4NetworkCellInfo* cell = GetCellInfo(key);
+                if (!cell) continue;
+                for (int i = 0; i < 4; ++i)
+                    cell->vertexHeights[i] = GetNetworkVertexHeight((cell->buildable ? 100000 : 0) + cell->vertexBaseHeights[i]);   // vslot 300
+                if (!preview) cell->hasOccupant = true;
+                const auto* tile = rule ? rule->GetTileInfo(static_cast<int>(cell->x) - intersection.x, static_cast<int>(cell->z) - intersection.z)
+                                        : nullptr;
+                if (!tile || cell->compact54 == 0 || !drawn) continue;
+                const SC4PointU at{cell->x, cell->z};
+                for (std::uint32_t type = 0; type < 13; ++type) {
+                    if (cell->tileNeighborhoods[type] == 0) continue;
+                    std::uint32_t piece = 0;
+                    std::uint8_t rotation = tile->orientation & 3;
+                    bool flip = (tile->orientation >> 7) != 0;
+                    if (!SolveMultiTypeSeparation(at, type, piece, rotation, flip)) {
+                        drawn->AddUntexturedSelection(at, 0xff8080ffu, cell->vertexHeights, kAltitudeForNetworkType[type], false);
+                    } else {
+                        int turned = rotation;
+                        const std::uint32_t texture = host ? host->PieceTexture(piece, turned) : piece;
+                        const cGZPersistResourceKey pieceKey{0x7ab50e44, 0x1abe787d, texture};
+                        drawn->AddTexturedSelection(at, 0xff0000ffu, cell->vertexHeights, pieceKey, turned, flip, kAltitudeForNetworkType[type], false);
+                    }
+                }
+            }
         }
         return;
     }
