@@ -132,6 +132,12 @@ public:
 
 sc4::cSC4View3DWin* g_cityView3DWin = nullptr;
 sc4::cSC4View3DWin* CityView3DWin() { return g_cityView3DWin; }
+cIGZUnknown* CityViewFilter() {
+    if (!g_cityView3DWin) return nullptr;
+    sc4::cSC4ViewFilterInformation info;
+    g_cityView3DWin->GetCurrentViewFilterInfo(info);
+    return info.filter;
+}
 cIGZWin* CityView3DWindow() { return g_cityView3DWin ? static_cast<cIGZWin*>(g_cityView3DWin) : nullptr; }
 bool CityViewPickTerrain(int x, int y, float out[3], bool flag) { return g_cityView3DWin && g_cityView3DWin->PickTerrain(x, y, out, flag); }
 void SetCityView3DWin(sc4::cSC4View3DWin* view) { g_cityView3DWin = view; }

@@ -1,5 +1,6 @@
 // The demolition utility's host on the native application (src/sc4/Demolition.h; demolition.md §4). What is not wired is
 // marked PARTIAL where the original calls it.
+#include "app/NativeCitySystems.h"
 #include "app/NativeDemolition.h"
 #include "app/NativeLotConstruction.h"
 #include "platform/Unwired.h"
@@ -222,11 +223,13 @@ bool DefaultFilterIncludes(cISC4Occupant* occupant) {
     return true;
 }
 
-// The demolition filter Φ (demolition.md §4.2). PARTIAL: the foundation
-// interface's slot 9 of step 5 (foundations pass); the view level is 1 (no underground view natively).
+// The demolition filter Φ (demolition.md §4.2). PARTIAL: the foundation interface's slot 9 of step 5 (foundations pass).
 bool PhiIncludes(cISC4Occupant* occupant, const DemolitionFilterState& state) {
-    if (!DefaultFilterIncludes(occupant) || !NativeRealisticOccupant(occupant)) {   // step 1
-        if (Debug()) std::fprintf(stderr, "demolition: %08x refused by the default filter\n", occupant->GetType());
+    // step 1, i386 0x0063270c: refused only when the realistic filter refuses (it runs the default filter first) while the
+    // default filter alone accepts; an occupant the default filter refuses (a pipe) goes on to the later steps.
+    const bool byDefault = DefaultFilterIncludes(occupant);
+    if (byDefault && !NativeRealisticOccupant(occupant)) {
+        if (Debug()) std::fprintf(stderr, "demolition: %08x refused by the realistic filter\n", occupant->GetType());
         return false;
     }
     IDemolishable* adapter = g_arena.Of(occupant);
@@ -254,6 +257,13 @@ bool PhiIncludes(cISC4Occupant* occupant, const DemolitionFilterState& state) {
     default: return false;
     }
     if (state.view && !state.view->IsOccupantIncluded(adapter)) return false;
+    // i386 0x00632823: below the surface (view level != 1) a network piece of any surface network type (flags 0x1f4f: every
+    // type but pipe 4, power 5 and subway 7; cISC4NetworkOccupant vslot 0x24 HasAnyNetworkFlag) is kept: the bulldozer in the
+    // pipe view takes pipes, not the roads drawn over them.
+    if (occupant->GetType() == kDemolishTypeNetwork && CityViewLevel() != 1) {
+        auto* piece = dynamic_cast<sc4::cSC4NetworkOccupant*>(occupant);
+        if (piece && piece->HasAnyNetworkFlag(0x1f4fu)) return false;
+    }
     return true;
 }
 
@@ -272,7 +282,24 @@ public:
 DemolitionTarget g_demolitionTarget;
 
 // ---- the host ------------------------------------------------------------------------------------------------------------
+// The view's occupant filter as the demolition filter's view part (IDemolishFilter vslots 0x18 / 0x20 = the occupant filter's).
+class ViewDemolishFilter final : public IDemolishFilter {
+public:
+    ~ViewDemolishFilter() override { Set(nullptr); }
+    void Set(cISC4OccupantFilter* filter, cIGZUnknown* held = nullptr) {
+        if (held_) held_->Release();
+        filter_ = filter;
+        held_ = held;
+    }
+    bool IsOccupantIncluded(IDemolishable* occupant) override { return filter_ && filter_->IsOccupantIncluded(Raw(occupant)); }
+    bool IsOccupantTypeIncluded(std::uint32_t type) override { return filter_ && filter_->IsOccupantTypeIncluded(type); }
+private:
+    cISC4OccupantFilter* filter_ = nullptr;
+    cIGZUnknown* held_ = nullptr;
+};
+
 class Host final : public IDemolitionHost {
+    ViewDemolishFilter viewFilter_;
 public:
     void AddNotification(std::uint32_t message) override { if (SL::spMS2) SL::spMS2->AddNotification(&g_demolitionTarget, message); }
     void RemoveNotification(std::uint32_t message) override { if (SL::spMS2) SL::spMS2->RemoveNotification(&g_demolitionTarget, message); }
@@ -293,7 +320,19 @@ public:
         x = city ? city->CellCountX() : 0;
         z = city ? city->CellCountZ() : 0;
     }
-    IDemolishFilter* ViewOccupantFilter() override { return nullptr; }   // PARTIAL: no view filters (data views) natively
+    // DemolishRegion (i386 0x000aedd8): SL::spView3D vslot 0x48 GetCurrentViewFilterInfo, the view's occupant filter (the pipe view
+    // lets the bulldozer reach pipes only). The adapter lives until the next sweep asks again.
+    IDemolishFilter* ViewOccupantFilter() override {
+        viewFilter_.Set(nullptr);
+        cIGZUnknown* held = CityViewFilter();   // one reference
+        auto* filter = held ? dynamic_cast<cISC4OccupantFilter*>(held) : nullptr;
+        if (!filter) {
+            if (held) held->Release();
+            return nullptr;
+        }
+        viewFilter_.Set(filter, held);
+        return &viewFilter_;
+    }
     void ViewBeginSweep() override {}
     bool OccupantAllowedByFilter(IDemolishable* occupant, const DemolitionFilterState& state) override { return PhiIncludes(Raw(occupant), state); }
     bool LocalFilterIncludes(IDemolishable* occupant) override { return DefaultFilterIncludes(Raw(occupant)); }
