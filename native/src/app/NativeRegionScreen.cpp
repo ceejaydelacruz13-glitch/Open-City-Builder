@@ -424,8 +424,14 @@ public:
 
     int RegionCount() override { return Nation() ? int(Nation()->GetRegionCount()) : 0; }
     int CurrentRegionIndex() override { return Nation() ? Nation()->GetActiveRegionIndex() : 0; }
-    void UpdateRegionViewState() override {}
-    bool PreviousRegionIndex(int&) override { return false; }
+    // cSC4WinRegionScreen::Init: nation vslot 0x18 GetRegionCount (its answer unused), then 0x28
+    // GetIndexOfCurrentRegionSettingInPreferences: the region the saved view position belongs to (the screen restores the
+    // view when it is the current one).
+    void UpdateRegionViewState() override { if (cISC4Nation* nation = Nation()) nation->GetRegionCount(); }
+    bool PreviousRegionIndex(int& index) override {
+        cISC4Nation* nation = Nation();
+        return nation && nation->GetIndexOfCurrentRegionSettingInPreferences(index);
+    }
     void SelectRegion(int index) override { if (Nation()) Nation()->SetActiveRegion(std::uint32_t(index)); }
     // cSC4NewRegionDialog's nation: the regions' names; a new region (AddNewRegion, then the region's Init,
     // SetBaseTerrainType and Shutdown, as GZOnOK does)
