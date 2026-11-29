@@ -74,7 +74,7 @@ public:
     virtual bool HasRenderProperties() const = 0;                 // SL::spRenderProperties != 0
     virtual float AutomataDensityFactor() = 0;                    // spRenderProperties +0x48 -> +0x398
     virtual int AutomataMinZoom() = 0;                            // spRenderProperties +0x30 -> +0x3e0
-    virtual int TimeOfDay() = 0;                                  // SL::sp24HourClock vslot 0x30 (0 day / 1 night / 2)
+    virtual int TimeOfDay() = 0;                                  // SL::sp24HourClock vslot 0x30 GetVisualTimeMode (0 real / 1 noon / 2 midnight)
     virtual void ShowVehicleHeadlights(IAutomataAutomaton* automaton, bool on, bool instant) = 0;   // cSC4Vehicle 0x5b8
     virtual IAutomataAutomaton* CreateVehicleAutomaton() = 0;     // new cSC4Vehicle(this, ...) (refcount 0)
     // After ReadTuningParameters on message 0xc53d10aa data1 0xa9918d0b: tell the four per-kind managers

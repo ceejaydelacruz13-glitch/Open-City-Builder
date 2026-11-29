@@ -143,6 +143,7 @@ public:
     std::uint32_t Release() override { return 1; }
     int Hour() override { cSC424HourClock* c = Get(); return c ? int(c->GetHour()) : 12; }
     int Minute() override { cSC424HourClock* c = Get(); return c ? int(c->GetMinute()) : 0; }
+    int VisualTimeMode() { cSC424HourClock* c = Get(); return c ? static_cast<int>(c->GetVisualTimeMode()) : 0; }
     float TimeMagnification() {
         float value = 1.0f;
         if (cSC424HourClock* c = Get()) c->GetTimeMagnification(value);
@@ -479,8 +480,14 @@ public:
     bool HasRenderProperties() const override { return false; }
     float AutomataDensityFactor() override { return 1.0f; }
     int AutomataMinZoom() override { return 1; }
-    int TimeOfDay() override { const int h = g_clock.Hour(); return (h >= 6 && h < 20) ? 0 : 1; }
-    void ShowVehicleHeadlights(IAutomataAutomaton*, bool, bool) override {}
+    // SL::sp24HourClock i386 vslot 0x18 GetVisualTimeMode (0 real time, 1 noon, 2 midnight): a forced midnight turns the headlights
+    // on at the day/night message, a forced noon off.
+    int TimeOfDay() override { return g_clock.VisualTimeMode(); }
+    // cSC4VehicleManager::DoMessage (i386): each vehicle's vslot 0x2dc ShowHeadlights(on, instant) at dusk / dawn and on the
+    // headlight messages (cars, trailers and train cars; the tank has none).
+    void ShowVehicleHeadlights(IAutomataAutomaton* automaton, bool on, bool instant) override {
+        NativeShowVehicleHeadlights(automaton, on, instant);
+    }
     IAutomataAutomaton* CreateVehicleAutomaton() override { return CreateAutomatonByClassId(kVehicleFallbackGroup); }
     void NotifyKindManagersTuningChanged() override {}
     // cSC4VehicleManager::HandleFundsChanged (i386 0x000a1fd0): the ambulance generator ("ambulance_out") of every hospital and the

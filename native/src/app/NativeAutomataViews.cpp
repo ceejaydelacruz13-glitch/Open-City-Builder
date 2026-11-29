@@ -2,6 +2,7 @@
 // forwarding each IAutomataAutomaton / ITrafficAutomataAutomaton slot to the automaton's method at the same original vtable
 // offset (the offsets are the interface's comments in sc4/AutomataManager.h and TrafficAutomataManager.h).
 #include "app/NativeAutomataViews.h"
+#include "sc4/Vehicle.h"
 #include "platform/Unwired.h"
 #include "sc4/AutomataStates.h"
 
@@ -307,6 +308,10 @@ cSC4Automaton* AutomatonOf(IAutomataAutomaton* view) {
 ITrafficAutomataAutomaton* TrafficAutomatonView(IAutomataAutomaton* view) {
     auto* impl = dynamic_cast<AutomatonViewImpl*>(view);
     return impl && impl->Traffic() ? impl : nullptr;
+}
+
+void NativeShowVehicleHeadlights(IAutomataAutomaton* view, bool on, bool instant) {
+    if (auto* vehicle = dynamic_cast<cSC4Vehicle*>(AutomatonOf(view))) vehicle->ShowHeadlights(on, instant);
 }
 
 IAutomataOccupant* CityOccupantView(cISC4Occupant* occupant) {

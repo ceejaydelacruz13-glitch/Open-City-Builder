@@ -29,6 +29,8 @@ sc4::IAutomataAutomaton* AutomatonView(cIGZUnknown* object);
 sc4::IAutomataAutomaton* AutomatonView(sc4::cSC4Automaton* automaton);
 // The automaton behind a view (null for anything else).
 sc4::cSC4Automaton* AutomatonOf(sc4::IAutomataAutomaton* view);
+// A vehicle's ShowHeadlights(on, instant) (vslot 0x2dc); nothing for an automaton that is not a vehicle.
+void NativeShowVehicleHeadlights(sc4::IAutomataAutomaton* view, bool on, bool instant);
 // The traffic view (null unless the automaton is a cSC4TrafficAutomaton).
 sc4::ITrafficAutomataAutomaton* TrafficAutomatonView(sc4::IAutomataAutomaton* view);
 // The managers' views of a city occupant / of a building (QI 0x87dda3a9 on the object); stateless, kept per address.
