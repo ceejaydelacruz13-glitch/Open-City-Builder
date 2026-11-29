@@ -12,6 +12,8 @@
 #include <sstream>
 #include <string>
 
+#include "app/NativeBoot.h"
+#include "sc4/App.h"
 #include "app/NativeAutomataViews.h"
 #include "app/NativeCity.h"
 #include "app/NativeKeyboard.h"
@@ -188,7 +190,12 @@ public:
             installed_ = false;
         }
     }
-    bool AllowMaxZoom() override { return false; }   // SL::spSC4 +0xf10 (the "allow zoom 6" preference, off by default)
+    // EnterDrivingMode (i386 0x004b5184): zoom 5 unless the texture quality (preference byte +0xf10, 1..3 in the options) is 0
+    bool AllowMaxZoom() override {
+        cSC4App* app = BootApplication();
+        const std::uint8_t* preferences = app ? app->GetPreferences() : nullptr;
+        return !preferences || preferences[0xf10] != 0;
+    }
     void SetDisasterLayerActive(bool active) override {
         cSC4City* city = HostCity();
         cIGZUnknown* object = city ? city->GetComponent(CityComponent::DisasterLayer) : nullptr;

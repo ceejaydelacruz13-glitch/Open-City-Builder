@@ -1,6 +1,7 @@
 #include "app/NativeHeightField.h"
 #include "app/NativeSnapshot.h"
 #include "app/NativeRegionScreen.h"
+#include "app/NativeUi.h"
 #include "platform/Unwired.h"
 #include "app/NativeRegion.h"
 
@@ -15,6 +16,7 @@
 #include "sc4/DBSegment.h"
 #include "rz/PathUtils.h"
 #include "sc4/SaveGame.h"
+#include "sc4/AppPreferences.h"
 #include "sc4/cSC4City.h"
 #include "sc4/ServiceLocator.h"
 #include "sc4/NeighborConnection.h"
@@ -141,7 +143,12 @@ sc4::cSC4NeighborsSimulator* NeighborsSim() { return dynamic_cast<sc4::cSC4Neigh
 
 class CityHost final : public IRegionalCityHost {
 public:
-    std::uint32_t DefaultDifficultyLevel() override { return 0; }
+    // SL::spPreferences + 0x46c (the last difficulty the player chose; cSC4RegionalCity constructor)
+    std::uint32_t DefaultDifficultyLevel() override {
+        std::uint32_t level = 0;
+        if (const std::uint8_t* prefs = g_app ? g_app->GetPreferences() : nullptr) std::memcpy(&level, prefs + sc4::prefs::kDifficultyLevel, sizeof level);
+        return level;
+    }
     void AddNotification(cIGZMessageTarget2* target, std::uint32_t type) override { if (SL::spMS2) SL::spMS2->AddNotification(target, type); }
     void RemoveNotification(cIGZMessageTarget2* target, std::uint32_t type) override { if (SL::spMS2) SL::spMS2->RemoveNotification(target, type); }
     void SendMessage(std::uint32_t type) override {
@@ -179,7 +186,8 @@ public:
     bool ReadStringRecord(cIGZPersistDBSegment* segment, std::uint32_t group, std::uint32_t instance, cIGZString& out) override {
         return segment && sc4::SC4ReadStringRecord(segment, group, instance, out);
     }
-    bool LoadString(std::uint32_t, std::uint32_t, cIGZString&) override { return false; }
+    // SC4LoadString: an unestablished city takes the default city name (cSC4RegionalCity::Read)
+    bool LoadString(std::uint32_t group, std::uint32_t instance, cIGZString& out) override { return LoadLocalizedString(group, instance, out); }
     void CityName(const cISC4City* city, cIGZString& out) override { if (auto* live = LiveCity(city)) live->GetCityName(out); else out.AssignFromCString(""); }
     void CityMayorName(const cISC4City* city, cIGZString& out) override { if (auto* live = LiveCity(city)) live->GetMayorName(out); else out.AssignFromCString(""); }
     void SetCityName(cISC4City* city, const cIGZString& name) override { if (auto* live = LiveCity(city)) live->SetCityName(name); }
@@ -344,7 +352,12 @@ public:
     void GetRegionDirectory(cRZString& out) override { out = cSC4Nation::msRegionDirectory; }
     void GetRegionDownloadDirectory(cRZString& out) override { out = cSC4Nation::msRegionDownloadDirectory; }
     bool ReadRegionalCity(const cIGZString& path, cISC4RegionalCity** out) override { return ReadRegionalCityFile(path, *out); }
-    bool WriteRegionalCity(const cIGZString&, cISC4RegionalCity*) override { return false; }
+    // SC4WriteRegionalCity(path, city): MoveCity writes the moved city's new serial and position into its file (i386 cSC4Region::MoveCity)
+    bool WriteRegionalCity(const cIGZString& path, cISC4RegionalCity* city) override {
+        const bool ok = city && sc4::SC4WriteRegionalCity(path, city);
+        if (std::getenv("SC4_DEBUG")) std::printf("region: moved city record %s %s\n", path.ToChar(), ok ? "written" : "FAILED");
+        return ok;
+    }
     void CreateSavePathForCity(const cIGZString& directory, const cIGZString& cityName, std::uint32_t serial, cRZString& out) override {
         sc4::SC4CreateSavePathForCity(directory, cityName, serial, out);
     }
@@ -352,7 +365,8 @@ public:
         ActiveRegionSavePathForCity(cityName, serial, out);
     }
     std::uint32_t CreateCitySerialNumber() override { return sc4::SC4CreateCitySerialNumber(); }
-    int ReadBinaryRecordToFile(const cGZPersistResourceKey&, const cIGZString&) override { return -1; }
+    // SC4ReadBinaryRecord(key, path): ResetTutorialCity copies the tutorial city back out of the data; a new region its bitmap
+    int ReadBinaryRecordToFile(const cGZPersistResourceKey& key, const cIGZString& path) override { return static_cast<int>(sc4::SC4ReadBinaryRecord(key, path)); }
     bool HasResource(const cGZPersistResourceKey& key) override { cGZPersistResourceKey copy = key; return SL::spRM && SL::spRM->TestForKey(copy); }
     std::uint32_t RandomUint32UniformBelow(std::uint32_t range) override {
         static cRZRandom random(0x5c4);

@@ -482,7 +482,12 @@ struct StubView3DWin final : IView3DWinHost {
     }
     void RestoreLighting() override { if (auto* lighting = SceneLighting()) lighting->ResetLightingTint(); }
     static cISC4LightingManager* SceneLighting() { return SL::spLightingManager ? static_cast<cISC4LightingManager*>(SL::spLightingManager) : nullptr; }
-    int VirtualZoomLimit() override { return 4; }
+    // SetZoomLimits (i386 0x0051e84c): above 4, the limit is 5 unless the texture quality (preference byte +0xf10) is 0
+    int VirtualZoomLimit() override {
+        cSC4App* app = BootApplication();
+        const std::uint8_t* preferences = app ? app->GetPreferences() : nullptr;
+        return !preferences || preferences[0xf10] != 0 ? 5 : 4;
+    }
     // The new-city specification's obliterated-city segment: the city being made is an obliterated one.
     bool CityBeingObliterated() override { cSC4App* app = BootApplication(); return app && app->ObliterationSegment() != nullptr; }
     // new cSC4ProgressScreen(area, obliterating) (the view takes the first reference), its Init, SetCaption and Shutdown.
