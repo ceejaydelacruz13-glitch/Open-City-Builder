@@ -1,4 +1,6 @@
 #include "sc4audio/AudioAEMSEventSystem.h"
+#include <cstdlib>
+#include <cstdio>
 
 #include <algorithm>
 #include <climits>
@@ -284,6 +286,8 @@ bool cSC4AudioAEMSEventSystem::Init() {
         if (preferences.soundEnabled) {
             volumeScale = static_cast<float>(static_cast<std::int32_t>(preferences.masterVolume)) * (1.0f / 1024.0f);
         }
+        if (std::getenv("SC4_AEMSDEBUG"))
+            std::fprintf(stderr, "aems: preferences: sound %d, master volume %d\n", int(preferences.soundEnabled), int(preferences.masterVolume));
     }
     masterVolumeScale_ = volumeScale;   // the original dereferences SL::spSC4; no game means silence
     ReadTuningValues();
@@ -394,6 +398,8 @@ bool cSC4AudioAEMSEventSystem::ReadTuningValues() {
 // curve(master volume * zoom volume * tuning volume) * 127 -> _SNDmastervol.
 void cSC4AudioAEMSEventSystem::UpdateVolume() {
     const float output = responseCurve_.GetOutputValue(masterVolumeScale_ * zoomVolumeScale_ * tuningVolume_);
+    if (std::getenv("SC4_AEMSDEBUG"))
+        std::fprintf(stderr, "aems: volume: master %.3f zoom %.3f tuning %.3f -> %.3f\n", masterVolumeScale_, zoomVolumeScale_, tuningVolume_, output);
     if (SC4Audio::IAemsEngineHost* engine = SC4Audio::AemsEngineHost()) {
         engine->SndMasterVol(Trunc32(output * 127.0f));
     }

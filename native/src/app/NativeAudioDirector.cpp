@@ -491,9 +491,20 @@ void AudioPreAppInit(cGZFramework& framework) {
     framework.HookPreAppInit();
 }
 
+void InstallSoundBankHost();
+
 bool AudioPostAppInit(cGZFramework& framework) {
     // The framework's PostAppInit (before its HookPostAppInit) starts the services below priority -2999999; of those the native
     // boot has the AEMS event system (priority INT32_MIN), which cSC4App::AddSystemServices added.
+    // Its Init reads the system blob {0, 0x8a5971c5, 0x6b955c37} through SC4GetResourceAsFile: the resource host must be in place
+    // now, not only with the city hosts.
+    InstallSoundBankHost();
+    // The sound system, sound manager and message server are globals in the original: the AEMS Init registers its event handler
+    // (the sound manager's master volume) and subscribes to the zoom message through them, so they are set before it runs.
+    SC4Audio::Services& services = SC4Audio::GetServices();
+    services.soundSystem = Audio::SoundSystem();
+    services.soundManager = Audio::SoundManagerService();
+    services.messageServer = RZ::MS2();
     if (auto* aems = Service<cIGZSystemService>(framework, cSC4AudioAEMSEventSystem::kServiceId, kGZIID_cIGZSystemService);
         aems && !aems->IsServiceRunning()) {
         const bool ok = aems->Init();
@@ -510,10 +521,6 @@ bool AudioPostAppInit(cGZFramework& framework) {
         if (sounds->Open(true, false)) SL::spRM->RegisterDBSegment(*sounds);
         else std::printf("audio: cannot open Sound.dat\n");
     }
-    SC4Audio::Services& services = SC4Audio::GetServices();
-    services.soundSystem = Audio::SoundSystem();
-    services.soundManager = Audio::SoundManagerService();
-    services.messageServer = RZ::MS2();
     framework.HookPostAppInit();
     g_running = true;
 
