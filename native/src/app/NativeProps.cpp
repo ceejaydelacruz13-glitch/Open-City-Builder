@@ -1,9 +1,8 @@
 // The prop manager and the props on the native application. Replaces the generated neutral IPropManagerHost / IPropHost, under
 // which the prop catalogue was empty (no prop type was valid) and a new prop had no occupant manager to go into: the prop
 // exemplars come from the resource manager, props go into the city's occupant manager and read the city's clock and date.
-//
-// PARTIAL (named): the registered prop classes and terrain-decal props (a plain cSC4PropOccupant stands in, as the manager does
-// when a class is not registered), the prop-data-updated message, the lot at a cell (street props) and text decals.
+// Registered prop classes come from GZCOM, terrain-decal and visual-effect props are made here, street props find their lot,
+// and text decals are cSC4TextDecalOccupant. The prop-data-updated message has no listener in the binary and is not posted.
 #include <map>
 #include "platform/Unwired.h"
 
