@@ -36,7 +36,8 @@
 
 namespace sc4 {
 
-int nModelLODOffset = 2;
+// cSC4ModelMakerUtility::nModelLODOffset (i386 data 0x00ab9580, 0): Init sets it from kModelLODOffset.
+int nModelLODOffset = 0;
 
 namespace {
 

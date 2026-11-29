@@ -9,6 +9,8 @@
 
 namespace sc4 {
 
+extern int nModelLODOffset;   // cSC4ModelMakerUtility::nModelLODOffset: the row of the zoom -> model LOD table (0..2)
+
 class cSC4ModelMakerUtility final : public IModelMakerUtility {
 public:
     int GetOccupantModelClass(cISC4Occupant* occupant) override;                            // @ 0x1002c0e82

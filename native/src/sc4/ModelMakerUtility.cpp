@@ -9,10 +9,16 @@
 #include "sc4/SCPropertyHelp.h"
 
 namespace sc4 {
+
+
 namespace {
 // nModelLODFromZoom (0x100b...): the model LOD (the 0x100 step of the instance id) of each zoom, one row per detail offset.
+// i386 cSC4ModelMakerUtility::GetModelLODFromZoom 0x006cd200: nModelLODFromZoom[nModelLODOffset * 5 + zoom] (table 0x00bf2440).
 int ModelLODFromZoom(int zoom) {
-    return zoom < 0 ? 0 : (zoom > 4 ? 4 : zoom);
+    static const int kModelLODFromZoom[3][5] = {{0, 1, 2, 3, 4}, {0, 1, 2, 3, 3}, {0, 0, 1, 2, 3}};
+    const int z = zoom < 0 ? 0 : (zoom > 4 ? 4 : zoom);
+    const int offset = nModelLODOffset < 0 ? 0 : (nModelLODOffset > 2 ? 2 : nModelLODOffset);
+    return kModelLODFromZoom[offset][z];
 }
 bool Has(const cISCPropertyHolder* holder, std::uint32_t id) { return holder && holder->HasProperty(id); }
 }  // namespace

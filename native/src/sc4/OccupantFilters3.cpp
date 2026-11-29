@@ -1,4 +1,5 @@
 #include "sc4/OccupantFilters3.h"
+#include "sc4/OccupantFilters2.h"
 
 namespace sc4 {
 
@@ -55,10 +56,10 @@ bool cSC4FloraBlockingOccupantFilter::IsOccupantIncluded(cISC4Occupant* occupant
     switch (occupant->GetType()) {
         case kOccupantTypeProp: case 0x278128a0: case 0x6a11bd2b: case 0x74758926:
             return true;
-        case kOccupantTypeNetwork: {                // the interface lookup result is ignored: networks never block
-            cIGZUnknown* unused = nullptr;
-            if (occupant->QueryInterface(0xa821ef94, reinterpret_cast<void**>(&unused)) && unused) unused->Release();
-            return false;
+        case kOccupantTypeNetwork: {                // i386 0x0062388a: a network piece with a drivable flag (0x1f4f) blocks flora
+            std::uint32_t flags = 0;
+            IOccupantFilterWorld* world = OccupantFilterWorld();
+            return world && world->NetworkFlags(occupant, flags) && (flags & 0x1f4f) != 0;
         }
         default:
             return false;

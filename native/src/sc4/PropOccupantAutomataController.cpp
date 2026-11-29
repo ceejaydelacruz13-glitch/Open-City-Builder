@@ -36,9 +36,12 @@ bool cSC4PropOccupantAutomataController::Init() {
     if (cSCPropertyHelp::GetPropertyValue(props, kPropertyPropBoxSize, size) && size.size() >= 3) {
         box[0] = size[0]; box[1] = size[1]; box[2] = size[2];
     }
+    // cSC4PropOccupant::SetSize (i386 0x00103462): the box from 0 to the size, the occupant kept where it is
+    float position[3] = {0.0f, 0.0f, 0.0f};
+    GetPosition(position);
     const float zero[3] = {0.0f, 0.0f, 0.0f};
     SetBoundingBox(zero, box);
-    cSC4PropOccupant::SetPosition(zero);
+    cSC4PropOccupant::SetPosition(position);
     cRZString name;
     if (!cSCPropertyHelp::GetPropertyValue(props, kPropertyControllerTemplate, name)) {
         cSCPropertyHelp::GetPropertyValue(props, kPropertyExemplarName, name);
