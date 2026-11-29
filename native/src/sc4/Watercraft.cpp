@@ -971,10 +971,12 @@ bool cSC4Watercraft::HandleExitState(const tAutomataState* state) {
                 SetAutomataFlag(kAutomataFlagRemoved, false);
                 queueingFlag_ = false;
                 break;
-            case kWatercraftStateFollowing:
+            case kWatercraftStateFollowing:   // i386 0x00385ca6: the boat towing this one lets go of it
                 SetAutomataFlag(kAutomataFlagRemoved, false);
-                towTarget_ = nullptr;
-                tower_ = nullptr;
+                if (tower_) {
+                    tower_->towTarget_ = nullptr;
+                    tower_ = nullptr;
+                }
                 break;
             default:
                 break;
@@ -1391,8 +1393,16 @@ bool cSC4Watercraft::Crash_InanimateCollisionDetection() {
         cSC4Lot* lot = watercraftHost_->LotAtCell(cornersX[index], cornersZ[index]);
         int lx = -1, lz = -1;
         if (lot) lot->GetLocation(lx, lz);
-        std::fprintf(stderr, "watercraft %p: cells %d,%d..%d,%d corner %d %s (lot at %d,%d) radius %.1f\n", static_cast<void*>(this), rect.x0,
-                     rect.z0, rect.x1, rect.z1, index, lot ? "lot" : "land", lx, lz, GetRadius());
+        std::int32_t lotRect[4] = {-1, -1, -1, -1};
+        if (lot) lot->GetBoundingRect(lotRect);
+        float lo[3] = {0.0f, 0.0f, 0.0f}, hi[3] = {0.0f, 0.0f, 0.0f};
+        GetBoundingBox(lo, hi);
+        std::fprintf(stderr, "watercraft %p: cells %d,%d..%d,%d corner %d %s (lot at %d,%d rect %d,%d..%d,%d) radius %.1f behavior %u box "
+                     "(%.1f %.1f %.1f)..(%.1f %.1f %.1f) pos (%.1f %.1f %.1f) sim (%.1f %.1f %.1f) dir (%.3f %.3f %.3f)\n",
+                     static_cast<void*>(this), rect.x0, rect.z0, rect.x1, rect.z1, index, lot ? "lot" : "land", lx, lz, lotRect[0],
+                     lotRect[1], lotRect[2], lotRect[3], GetRadius(), GetBehavior(), lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], position_.x,
+                     position_.y, position_.z, simulatedPosition_.x, simulatedPosition_.y, simulatedPosition_.z, simulatedOrientation_.x,
+                     simulatedOrientation_.y, simulatedOrientation_.z);
     }
     bool first = false;
     bool second = false;

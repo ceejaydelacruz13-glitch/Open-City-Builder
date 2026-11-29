@@ -670,17 +670,23 @@ int main() {
         CHECK(manager.GetPropPositionAndOrientation(&prop, position, direction, false));
         CHECK_NEAR(position.x, 50.0f);
         CHECK_NEAR(position.y, 7.0f);
-        CHECK_NEAR(position.z, 60.0f - 360.0f);   // delta = min.z - max.z = -4, scale 90, direction +z
+        CHECK_NEAR(position.z, 60.0f + 2.0f);   // i386 0x00381b84: half the z extent (4) along +z
         CHECK_NEAR(direction.x, 0.0f);
         CHECK_NEAR(direction.z, 1.0f);
-        host.facings[&prop] = 1;   // facing (-1, 0, 0): the x extent is the dominant one
+        host.facings[&prop] = 1;   // facing (-1, 0, 0): the x extent (2) measures the offset
         CHECK(manager.GetPropPositionAndOrientation(&prop, position, direction, false));
-        CHECK_NEAR(position.x, 50.0f + 180.0f);   // min.x - max.x = -2, scale 90, direction -x
+        CHECK_NEAR(position.x, 50.0f - 1.0f);
         CHECK_NEAR(direction.x, -1.0f);
+        host.facings[&prop] = 3;   // the fourth entry, (1, 0, 0) (the port's three-entry table turned it into +z)
+        CHECK(manager.GetPropPositionAndOrientation(&prop, position, direction, false));
+        CHECK_NEAR(direction.x, 1.0f);
+        CHECK_NEAR(direction.z, 0.0f);
+        CHECK_NEAR(position.x, 50.0f + 1.0f);
+        CHECK_NEAR(position.z, 60.0f);
         host.facings[&prop] = 0;
-        CHECK(manager.GetPropPositionAndOrientation(&prop, position, direction, true));   // offset variant
-        CHECK_NEAR(position.z, 60.0f);   // quirk: the offset variant only moves x
-        CHECK_NEAR(position.x, 50.0f - 4.0f / 3.0f);
+        CHECK(manager.GetPropPositionAndOrientation(&prop, position, direction, true));   // offset variant: a third sideways
+        CHECK_NEAR(position.z, 60.0f);
+        CHECK_NEAR(position.x, 50.0f + 4.0f / 3.0f);   // the negated cross_y of +z is +x
         FakeOccupant unknownProp;
         CHECK(!manager.GetPropPositionAndOrientation(&unknownProp, position, direction, false));
         CHECK(!manager.GetPropPositionAndOrientation(nullptr, position, direction, false));
@@ -850,7 +856,7 @@ int main() {
         terminal.holder = &terminalHolder;
         terminal.position[0] = 8.0f;
         terminal.position[2] = 8.0f;
-        // A small prop box: the dock offset is (min.z - max.z) * 90 = -18, then +2*cellSize along +z.
+        // A small prop box: the dock offset is half its z extent (0.1), then +2*cellSize along +z: z = 40.1, cell (0, 2).
         terminal.minXyz[0] = -0.1f; terminal.minXyz[1] = 0.0f; terminal.minXyz[2] = -0.1f;
         terminal.maxXyz[0] = 0.1f;  terminal.maxXyz[1] = 0.1f; terminal.maxXyz[2] = 0.1f;
         cSC4Lot* lot = MakeLot(0, 0, 1, 1);
@@ -859,11 +865,11 @@ int main() {
         host.body.bodies[{0, 0}] = 3;
         manager.HandleOccupantInserted(&terminal);
         CHECK(manager.TerminalCount() == 1);
-        // The terminal's occupant sits at (8, 8); the dock direction (0,0,1) moves 2 * 16 along z. Cell (0, 1) is water.
-        host.waterCells[{0, 1}] = true;
+        // The terminal's occupant sits at (8, 8); the dock direction (0,0,1) moves 2 * 16 along z. Cell (0, 2) is water.
+        host.waterCells[{0, 2}] = true;
         cS3DVector3 direction{};
         CHECK(manager.GetRandomCreationPoint(0x4413, center, 0.0f, 0.0f, outPosition, 0, &direction));
-        CHECK(host.waterCells.count({0, 1}) == 1);
+        CHECK(host.waterCells.count({0, 2}) == 1);
         CHECK_NEAR(outPosition.y, 7.0f);
         CHECK_NEAR(direction.z, 2.0f);   // the dock direction, doubled
         CHECK_NEAR(direction.x, 0.0f);

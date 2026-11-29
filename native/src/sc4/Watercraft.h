@@ -342,6 +342,7 @@ public:
     cSC4Watercraft* TowTarget() const { return towTarget_.get(); }
     cSC4Watercraft* Tower() const { return tower_.get(); }
     void SetTower(cSC4Watercraft* tower) { tower_ = tower; }
+    void SetTowTarget(cSC4Watercraft* target) { towTarget_ = target; }
     bool DockingFlag() const { return dockingFlag_; }
     bool QueueingFlag() const { return queueingFlag_; }
     bool DockingActive() const { return dockingActive_; }

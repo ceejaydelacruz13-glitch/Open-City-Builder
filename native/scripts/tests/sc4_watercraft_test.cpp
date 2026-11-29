@@ -447,6 +447,17 @@ int main() {
         CHECK(boat->CurrentStation().lot.get() == nullptr);
         CHECK(boat->TowTarget() == nullptr && boat->Tower() == nullptr);
 
+        // i386 0x00385ca6: a towed boat leaving the Following state makes its tower let go of it.
+        {
+            cSC4Watercraft* tug = MakeBoat(host);
+            tug->SetTowTarget(boat);
+            boat->SetTower(tug);
+            CHECK(boat->PushState(kWatercraftStateFollowing, nullptr, -1.0f, false, 0, 0, nullptr));
+            CHECK(boat->PopState());
+            CHECK(tug->TowTarget() == nullptr && boat->Tower() == nullptr);
+            CHECK(tug->Release() == 0);
+        }
+
         // A second Init is a no-op.
         CHECK(boat->Init());
         CHECK(host.createdModels == 1);

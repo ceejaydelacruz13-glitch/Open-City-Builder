@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 #include <algorithm>
@@ -30,11 +32,12 @@ float MaxBoxExtent(const float* minXyz, const float* maxXyz) {
     return extent;
 }
 
-// The three dock orientations (@ 0x100a23540, GetPropPositionAndOrientation::kPossibleOrientations).
-const float kPossibleOrientations[3][3] = {
+// The four dock orientations, one per prop facing (i386 0x0084be20, GetPropPositionAndOrientation::kPossibleOrientations).
+const float kPossibleOrientations[4][3] = {
     {0.0f, 0.0f, 1.0f},
     {-1.0f, 0.0f, 0.0f},
     {0.0f, 0.0f, -1.0f},
+    {1.0f, 0.0f, 0.0f},
 };
 
 // The push the manager uses to fade a boat out: state 0x49, no controller, timer -1 (original call shape:
@@ -532,9 +535,10 @@ std::int16_t cSC4WatercraftManager::GetLotBodyOfWater(cSC4Lot* lot) {
     return water->BodyOfWaterAt(z1, x1);
 }
 
-// @ 0x1004f0e16. The occupant's position (height replaced by the terrain height) and the direction its prop facing
-// points at. The original queries the occupant for cISC4PropOccupant (0xe9793a65), uses vslot 0x48 for the facing and
-// the occupant's bounding box to measure how far the dock sits; `offsetVariant` selects the original's second formula.
+// @ 0x1004f0e16 (i386 0x00381b84). The occupant's position (height replaced by the terrain height) and the direction its prop
+// facing points at (cISC4PropOccupant 0xe9793a65, vslot 0x24; the four-entry table). The dock sits half the occupant's box
+// extent along that axis further out (x extent when the facing is along x, else z); `offsetVariant` instead moves a third of
+// the extent sideways (the negated cross_y of the direction).
 bool cSC4WatercraftManager::GetPropPositionAndOrientation(cISC4Occupant* occupant, cS3DVector3& position,
                                                           cS3DVector3& direction, bool offsetVariant) {
     if (!occupant) return false;
@@ -542,33 +546,28 @@ bool cSC4WatercraftManager::GetPropPositionAndOrientation(cISC4Occupant* occupan
     if (host_) position.y = host_->TerrainHeight(position.x, position.z);
     int facing = 0;
     if (!host_ || !host_->PropOccupantFacing(occupant, facing)) return false;
-    // The original indexes the three-entry table with the raw facing value; the port clamps it.
-    if (facing < 0 || facing > 2) facing = 0;
-    const float ox = kPossibleOrientations[facing][0];
-    const float oy = kPossibleOrientations[facing][1];
-    const float oz = kPossibleOrientations[facing][2];
-    // The dominant axis chooses which bounding-box extent measures the dock offset.
+    if (facing < 0 || facing > 3) return false;   // the original reads past its table; facings are 0..3
+    direction = cS3DVector3{kPossibleOrientations[facing][0], kPossibleOrientations[facing][1], kPossibleOrientations[facing][2]};
     float minXyz[3] = {0.0f, 0.0f, 0.0f};
     float maxXyz[3] = {0.0f, 0.0f, 0.0f};
     occupant->GetBoundingBox(minXyz, maxXyz);
-    const float delta = std::fabs(ox) <= std::fabs(oz) ? minXyz[2] - maxXyz[2] : minXyz[0] - maxXyz[0];
-    const float length = std::sqrt(ox * ox + oy * oy + oz * oz);
-    if (length <= 0.0f) return false;
-    const float inverse = 1.0f / length;
-    direction.x = ox * inverse;
-    direction.y = oy * inverse;
-    direction.z = oz * inverse;
-    if (!offsetVariant) {
-        const float scale = delta * 90.0f;   // @ 0x100a158c8
-        position.x += direction.x * scale;
-        position.y += direction.y * scale;
-        position.z += direction.z * scale;
-    } else {
-        // The original's second branch only moves x (by dir.z / |dir_xz| * delta / 3); its y and z additions are
-        // -0.0f and +-0.0f, i.e. no-ops. Kept as it is.
-        const float lengthXZ = std::sqrt(direction.x * direction.x + direction.z * direction.z);
-        if (lengthXZ > 0.0f) position.x += direction.z / lengthXZ * (delta / 3.0f);
+    float extent = std::fabs(direction.x) <= std::fabs(direction.z) ? maxXyz[2] - minXyz[2] : maxXyz[0] - minXyz[0];
+    if (const float length = VectorLength(direction); length > 0.0f) {   // cS3DVector3::Normalize (the entries are unit vectors)
+        const float inverse = 1.0f / length;
+        direction = cS3DVector3{direction.x * inverse, direction.y * inverse, direction.z * inverse};
     }
+    cS3DVector3 step;
+    if (offsetVariant) {
+        const cS3DVector3 side = NegatedCrossYNormalized(direction);
+        extent = extent / 3.0f;
+        step = cS3DVector3{extent * side.x, extent * side.y, extent * side.z};
+    } else {
+        extent = extent * 0.5f;
+        step = cS3DVector3{extent * direction.x, extent * direction.y, extent * direction.z};
+    }
+    position.x = step.x + position.x;
+    position.y = step.y + position.y;
+    position.z = step.z + position.z;
     return true;
 }
 
@@ -1051,6 +1050,11 @@ bool cSC4WatercraftManager::CreateFerry(FerryTerminalInformation* stationA, Ferr
     route->boat = boat;
     FerryStationInformation first, second;
     CreateFerryStruct(stationA, route, first, second);
+    if (std::getenv("SC4_BOATREMOVEDEBUG"))
+        std::fprintf(stderr, "watercraft %p: ferry stations A (%.1f %.1f %.1f) dir (%.3f %.3f %.3f) B (%.1f %.1f %.1f) dir (%.3f %.3f %.3f) at A %d radius %.1f\n",
+                     static_cast<void*>(boat), first.position.x, first.position.y, first.position.z, first.dockDirection.x,
+                     first.dockDirection.y, first.dockDirection.z, second.position.x, second.position.y, second.position.z,
+                     second.dockDirection.x, second.dockDirection.y, second.dockDirection.z, route->atStation ? 1 : 0, boat->GetRadius());
     if (route->boat) {
         FerryTerminalInformation* docked = stationB;
         if (!route->atStation) {
