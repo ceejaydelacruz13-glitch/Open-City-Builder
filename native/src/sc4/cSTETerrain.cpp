@@ -1258,12 +1258,12 @@ bool cSTETerrain::Init() {
         std::fprintf(stderr, "terrain: Init with %zu vertices, altitudes %.1f..%.1f\n", vertices_.size(), lo, hi);
     }
     LayOutGrid(host->CityCellCountX(), host->CityCellCountZ());
-    cityTerrainType_ = host->CityTerrainType();      // +0x70 (spCity slot 0x2b8)
-    // +0x98: the terrain type's normal-height limit. (The original indexes the table without a mask.)
+    cityTerrainType_ = host->CityTerrainType();      // +0x70 (spCity slot 0x2b8, i386 0x15c GetCitySizeType)
+    // +0x98: the city size's normal-height limit. (The original indexes the table unchecked; the port clamps to its end.)
     maxNormalHeight_ = Statics().maxNormalTerrainHeight.empty()
                            ? Statics().maxTerrainHeight
-                           : Statics().maxNormalTerrainHeight[static_cast<std::size_t>(cityTerrainType_) &
-                                                              (Statics().maxNormalTerrainHeight.size() - 1)];
+                           : Statics().maxNormalTerrainHeight[std::min(static_cast<std::size_t>(cityTerrainType_ < 0 ? 0 : cityTerrainType_),
+                                                                       Statics().maxNormalTerrainHeight.size() - 1)];
     // +0xc4: the water proximity radius, clamped to a byte.
     const float range = Statics().waterProximityRangeFactor * 64.0f;
     std::int32_t factor = static_cast<std::int32_t>(range);

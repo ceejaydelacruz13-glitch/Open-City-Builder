@@ -250,7 +250,8 @@ struct NativeTerrainHost final : ITerrainHost {
     cIGZUnknown* City() override { return g_city; }
     std::uint32_t CityCellCountX() override { cSC4City* city = City4(); if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "terrain host: city %p cells %d\n", static_cast<void*>(g_city), city ? city->CellCountX() : -1); return city ? static_cast<std::uint32_t>(city->CellCountX()) : 0; }
     std::uint32_t CityCellCountZ() override { cSC4City* city = City4(); return city ? static_cast<std::uint32_t>(city->CellCountZ()) : 0; }
-    std::int32_t CityTerrainType() override { return {}; }
+    // spCity vslot 0x15c GetCitySizeType (small / medium / large): it picks the terrain's normal height limit.
+    std::int32_t CityTerrainType() override { const sc4::cSC4City* city = native::HostCity(); return city ? city->GetCitySizeType() : 0; }
     // spCity vslot 0x230 = cSC4City::GetWeatherSimulator (i386 0x118): the terrain's "land simulator" is the weather simulator.
     cIGZUnknown* CityLandSimulator() override {
         sc4::cSC4City* city = native::HostCity();
