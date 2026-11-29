@@ -33,7 +33,6 @@ struct StubAutomataManager final : IAutomataManagerHost {
     bool EnumerateOccupants(cIGZUnknown* filter, std::list<IAutomataOccupant*>& out) override { SC4_UNWIRED("StubAutomataManager::EnumerateOccupants"); return {}; }
     void ReleaseOccupantList(std::list<IAutomataOccupant*>& list) override { SC4_UNWIRED("StubAutomataManager::ReleaseOccupantList"); }
     IAutomataViewUtilities* ViewUtilities() override { SC4_UNWIRED("StubAutomataManager::ViewUtilities"); return {}; }
-    IAutomataPlayerDriveControl* ActiveInputControl() override { SC4_UNWIRED("StubAutomataManager::ActiveInputControl"); return {}; }
     IAutomataPlayerDriveControl* PlayerDriveControl() override { SC4_UNWIRED("StubAutomataManager::PlayerDriveControl"); return {}; }
     void SetPlayerDriveControl(IAutomataPlayerDriveControl* control) override { SC4_UNWIRED("StubAutomataManager::SetPlayerDriveControl"); }
     IAutomataPlayerDriveControl* CreatePlayerDriveControl() override { SC4_UNWIRED("StubAutomataManager::CreatePlayerDriveControl"); return {}; }

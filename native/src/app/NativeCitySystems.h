@@ -7,7 +7,7 @@
 class cISC4City;
 class cIGZWin;
 class cIGZUnknown;
-namespace sc4 { class cSC4View3DWin; class cSC43DRender; }
+namespace sc4 { class cSC4View3DWin; class cSC43DRender; class cISC4Occupant; }
 namespace native {
 void BindCityServices(cISC4City* city);
 void BindSimGridCity(cISC4City* city);   // only cSC4SimGrid's city dimensions (part of BindCityServices)
@@ -15,6 +15,8 @@ void BindSimGridCity(cISC4City* city);   // only cSC4SimGrid's city dimensions (
 void BindView3DServices(sc4::cSC4View3DWin* view, sc4::cSC43DRender* render);
 // The city view bound last (null before a city view exists).
 sc4::cSC4View3DWin* CityView3DWin();
+// The city view's current occupant filter (View3D i386 vslot 0x48) asked about one occupant; true without a view or a filter.
+bool CityViewFilterIncludes(sc4::cISC4Occupant* occupant);
 // The city view's current occupant filter (View3D i386 vslot 0x48), one reference; null without a view or a filter.
 cIGZUnknown* CityViewFilter();
 cIGZWin* CityView3DWindow();   // the same view as its window (SL::spView3DWin), or null

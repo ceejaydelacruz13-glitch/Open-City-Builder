@@ -373,6 +373,10 @@ struct FakeHost final : IAutomataManagerHost {
     bool ViewFilterIncludes(const void* information, IAutomataAutomaton* automaton) override {
         return information != filterInformation || automaton->GetAutomataGroup() == filterOnlyGroup;
     }
+    std::uint32_t viewFilterExcludes = 0;   // the city view's current filter leaves this automata group out
+    bool CurrentViewFilterIncludes(IAutomataAutomaton* automaton) override {
+        return viewFilterExcludes == 0 || automaton->GetAutomataGroup() != viewFilterExcludes;
+    }
     FakeMessageServer messages;
     cIGZMessageServer2* server = &messages;
     std::vector<std::uint32_t> registeredMessages, removedMessages, ticksAdded, ticksRemoved;
@@ -460,7 +464,6 @@ struct FakeHost final : IAutomataManagerHost {
         list.clear();
     }
     IAutomataViewUtilities* ViewUtilities() override { return &view; }
-    IAutomataPlayerDriveControl* ActiveInputControl() override { return activeControl; }
     IAutomataPlayerDriveControl* PlayerDriveControl() override { return playerDrive.refs ? &playerDrive : nullptr; }
     void SetPlayerDriveControl(IAutomataPlayerDriveControl* control) override {
         activeControl = control;
@@ -792,7 +795,7 @@ int main() {
     low.priority = 1;
     high.priority = 10;
     CHECK(manager->AdjustCountForAutomaton(5));
-    CHECK(protectedOne.removedSoft);   // the first automaton in the list is removed regardless of its flag
+    CHECK(low.removedSoft);   // the first automaton in the list (AddAutomaton appends, i386 0x000c392c) goes, whatever its flag
     manager->DestroyAutomata();
     CHECK(manager->GetAutomataCount() == 0);
     CHECK(low.shutdowns == 1 && high.shutdowns == 1 && protectedOne.shutdowns == 1);
@@ -1009,6 +1012,22 @@ int main() {
         manager->AddAutomaton(&filtered);
         CHECK(manager->DoMessage(message));
         CHECK(!filtered.visible);
+        // Activate and AddAutomaton ask the city view's current filter (i386 0x000bd704 / 0x000c392c): an excluded
+        // automaton is hidden, the others take the activation.
+        host.viewFilterExcludes = 0x7777;
+        FakeAutomaton hidden, shown;
+        hidden.group = 0x7777;
+        shown.group = 0x1402;
+        manager->AddAutomaton(&hidden);
+        manager->AddAutomaton(&shown);
+        CHECK(!hidden.visible);
+        manager->Activate(true);
+        CHECK(!hidden.visible);
+        CHECK(shown.visible);
+        manager->Activate(false);
+        CHECK(!shown.visible);
+        manager->Activate(true);
+        host.viewFilterExcludes = 0;
         manager->DestroyAutomata();
         message->SetType(kMsgOccupantGroupAdded);
         message->SetVoid1(&automaton);

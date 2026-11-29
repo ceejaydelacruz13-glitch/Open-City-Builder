@@ -427,9 +427,10 @@ void cSC4AutomataManager::ReadSpawnRecallParameters(cISCPropertyHolder* holder, 
 // ---- views / activation ----------------------------------------------------------------------------------------------------
 void cSC4AutomataManager::Activate(bool active) {
     active_ = active;
-    if (g_host) g_host->ActiveInputControl();   // the original looks the current input control up and drops it
-    for (IAutomataAutomaton* automaton : automata_)
-        if (automaton) automaton->SetVisible(active_);
+    for (IAutomataAutomaton* automaton : automata_) {
+        if (!automaton) continue;
+        automaton->SetVisible(g_host && !g_host->CurrentViewFilterIncludes(automaton) ? false : active_);
+    }
 }
 
 void cSC4AutomataManager::HandleViewChanged() {
@@ -453,8 +454,9 @@ void cSC4AutomataManager::HandleViewChanged() {
     UpdateZoomAndRotation();
 }
 
+// i386 0x000bae1e: a real zoom change re-reads the whole view (vslot 0xd8 HandleViewChanged).
 bool cSC4AutomataManager::HandleViewZoomChanged(int oldZoom, int newZoom) {
-    if (oldZoom != newZoom) UpdateZoomAndRotation();
+    if (oldZoom != newZoom) HandleViewChanged();
     return true;
 }
 
@@ -500,20 +502,14 @@ bool cSC4AutomataManager::AddAutomaton(IAutomataAutomaton* automaton) {
     if (!automaton) return true;
     automaton->AddRef();
     automaton->Init();
-    automata_.push_front(automaton);
+    automata_.push_back(automaton);   // i386 0x000c392c: list push_back
     for (auto& entry : trackedGroups_) {
         IAutomataOccupant* occupant = automaton->Occupant();
         if (!occupant || !occupant->IsOccupantGroup(entry.first)) continue;
         if (entry.second.insert(automaton).second) automaton->AddRef();
     }
     AddAutomatonInternal(automaton);
-    bool visible = active_;
-    IAutomataPlayerDriveControl* control = g_host ? g_host->ActiveInputControl() : nullptr;
-    if (control) {
-        if (!control->HandlesGroup(automaton->GetAutomataGroup())) visible = false;
-        control->Release();
-    }
-    automaton->SetVisible(visible);
+    automaton->SetVisible(g_host && !g_host->CurrentViewFilterIncludes(automaton) ? false : active_);
     return true;
 }
 
@@ -989,7 +985,7 @@ float cSC4AutomataManager::GetClockMultiplier(PopulateLayer layer) {
 void cSC4AutomataManager::DoAnimationTick(std::uint32_t data, float deltaMilliseconds) {
     CalculateSimSpeedModifier();
     if (automata_.empty() || paused_) return;
-    if (g_host) g_host->ActiveInputControl();
+    // The original fetches the view's occupant filter here and only releases it (i386 0x000bd96c).
     for (auto it = automata_.begin(); it != automata_.end();) {
         IAutomataAutomaton* automaton = *it;
         ++it;
@@ -1363,7 +1359,7 @@ void cSC4AutomataManager::HandlePostCityInit() {
             }
         }
     }
-    UpdateZoomAndRotation();
+    HandleViewChanged();   // i386 0x000c2fea ends with vslot 0xd8: the view rectangle, then the zoom and activation
 }
 
 // ---- player drive ----------------------------------------------------------------------------------------------------------

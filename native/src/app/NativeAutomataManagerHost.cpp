@@ -341,7 +341,11 @@ public:
     void ReleaseOccupantList(std::list<IAutomataOccupant*>& list) override { for (IAutomataOccupant* o : list) if (o) o->Release(); list.clear(); }
     // ---- views / rendering
     IAutomataViewUtilities* ViewUtilities() override { return CityRenderer() ? &g_viewUtilities : nullptr; }
-    IAutomataPlayerDriveControl* ActiveInputControl() override { return nullptr; }
+    // SL::spView3D i386 vslot 0x48: the city view's current occupant filter, asked about the automaton itself.
+    bool CurrentViewFilterIncludes(IAutomataAutomaton* automaton) override {
+        sc4::cSC4Automaton* occupant = AutomatonOf(automaton);
+        return !occupant || native::CityViewFilterIncludes(occupant);
+    }
     IAutomataPlayerDriveControl* PlayerDriveControl() override { return NativePlayerDriveControl(); }
     void SetPlayerDriveControl(IAutomataPlayerDriveControl* control) override { NativeSetPlayerDriveControl(control); }
     IAutomataPlayerDriveControl* CreatePlayerDriveControl() override { return NativeCreatePlayerDriveControl(); }

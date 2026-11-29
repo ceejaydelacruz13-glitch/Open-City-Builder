@@ -522,7 +522,10 @@ public:
     virtual void ReleaseOccupantList(std::list<IAutomataOccupant*>& list) = 0;                      // vslot 0x180
     // ---- views / rendering
     virtual IAutomataViewUtilities* ViewUtilities() = 0;                              // SL::spViewUtilities
-    virtual IAutomataPlayerDriveControl* ActiveInputControl() = 0;                    // SL::spView3D vslot 0x90 (the current input control)
+    // The city view's current occupant filter (SL::spView3D i386 vslot 0x48, one reference) asked about the automaton's
+    // occupant (filter vslot 0xc IsOccupantIncluded, automaton vslot 0x18 AsOccupant); true without a view or a filter.
+    // Activate and AddAutomaton hide an automaton the filter excludes (i386 0x000bd704 / 0x000c392c).
+    virtual bool CurrentViewFilterIncludes(IAutomataAutomaton* automaton) { (void)automaton; return true; }
     virtual IAutomataPlayerDriveControl* PlayerDriveControl() = 0;                    // the file-static spPlayerDriveView
     virtual void SetPlayerDriveControl(IAutomataPlayerDriveControl* control) = 0;     // stores it (the original writes the global)
     virtual IAutomataPlayerDriveControl* CreatePlayerDriveControl() = 0;              // operator new(0x148) + ctor (counted)

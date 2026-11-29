@@ -467,7 +467,6 @@ struct FakeHost final : IAutomataManagerHost {
         list.clear();
     }
     IAutomataViewUtilities* ViewUtilities() override { return &view; }
-    IAutomataPlayerDriveControl* ActiveInputControl() override { return activeControl; }
     IAutomataPlayerDriveControl* PlayerDriveControl() override { return playerDrive.refs ? &playerDrive : nullptr; }
     void SetPlayerDriveControl(IAutomataPlayerDriveControl* control) override {
         activeControl = control;

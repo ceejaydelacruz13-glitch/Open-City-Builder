@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <memory>
 #include <random>
+#include <map>
 #include <vector>
 
 #include "gz/cGZPersistResourceManager.h"
@@ -362,14 +363,15 @@ void SetAutomataRenderer(sc4::cSC43DRender* render, sc4::cSC4City* city) {
     }
 }
 
-// The city posts message 0x26d31ec1 once it is up and every automata manager Inits the automata it restored (HandlePostCityInit);
-// the managers then tick them. What is left here: the restored automata go into the renderer at the current zoom and rotation.
-// PARTIAL: where the original places a restored automaton in the renderer is not traced; this is the port's stand-in.
 // The effects collections' question (app/NativeModelRegEffects.cpp): the registration points of an automaton's model.
 const sc4::RegPointMap* NativeAutomatonModelRegPoints(sc4::IAutomatonModel* model) {
     return model ? static_cast<AutomatonModel*>(model)->RegPoints() : nullptr;
 }
 
+// The city posts message 0x26d31ec1 once it is up: every automata manager Inits the automata it restored and re-reads the view
+// (cSC4AutomataManager::HandlePostCityInit, i386 0x000c2fea), and its activation (Activate, i386 0x000bd704) is what shows or
+// hides them (SetVisible -> PlaceInRenderer). This only keeps a reference list for the SC4_AUTOMATADEBUG trace and has the
+// camera announce its zoom and rotation, which the managers' HandleViewChanged reads.
 void PostCityInitToAutomataManagers(sc4::cSC4City* city) {
     if (!city) return;
     if (const char* zoom = std::getenv("SC4_ZOOM")) g_zoom = std::atoi(zoom);
@@ -380,9 +382,6 @@ void PostCityInitToAutomataManagers(sc4::cSC4City* city) {
         for (void* raw : LoadedAutomataOf(city->GetComponent(component))) {
             auto* automaton = static_cast<sc4::cSC4Automaton*>(raw);
             if (automaton->CheckAutomataFlag(0x8000)) { ++skipped; continue; }
-            if (!automaton->Init()) { ++skipped; continue; }
-            automaton->SetZoomAndRotation(g_zoom, g_rotation);
-            automaton->SetVisible(true);   // occupant visibility (the managers tick visible automata) and into the renderer
             automaton->AddRef();
             g_automata.push_back(automaton);
             ++started;
@@ -416,15 +415,28 @@ void TickAutomata() {
     (void)ms;   // the automata managers tick their automata (cSC4AutomataManager::DoAnimationTick through the animation ticks)
     static int ticks = 0;
     if (std::getenv("SC4_AUTOMATADEBUG") && ticks++ % 60 == 0 && !g_automata.empty()) {
-        int alive = 0, moved = 0;
+        int alive = 0, moved = 0, inRenderer = 0;
         sc4::cSC4Automaton* sample = nullptr;
-        for (sc4::cSC4Automaton* a : g_automata)
+        for (sc4::cSC4Automaton* a : g_automata) {
+            if (a->IsFlagSet(sc4::kAutomatonOccupantInRenderer)) ++inRenderer;
             if (!a->Models().empty() && a->GetOpacity() > 0.0f) {
                 ++alive;
                 if (a->GetActualSpeed() > 0.0f) ++moved;
                 if (!sample || a == g_automata.front()) sample = a;
             }
-        std::fprintf(stderr, "automata: tick %d visible %d moving %d\n", ticks, alive, moved);
+        }
+        std::fprintf(stderr, "automata: tick %d visible %d moving %d in renderer %d of %zu restored\n", ticks, alive, moved, inRenderer,
+                     g_automata.size());
+        if (ticks == 1) {
+            std::map<std::uint32_t, std::pair<int, int>> byType;   // type -> (in renderer, total)
+            for (sc4::cSC4Automaton* a : g_automata) {
+                auto& entry = byType[a->GetType()];
+                ++entry.second;
+                if (a->IsFlagSet(sc4::kAutomatonOccupantInRenderer)) ++entry.first;
+            }
+            for (const auto& [type, counts] : byType)
+                std::fprintf(stderr, "automata: type %08x in renderer %d of %d\n", type, counts.first, counts.second);
+        }
         if (sample) {
             float p[3] = {};
             sample->GetPosition(p);
