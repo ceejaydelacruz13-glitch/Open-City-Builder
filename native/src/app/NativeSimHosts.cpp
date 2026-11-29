@@ -785,6 +785,10 @@ float NativeResidentialWorkforcePercent(int x, int z) {
     cSC4ResidentialSimulator* r = Residential();
     return r ? r->GetCellWorkforcePercent(SimulatorExemplar(0x69189c84), unsigned(x), unsigned(z)) : 1.0f;
 }
+float NativeResidentialCellEQ(int x, int z) {
+    cSC4ResidentialSimulator* r = Residential();
+    return r ? r->GetCellEQ(unsigned(x), unsigned(z)) : 0.0f;
+}
 // The automata generators' inputs (cSC4AutomataGenerator::TriggerGenerator, i386 0x000b8dd2): the city's population, and the
 // pupils / patients a school or hospital serves (GetSchoolQueryData / GetHospitalQueryData).
 int NativeResidentialPopulation() {

@@ -616,6 +616,8 @@ void cSC4DemandSimulator::UpdateTaxAndEconomyModifiers() {
         if (!demand) continue;
         const float ordinance = h->OrdinanceFactor(channel.ordinanceProp, 0);
         demand->SetTaxModifier(curveValue + ordinance + -1.0f);
+        static const bool traceOrdinance = std::getenv("SC4_DEMANDDEBUG") != nullptr;
+        if (traceOrdinance) std::fprintf(stderr, "demand: ordinance %05x property %08x factor %g\n", channel.demandId, channel.ordinanceProp, ordinance);
         float economy = h->NationDemandModifier(channel.purpose);
         if (channel.extraEconomy == 1) economy = value128_ + economy;
         else if (channel.extraEconomy == 2) economy = value12c_ + economy;
@@ -629,6 +631,10 @@ void cSC4DemandSimulator::UpdateTaxAndEconomyModifiers() {
 // ---------------------------------------------------------------------------------------------------------
 // the census
 // ---------------------------------------------------------------------------------------------------------
+
+namespace {
+struct CensusTrace { int residential = 0, partialWorkforce = 0, withEQ = 0; } g_censusTrace;   // SC4_DEMANDDEBUG only
+}
 
 void cSC4DemandSimulator::PerformCensus(int x, int z) {
     IDemandSimulatorHost* h = host();
@@ -663,16 +669,20 @@ void cSC4DemandSimulator::PerformCensus(int x, int z) {
         float ratio = static_cast<float>(raw) / 100.0f;
         if (ratio < 0.0f) ratio = 0.0f;
         if (ratio > 1.0f) ratio = 1.0f;
-        float value = static_cast<float>(lot->GetCapacity(developerType, false)) * ratio;
-        value = h->CellWorkforcePercent(static_cast<unsigned>(x), static_cast<unsigned>(z)) * value;
+        const float capacity = static_cast<float>(lot->GetCapacity(developerType, false));
+        // i386 0x00192b0c: the workforce share weighs only the EQ bucket; the wealth total takes capacity x desirability
+        const float workforce = h->CellWorkforcePercent(static_cast<unsigned>(x), static_cast<unsigned>(z));
         const float lifeExpectancy = h->CellEQ(static_cast<unsigned>(x), static_cast<unsigned>(z));
+        ++g_censusTrace.residential;
+        if (workforce < 1.0f) ++g_censusTrace.partialWorkforce;
+        if (lifeExpectancy > 0.0f) ++g_censusTrace.withEQ;
         const std::uint32_t byteValue = static_cast<std::uint32_t>(static_cast<std::int32_t>(lifeExpectancy)) & 0xffu;
         const float bucketFloat = static_cast<float>(byteValue) / kCensusLifeExpectancyStep + 1.0f;
         int bucket = static_cast<int>(bucketFloat);
         if (bucket < 1) bucket = 1;
         if (bucket > 4) bucket = 4;
-        censusMap_[(static_cast<std::uint32_t>(wealth) << 4) + 0x2100u + static_cast<std::uint32_t>(bucket)] += value;
-        censusMap_[(static_cast<std::uint32_t>(wealth) << 4) + 0x1001u] += value;
+        censusMap_[(static_cast<std::uint32_t>(wealth) << 4) + 0x2100u + static_cast<std::uint32_t>(bucket)] += workforce * ratio * capacity;
+        censusMap_[(static_cast<std::uint32_t>(wealth) << 4) + 0x1001u] += ratio * capacity;
     }
 }
 
@@ -825,6 +835,10 @@ void cSC4DemandSimulator::DoIdle(std::uint32_t elapsedMs) {
     }
     census->state = 2;
     ApplyCensusDeltas();
+    if (std::getenv("SC4_DEMANDDEBUG"))
+        std::fprintf(stderr, "demand: census residential cells %d workforce<1 %d eq>0 %d\n", g_censusTrace.residential,
+                     g_censusTrace.partialWorkforce, g_censusTrace.withEQ);
+    g_censusTrace = {};
     state_ = 2;
 }
 
@@ -991,6 +1005,10 @@ void cSC4DemandSimulator::EvaluateConnectionUtilization() {
     if (utilizationSupply) utilizationSupply->AddToSupplyValue(value134_ - old134);
     if (utilizationDemand) utilizationDemand->AddToSupplyValue(value134_ - old134);
     if (utilizationOther) utilizationOther->AddToSupplyValue(value130_ - old130);
+    if (std::getenv("SC4_DEMANDDEBUG"))
+        std::fprintf(stderr, "demand: utilization connections %zu cities %zu/%zu/%zu/%zu/%zu/%zu airport %g seaport %g -> 130 %g 134 %g\n",
+                     connections.size(), setA.size(), setB.size(), setC.size(), setD.size(), setE.size(), setF.size(), airportTrips,
+                     seaportTrips, value130_, value134_);
 }
 
 // ---------------------------------------------------------------------------------------------------------

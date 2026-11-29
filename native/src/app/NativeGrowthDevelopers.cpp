@@ -230,7 +230,9 @@ bool GrowthDeveloperMapUpdateFinished(void* developer) {
 
 #include "app/NativeBuildingDevelopment.h"
 #include "app/NativeCity.h"
+#include "app/NativeDemolition.h"
 #include "app/NativeTraffic.h"
+#include "sc4/NeighborsSimulator.h"
 #include "rz/cRZRandom.h"
 #include "sc4/AuraSimulator.h"
 #include "sc4/CommercialSimulator.h"
@@ -369,9 +371,20 @@ struct DemandSimulatorApi final : IGrowthDemandSimulatorApi {
     IGrowthDemandApi* GetChannel(std::uint32_t type, std::uint32_t flags) override;
 } g_demand;
 
+// SL::spNeighborsSim vslots 0x54 / 0x58 (GetConnectedCities / GetAllConnectedCities, both with false): the commercial and
+// residential developers take the neighbour share of demand scaled by connected / all (DoIdle, i386 0x000ff9e8).
 struct NeighborsApi final : IGrowthNeighborsApi {
-    int ConnectedCityCount() override { return 0; }
-    int AllCityCount() override { return 0; }   // 0 = the demand is local
+    int ConnectedCityCount() override { return Count(false); }
+    int AllCityCount() override { return Count(true); }   // 0 = the demand is local
+private:
+    static int Count(bool all) {
+        cSC4NeighborsSimulator* neighbors = CityNeighborsSimulator();
+        if (!neighbors) return 0;
+        std::list<cRZAutoRefCount<cISC4RegionalCity>> cities;
+        if (all) neighbors->GetAllConnectedCities(cities, false);
+        else neighbors->GetConnectedCities(cities, false);
+        return static_cast<int>(cities.size());
+    }
 } g_neighbors;
 
 struct GrowthHost final : IGrowthDeveloperHost {

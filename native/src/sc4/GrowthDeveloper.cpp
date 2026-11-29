@@ -1118,6 +1118,11 @@ void cSC4GrowthDeveloper::DoIdle(std::uint32_t budgetMilliseconds) {
         } else if (type_ == kGrowthTypeCommercial || type_ == kGrowthTypeResidential) {
             const int connected = g_host->Neighbors() ? g_host->Neighbors()->ConnectedCityCount() : 0;
             const int all = g_host->Neighbors() ? g_host->Neighbors()->AllCityCount() : 0;
+            static int traced = -1;
+            if (std::getenv("SC4_DEMANDDEBUG") && traced != connected * 1000 + all) {
+                traced = connected * 1000 + all;
+                std::fprintf(stderr, "growth: neighbors connected %d all %d\n", connected, all);
+            }
             float extra = 0.0f;
             if (all >= 1 && demandSimulator) {
                 if (IGrowthDemandApi* channel =

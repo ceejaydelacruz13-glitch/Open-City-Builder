@@ -515,7 +515,6 @@ src/app/hosts/StubAutomataController.cpp
 src/app/hosts/StubAutomataManager.cpp
 src/app/hosts/StubAutomaton.cpp
 src/app/hosts/StubBudget.cpp
-src/app/hosts/StubBudgetDialog.cpp
 src/app/hosts/StubBudgetUIWinProc.cpp
 src/app/hosts/StubBuildingDevelopmentSim.cpp
 src/app/hosts/StubCameraControl.cpp

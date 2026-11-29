@@ -3,10 +3,11 @@
 // developer). The exemplars come from the resource manager, the history from the city's history warehouse, the census from the
 // zone developer's lots, the building catalogue and developers from the growth chain.
 //
-// Neutral answers, chosen so they leave the demand formulas unchanged (each a to-do): the ordinance factor 1.0 (the tax modifier
-// is curve + ordinance - 1) and the nation modifier 0 (no ordinance / nation data natively); no region city, no neighbour
-// connections, no airport / seaport trips; the residential workforce and EQ maps (the port's residential simulator exposes none)
-// read 1.0 and 0.
+// The members the original simulator caches (Init, i386 0x00196f7e) answer as there: the ordinance factor is the ordinance
+// simulator's GetCumulativeFactor (+0x60, vslot 0x64), the census cell workforce / EQ the residential simulator's (+0x64, vslots
+// 0x78 / 0x8c), the connections the neighbours simulator's (+0x5c, vslots 0x40 / 0x44), the arrived traffic the traffic
+// simulator's GetTrafficArrived (vslot 0x54) and the port trips the city's airport / seaport developers (cSC4City vslots
+// 0x134 / 0x130, then vslot 0x34) (EvaluateConnectionUtilization, i386 0x001931da).
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +18,8 @@
 #include "app/NativeBuildingDevelopment.h"
 #include "app/NativeBoot.h"
 #include "app/NativeCity.h"
+#include "app/NativeDemolition.h"
+#include "app/NativeSimHosts.h"
 #include "sc4/App.h"
 #include "app/NativeGrowthDevelopers.h"
 #include "gz/cGZPersistResourceManager.h"
@@ -24,6 +27,10 @@
 #include "rz/cRZMessage2Standard.h"
 #include "sc4/DemandSimulator.h"
 #include "sc4/NeighborsSimulator.h"
+#include "sc4/NeighborConnection.h"
+#include "sc4/AirportDeveloper.h"
+#include "sc4/SeaportDeveloper.h"
+#include "sc4/TrafficSimulator.h"
 #include "sc4/RegionalCity.h"
 #include "app/NativeRegion.h"
 #include "sc4/Exemplar.h"
@@ -37,6 +44,7 @@
 #include "sc4/cSC4Demand.h"
 
 namespace native {
+float NativeOrdinanceFactor(std::uint32_t property, std::uint32_t index);   // NativeDisasters.cpp
 namespace {
 using namespace sc4;
 
@@ -142,6 +150,20 @@ void NeighborCities(bool all, std::list<IDemandRegionCity*>& out) {
         if (IDemandRegionCity* view = RegionView(ref.get())) out.push_back(view);
 }
 
+// A neighbour connection as the utilization pass reads it (i386 connection vslots 0x0c / 0x14 / 0x24).
+class ConnectionView final : public IDemandConnection {
+public:
+    cSC4NeighborConnection* connection = nullptr;
+    sc4::cISCPropertyHolder* PropertyHolder() override { return connection ? static_cast<sc4::cISCPropertyHolder*>(connection) : nullptr; }
+    std::uint32_t GetType() const override { return connection ? connection->GetType() : 0; }
+    const void* CityOnOtherSide() const override { return connection ? connection->GetCityOnOtherSideOfConnection() : nullptr; }
+};
+
+template <class T> T* CityComponentAs(CityComponent component) {
+    cSC4City* city = HostCity();
+    return city ? dynamic_cast<T*>(city->GetComponent(component)) : nullptr;
+}
+
 class DemandHost final : public IDemandSimulatorHost {
 public:
     bool MessageLot(cIGZUnknown* object, std::uint32_t& buildingType, sc4::cISCPropertyHolder*& building) override {
@@ -212,8 +234,14 @@ public:
         x = city ? city->CellCountX() : 0;
         z = city ? city->CellCountZ() : 0;
     }
-    std::uint32_t AirportTrips() override { return 0; }
-    std::uint32_t SeaportTrips() override { return 0; }
+    std::uint32_t AirportTrips() override {
+        auto* airports = CityComponentAs<cSC4AirportDeveloper>(CityComponent::AirportDeveloper);
+        return airports ? static_cast<std::uint32_t>(airports->GetNumAirportTrips()) : 0;
+    }
+    std::uint32_t SeaportTrips() override {
+        auto* seaports = CityComponentAs<cSC4SeaportDeveloper>(CityComponent::SeaportDeveloper);
+        return seaports ? static_cast<std::uint32_t>(seaports->GetNumSeaportTrips()) : 0;
+    }
     IDemandRegionCity* CurrentRegionCity() override { return RegionView(NativeCurrentRegionalCity()); }
     void HistoryMinMaxAverage(std::uint32_t series, std::uint32_t fromDay, std::uint32_t toDay, float& minimum, float& maximum, float& average) override {
         minimum = maximum = average = 0.0f;
@@ -227,12 +255,12 @@ public:
         cISC4Nation* nation = app ? app->GetNation() : nullptr;
         return nation ? nation->GetEconomyModifier(type) : 0.0f;
     }
-    float OrdinanceFactor(std::uint32_t, std::uint32_t) override { return 1.0f; }
-    void AllConnections(std::vector<IDemandConnection*>& out) override { out.clear(); }
-    void ConnectionsOfType(std::uint32_t, std::vector<IDemandConnection*>& out) override { out.clear(); }
+    float OrdinanceFactor(std::uint32_t property, std::uint32_t index) override { return NativeOrdinanceFactor(property, index); }
+    void AllConnections(std::vector<IDemandConnection*>& out) override { Connections(false, 0, out); }
+    void ConnectionsOfType(std::uint32_t type, std::vector<IDemandConnection*>& out) override { Connections(true, type, out); }
     void AllConnectedCities(std::list<IDemandRegionCity*>& out) override { NeighborCities(true, out); }
     void ConnectedCities(std::list<IDemandRegionCity*>& out) override { NeighborCities(false, out); }
-    std::uint32_t TrafficArrived(sc4::cISCPropertyHolder*, std::uint32_t) override { return 0; }
+    std::uint32_t TrafficArrived(sc4::cISCPropertyHolder* holder, std::uint32_t kind) override { return holder ? cSC4TrafficSimulator::GetTrafficArrived(holder, kind) : 0; }
     const DemandBuildingProfile* BuildingProfile(std::uint32_t buildingType) override { return NativeDemandBuildingProfile(buildingType); }
     std::uint32_t DeveloperType(std::uint32_t purpose, std::int32_t wealth) override { return NativeDeveloperType(purpose, wealth); }
     IDemandDeveloper* Developer(std::uint32_t developerType) override {
@@ -260,13 +288,31 @@ public:
         lot_.lot = lot;
         return &lot_;
     }
-    float CellWorkforcePercent(unsigned, unsigned) override { return 1.0f; }
-    float CellEQ(unsigned, unsigned) override { return 0.0f; }
+    float CellWorkforcePercent(unsigned x, unsigned z) override { return NativeResidentialWorkforcePercent(int(x), int(z)); }
+    float CellEQ(unsigned x, unsigned z) override { return NativeResidentialCellEQ(int(x), int(z)); }
 
 private:
     static cSC4HistoryWarehouse* History() { return Com<cSC4HistoryWarehouse>(sc4::CityComponent::HistoryWarehouse, kGZCLSID_cSC4HistoryWarehouse); }
     std::map<sc4::cISCPropertyHolder*, cISCResExemplar*> held_;
     std::map<void*, DeveloperView> views_;
+    // the connections stay referenced until the next request; a view per connection, stable while it lives
+    void Connections(bool ofType, std::uint32_t type, std::vector<IDemandConnection*>& out) {
+        out.clear();
+        held_connections_.clear();
+        cSC4NeighborsSimulator* neighbors = CityNeighborsSimulator();
+        if (!neighbors) return;
+        if (ofType) neighbors->GetConnectionsOfType(type, held_connections_);
+        else neighbors->GetAllConnections(held_connections_);
+        for (auto& ref : held_connections_) {
+            auto* connection = dynamic_cast<cSC4NeighborConnection*>(ref.get());
+            if (!connection) continue;
+            ConnectionView& view = connection_views_[connection];
+            view.connection = connection;
+            out.push_back(&view);
+        }
+    }
+    ConnectionList held_connections_;
+    std::map<const void*, ConnectionView> connection_views_;
     LotView lot_;
 };
 

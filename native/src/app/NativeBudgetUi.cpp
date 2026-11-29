@@ -10,6 +10,8 @@
 #include "app/NativeBoot.h"
 #include "app/NativeCitySystems.h"
 #include "app/NativeUi.h"
+#include "app/NativeDemolition.h"
+#include "app/NativeWinMgr.h"
 #include "app/NativeZoneTool.h"
 #include "gz/WinInterfaces.h"
 #include "sc4/BuildingOccupant.h"
@@ -116,10 +118,10 @@ public:
         return ok;
     }
     cIGZWinMgr* WindowManager() override { return g_view ? g_view->GetWindowManager() : nullptr; }
-    bool WindowManagerIsModal() override { return false; }
+    bool WindowManagerIsModal() override { WinMgr* manager = ActiveWinMgr(); return manager && manager->IsModal(); }   // RZ::WM() vslot 0x150
     sc4::cSC4BudgetSimulator* Budget() override { return Component<sc4::cSC4BudgetSimulator>(sc4::CityComponent::BudgetSimulator, sc4::kGZCLSID_cSC4BudgetSimulator); }
     sc4::IOrdinanceBudgetApi* Ordinances() override { return &ordinances_; }
-    sc4::INeighborsBudgetApi* Neighbors() override { return nullptr; }
+    sc4::INeighborsBudgetApi* Neighbors() override { return CityNeighborsSimulator() ? &neighbors_ : nullptr; }
     cIGZMessageServer2* Messages() override { return SL::spMS2; }
     void AddTickNotification(cIGZMessageTarget2* target, std::uint32_t channel) override { StartToolTick(target, channel); }
     void RemoveTickNotification(cIGZMessageTarget2* target) override { StopToolTick(target); }
@@ -140,7 +142,13 @@ public:
     sc4::ISubBudgetWindow* CreateSubBudgetWindow() override { return new sc4::cSC4SubBudgetWindow(); }   // the department dialogs
 
 private:
+    // SL::spNeighborsSim GetTotalMonthlyNeighborDealIncome / Expense: the neighbour deal rows of the budget window
+    struct NeighborsBudget final : sc4::INeighborsBudgetApi {
+        std::int64_t MonthlyDealIncome() override { auto* n = CityNeighborsSimulator(); return n ? n->GetTotalMonthlyNeighborDealIncome() : 0; }
+        std::int64_t MonthlyDealExpense() override { auto* n = CityNeighborsSimulator(); return n ? n->GetTotalMonthlyNeighborDealExpense() : 0; }
+    };
     OrdinanceBudget ordinances_;
+    NeighborsBudget neighbors_;
 };
 
 std::string Group(std::int64_t value) {

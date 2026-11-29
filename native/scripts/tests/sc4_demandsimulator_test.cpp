@@ -463,14 +463,14 @@ int main() {
     CHECK(sim->State() == 1);
     sim->DoIdle(5);                                // census over a 2x1 city -> state 2
     CHECK(sim->State() == 2);
-    CHECK_NEAR(sim->CensusForTest().at(0x2112), 100.0);   // 2 cells * (100 * 0.5)
-    CHECK_NEAR(sim->CensusForTest().at(0x1011), 100.0);
-    CHECK_NEAR(sim->GetDemand(0x1011, 0)->QueryNewDemand(), 100.0);
+    CHECK_NEAR(sim->CensusForTest().at(0x2112), 100.0);   // 2 cells * (workforce 0.5 * 100)
+    CHECK_NEAR(sim->CensusForTest().at(0x1011), 200.0);   // 2 cells * 100: the wealth total takes no workforce share (i386 0x00192b0c)
+    CHECK_NEAR(sim->GetDemand(0x1011, 0)->QueryNewDemand(), 200.0);
     CHECK_NEAR(sim->GetDemand(0x2112, 0)->QueryNewDemand(), 100.0);
     sim->DoIdle(5);                                // state 2 -> 3, records the history
     CHECK(sim->State() == 3);
     sim->DoDemandIndexLinks();                     // fold the pending supply/demand into the channels
-    CHECK_NEAR(sim->GetDemand(0x1011, 0)->QueryDemandValue(), 100.0);
+    CHECK_NEAR(sim->GetDemand(0x1011, 0)->QueryDemandValue(), 200.0);
     CHECK_NEAR(sim->GetDemand(0x2112, 0)->QueryDemandValue(), 100.0);
 
     // the tax modifier of 0x21010: curve(10 * 0.1 / 10) + 0.5 - 1 = 0.1 - 0.5
@@ -640,7 +640,7 @@ int main() {
     CHECK_NEAR(jobsOut[3], 0.25);
     std::map<std::uint32_t, int> summary;
     sim->GetLocalPopulationSummary(summary);
-    CHECK(summary.count(0x1011) == 1 && summary[0x1011] == 100);
+    CHECK(summary.count(0x1011) == 1 && summary[0x1011] == 200);
     CHECK(summary.count(0x21010) == 1);
 
     // ---- persistence -------------------------------------------------------------------------------

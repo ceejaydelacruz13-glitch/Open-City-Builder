@@ -11,6 +11,8 @@
 #include "app/NativeWinMgr.h"
 #include "app/NativeBoot.h"
 #include "sc4/MySimPool.h"
+#include "sc4/MySim.h"
+#include "rz/cRZMessage2Standard.h"
 #include "sc4/PickSimWinProc.h"
 #include "sc4/ServiceLocator.h"
 #include "sc4/WinLocationSaver.h"
@@ -100,10 +102,33 @@ public:
         window->Release();
         return ok;
     }
-    bool CreateChangeHouseTool(sc4::cISC4MySim*) override { return false; }
-    bool CreateChangeJobTool(sc4::cISC4MySim*) override { return false; }
-    void PostMessage2(std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, cIGZUnknown*) override {}
-    bool ExemplarString(cRZString&, sc4::cISCPropertyHolder*, std::uint32_t) override { return false; }
+    // the panel's move / change-job buttons (0x2bbaaa79 and its job twin) run the concrete MySim's tool wrappers
+    bool CreateChangeHouseTool(sc4::cISC4MySim* sim) override {
+        auto* concrete = dynamic_cast<sc4::cSC4MySim*>(sim);
+        return concrete && concrete->CreateChangeHouseTool();   // i386 cSC4MySim::CreateChangeHouseTool
+    }
+    bool CreateChangeJobTool(sc4::cISC4MySim* sim) override {
+        auto* concrete = dynamic_cast<sc4::cSC4MySim*>(sim);
+        return concrete && concrete->CreateChangeJobTool();
+    }
+    // SC4PostMessage2: a posted message with four data words and an object
+    void PostMessage2(std::uint32_t type, std::uint32_t d1, std::uint32_t d2, std::uint32_t d3, std::uint32_t d4, cIGZUnknown* unknown) override {
+        if (!SL::spMS2) return;
+        auto* message = new cRZMessage2Standard();
+        message->AddRef();
+        message->SetType(type);
+        message->SetData1(d1);
+        message->SetData2(d2);
+        message->SetData3(d3);
+        message->SetData4(d4);
+        if (unknown) message->SetIGZUnknown(unknown);
+        SL::spMS2->MessagePost(message, false);
+        message->Release();
+    }
+    // SC4LoadExemplarString: the string the property's resource key points at
+    bool ExemplarString(cRZString& out, sc4::cISCPropertyHolder* holder, std::uint32_t property) override {
+        return holder && LoadExemplarString(out, holder, property);
+    }
 
     cIGZWin* window_ = nullptr;   // any window of the UI, for its window manager
     MySimAgentView agentView_;

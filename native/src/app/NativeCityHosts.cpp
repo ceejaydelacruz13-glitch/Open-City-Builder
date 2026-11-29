@@ -34,7 +34,6 @@ void InstallAutomataManagerHost();   // app/NativeAutomataManagerHost.cpp
 void InstallAutomataScriptHost();    // app/NativeAutomataScripts.cpp
 void InstallAutomataHost();
 void InstallBudgetStub();
-void InstallBudgetDialogStub();
 void InstallBudgetUIWinProcStub();
 void InstallBuildingDevelopmentSimStub();
 void InstallFeatureStub();
@@ -153,7 +152,6 @@ void InstallStubHosts() {
     InstallAutomataScriptHost();    // the automata scripts run on the real Lua host
     InstallAutomataHost();   // NativeAutomata.cpp: the models, the city sizes, the terrain
     InstallBudgetStub();
-    InstallBudgetDialogStub();
     InstallBudgetUIWinProcStub();
     InstallBuildingDevelopmentSimStub();
     InstallFeatureStub();

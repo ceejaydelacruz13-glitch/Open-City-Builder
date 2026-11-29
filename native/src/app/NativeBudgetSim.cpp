@@ -15,6 +15,7 @@
 #include "rz/cRZRandom.h"
 #include "rz/cRZString.h"
 #include "sc4/BudgetSimulator.h"
+#include "sc4/BudgetDialogs.h"
 #include "sc4/BuildingOccupant.h"
 #include "sc4/LandValueSimulator.h"
 #include "sc4/Lot.h"
@@ -304,6 +305,29 @@ public:
     void RemoveAgent(cIGZMessageTarget2* target) override { RemoveCitySimulatorAgent(target); }
 };
 
+// The old income / expense dialogs' host (cSC4BudgetUIIncomeWinProc / cSC4BudgetUIExpenseWinProc, i386 0x001aa526 / 0x001ab24c):
+// the city's budget simulator, the ordinance simulator's monthly figures and the message server. The original reaches these
+// dialogs only from their own buttons (ShowBudgetWindow, i386 0x0018d1ec, runs on message 0x29222f02 that only they send).
+struct BudgetDialogHost final : sc4::IBudgetDialogHost {
+    sc4::cSC4BudgetSimulator* Budget() override { return Component<sc4::cSC4BudgetSimulator>(CityComponent::BudgetSimulator, sc4::kGZCLSID_cSC4BudgetSimulator); }
+    std::int64_t OrdinanceMonthlyExpense() override { auto* o = Ordinances(); return o ? o->GetOrdinanceMonthlyExpense() : 0; }
+    std::int64_t OrdinanceMonthlyIncome() override { auto* o = Ordinances(); return o ? o->GetOrdinanceMonthlyIncome() : 0; }
+    bool HasOrdinanceSimulator() override { return Ordinances() != nullptr; }
+    void Announce(std::uint32_t type, std::uint32_t data) override {
+        if (!SL::spMS2) return;
+        auto* message = new cRZMessage2Standard();
+        message->AddRef();
+        message->SetType(type);
+        message->SetData1(data);
+        SL::spMS2->MessageSend(message);
+        message->Release();
+    }
+private:
+    static sc4::cSC4OrdinanceSimulator* Ordinances() {
+        return Component<sc4::cSC4OrdinanceSimulator>(CityComponent::OrdinanceSimulator, sc4::kGZCLSID_cSC4OrdinanceSimulator);
+    }
+};
+
 }  // namespace
 
 
@@ -315,6 +339,8 @@ void InstallBudgetSimHosts() {
     static BudgetEnvironment environment;
     cSC4BudgetSimulator::SetServices(&services);
     cSC4BudgetSimulator::SetEnvironment(&environment);
+    static BudgetDialogHost dialogs;
+    sc4::SetBudgetDialogHost(&dialogs);
 }
 
 }  // namespace native

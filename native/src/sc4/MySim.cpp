@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
 
 #include "rz/cRZMessage2Standard.h"
 #include "sc4/Lot.h"
@@ -2501,6 +2503,7 @@ bool cSC4MySim::CreateChangeHouseTool() {
     tool->AddRef();
     host->ViewPushInputControl(tool);
     if (host->CurrentViewInputControl() != tool) host->SetCurrentViewInputControl(tool);
+    if (std::getenv("SC4_DEBUG")) std::printf("mysim: change-house tool on the view (current %s)\n", host->CurrentViewInputControl() == tool ? "yes" : "no");
     tool->Release();
     return true;
 }
@@ -2513,6 +2516,7 @@ bool cSC4MySim::CreateChangeJobTool() {
     tool->AddRef();
     host->ViewPushInputControl(tool);
     if (host->CurrentViewInputControl() != tool) host->SetCurrentViewInputControl(tool);
+    if (std::getenv("SC4_DEBUG")) std::printf("mysim: change-job tool on the view (current %s)\n", host->CurrentViewInputControl() == tool ? "yes" : "no");
     tool->Release();
     return true;
 }
