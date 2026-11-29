@@ -140,6 +140,9 @@ void Gather(sc4::ConfigInformation& info, sc4::cSC4RenderProperties* properties)
         info.strings[kConfigDriverName] = GLString(GL_VENDOR);
         info.strings[kConfigDriverVersion] = GLString(GL_VERSION);
         info.strings[kConfigCardName] = GLString(GL_RENDERER);
+        // dev (not in the original): the card name the rules see; the test sandbox renders with llvmpipe but its kits are
+        // written for the settings a fast card gets
+        if (const char* card = std::getenv("SC4_CONFIG_CARDNAME"); card && *card) info.strings[kConfigCardName] = card;
         GLint units = 0;
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
         info.numbers[kConfigTextureStages] = static_cast<float>(units > 8 ? 8 : units);   // the fixed-function limit of the era
