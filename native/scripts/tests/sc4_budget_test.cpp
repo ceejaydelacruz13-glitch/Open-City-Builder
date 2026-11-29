@@ -58,7 +58,7 @@ int main() {
     cRZString itemName;
     local->GetName(itemName);
     CHECK(std::string(itemName.ToChar()) == "building20");
-    CHECK(fixed->GetDisplayFlags() == 5 && fixed->GetType() == 1);
+    CHECK(fixed->GetDisplayFlags() == 5 && fixed->GetType() == 0);   // i386 ctor 0x001ace3a: a new line is an expense (0)
     fixed->SetDisplayFlag(2, true);
     CHECK(fixed->GetDisplayFlags() == 7);
     fixed->SetDisplayFlag(1, false);

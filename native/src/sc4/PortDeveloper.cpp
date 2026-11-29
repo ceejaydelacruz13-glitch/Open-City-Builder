@@ -749,7 +749,7 @@ bool cSC4PortDeveloper::Read(cIGZIStream& stream) {
         stream.GetSint16(x);
         stream.GetSint16(z);
         port->SetCell(x, z);
-        portLots_.push_front(port);
+        portLots_.push_back(port);   // i386 Read 0x00096e54 / DoLotInserted 0x000964f4: appended
     }
     return true;
 }
@@ -872,7 +872,7 @@ void cSC4PortDeveloper::DoLotInserted(cSC4Lot* lot) {
             continue;
         }
         port->SetConfig(typeConfig);
-        portLots_.push_front(port);
+        portLots_.push_back(port);   // i386 Read 0x00096e54 / DoLotInserted 0x000964f4: appended
         UpdateBudget();
         OnNewLotCreated(*port);
         return;

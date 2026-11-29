@@ -644,7 +644,7 @@ struct Fixture {
         lot->SetLotConfiguration(config);
         lotManager.lots[{x, z}] = lot;
         developer->DoLotInserted(lot);
-        return developer->PortLotCount() == 0 ? nullptr : developer->PortLots().front();
+        return developer->PortLotCount() == 0 ? nullptr : developer->PortLots().back();   // the newest: appended (i386 DoLotInserted)
     }
 };
 
@@ -916,11 +916,11 @@ void TestDoLotInserted() {
     CHECK(d->newLots == 1);
     CHECK(d->newLotArgs.size() == 1 && d->newLotArgs[0] == port);
 
-    // The list is push_front: the second insert becomes the front element.
+    // The list is push_back (i386 DoLotInserted 0x000964f4): the second insert becomes the back element.
     cPortLot* second = f.InsertLot(7, 8, 0x2000);
     CHECK(second != nullptr);
     CHECK(d->PortLotCount() == 2);
-    CHECK(d->PortLots().front() == second);
+    CHECK(d->PortLots().back() == second);
     CHECK(second->Config() == d->Configurations()[1]);
 
     // A configuration id that no port type starts with, a growth stage other than 1, and a lot without a
@@ -1244,13 +1244,13 @@ void TestQueries() {
     CHECK(usage == 400);   // capped at the capacity
     CHECK(capacity == 400);
 
-    // GetLeastEfficientPort: the *first* record of the list (push_front puts the second lot in front) and
+    // GetLeastEfficientPort: the *first* record of the list (push_back keeps the first lot in front) and
     // not the least efficient one (the original never advances its iterator).
     SC4Percentage percentage;
     PortPoint location;
     CHECK(d->GetLeastEfficientPort(percentage, location));
-    CHECK(Near(percentage.value, 1.0f));
-    CHECK(location.x == 30 && location.z == 40);
+    CHECK(Near(percentage.value, 0.5f));
+    CHECK(location.x == 10 && location.z == 20);
 
     // The lot queries.
     cPortLot* found = nullptr;

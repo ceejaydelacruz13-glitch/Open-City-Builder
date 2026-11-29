@@ -135,7 +135,7 @@ private:
     std::uint32_t displayFlags_ = 5;                         // +0x78
     bool isLocalFunding_ = false;                            // +0x7c
     cSC4DepartmentBudget* department_ = nullptr;             // +0x80 (reference counted)
-    std::uint32_t type_ = 1;                                 // +0x88
+    std::uint32_t type_ = 0;                                 // +0x88 (i386 ctor 0x001ace3a: 0 = expense; 1 = income, set by SetType)
 };
 
 class cISC4DepartmentBudget : public cIGZUnknown {
@@ -216,7 +216,7 @@ private:
     cRZString name_;                              // +0x20
     std::uint32_t nameInstance_ = 0, nameGroup_ = 0;   // +0x48, +0x4c
     std::uint32_t budgetGroup_ = 0;               // +0x50
-    float fundingPercentage_ = 0.0f;              // +0x54
+    float fundingPercentage_ = 1.0f;              // +0x54 (i386 ctor 0x001aba26: 1.0, as the maximum)
     float maxAllowedFundingPercentage_ = 1.0f;    // +0x58
     std::int64_t totalSpending_ = 0;              // +0x60
     bool fixedFunding_ = false;                   // +0x68

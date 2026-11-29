@@ -66,9 +66,9 @@
 //  * The grid is applied only when rows * columns == (x1 - x0) * (z1 - z0) (0x1000cab65), i.e. exactly the
 //    lot's (sizeX - 1) x (sizeZ - 1) interior cells, and the loops run x0..x1-1 / z0..z1-1; the four lot
 //    facings rotate the grid (0: grid[x][z], 1: grid[zR][xR], 2: grid[xR][zR], 3: grid[z][x]).
-//  * GetLotProps builds the filter's box from the *cell centres* of (x0, z0) and (x1 + 1, z1 + 1), not from
-//    the lot's corners (0x1000cb31b: `incl %esi / incl %edx`), while the occupant manager query uses the
-//    inclusive cells (x0, z0)..(x1, z1).
+//  * GetLotProps builds the filter's box from the cells (x0, z0) and (x1 + 1, z1 + 1) (0x1000cb31b: `incl %esi / incl %edx`),
+//    while the occupant manager query uses the inclusive cells (x0, z0)..(x1, z1). The i386 build (0x00093de0) converts them
+//    with city vslot 0x180 CellCornerToPosition; the 64-bit build's call reads as the centre slot. The port follows i386.
 //  * GetMaintenanceCost reads the stage's *budget* (+0x08 of cPortGrowthRule), not its cost (+0x18)
 //    (0x1000cb4f2: `[stages] + 8 + stage * 0x20`), then scales it by the line item's funding ratio.
 //  * GetAllocatedFunding and the four funding-ratio users call GetLineItem(1) without a null check
@@ -204,6 +204,12 @@ class ISeaportCityApi : public IPortCityApi {
 public:
     virtual ISeaportTrafficApi* GetTrafficSimulator() = 0;                      // cSC4City vslot 0x228
     virtual void CellCenterToPosition(std::int32_t cellX, std::int32_t cellZ, float& x, float& z) = 0;  // 0x308
+    // i386 0x180 CellCornerToPosition: the cell's corner (GetLotProps' prop box).
+    virtual void CellCornerToPosition(std::int32_t cellX, std::int32_t cellZ, float& x, float& z) {
+        CellCenterToPosition(cellX, cellZ, x, z);
+        x -= 8.0f;
+        z -= 8.0f;
+    }
 };
 
 // cSC4LineItem narrowed to the calls the seaport budget code makes (vtable 0x100a88f48).

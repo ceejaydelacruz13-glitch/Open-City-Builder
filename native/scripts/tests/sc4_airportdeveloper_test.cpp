@@ -543,7 +543,7 @@ struct Fixture {
         lot->SetLotConfiguration(config);
         lotManager.lots[{x, z}] = lot;
         developer->DoLotInserted(lot);
-        return developer->PortLotCount() == 0 ? nullptr : developer->PortLots().front();
+        return developer->PortLotCount() == 0 ? nullptr : developer->PortLots().back();   // the newest: appended (i386 DoLotInserted)
     }
 
     cSC4AirportDeveloper* Make() {

@@ -523,8 +523,8 @@ void cSC4SeaportDeveloper::GetLotProps(const cSC4Lot* lot, OccupantList& out, st
     if (!host) return;
     float minX = 0.0f, minZ = 0.0f, maxX = 0.0f, maxZ = 0.0f;
     if (ISeaportCityApi* city = host->SeaportCity()) {
-        city->CellCenterToPosition(rect[0], rect[1], minX, minZ);
-        city->CellCenterToPosition(rect[2] + 1, rect[3] + 1, maxX, maxZ);
+        city->CellCornerToPosition(rect[0], rect[1], minX, minZ);           // i386 GetLotProps 0x00093de0: city vslot 0x180
+        city->CellCornerToPosition(rect[2] + 1, rect[3] + 1, maxX, maxZ);
     }
     cSC4LotPropFilter* filter = new cSC4LotPropFilter(minX, minZ, maxX, maxZ, property);
     filter->AddRef();

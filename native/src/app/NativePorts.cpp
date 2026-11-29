@@ -105,6 +105,9 @@ public:
     IPortSimulatorApi* GetSimulator() override { return &g_simulator; }             // vslot 0x190
     IPortAdvisorSystemApi* GetAdvisorSystem() override { return cSC4AdvisorSystem::Instance() ? &g_advisors : nullptr; }   // vslot 0x288
     ISeaportTrafficApi* GetTrafficSimulator() override { return &g_traffic; }       // vslot 0x228
+    void CellCornerToPosition(std::int32_t cellX, std::int32_t cellZ, float& x, float& z) override {   // i386 vslot 0x180
+        if (cSC4City* city = HostCity()) city->CellCornerToPosition(cellX, cellZ, x, z);
+    }
     void CellCenterToPosition(std::int32_t cellX, std::int32_t cellZ, float& x, float& z) override {   // vslot 0x308
         if (cSC4City* city = HostCity()) city->CellCenterToPosition(cellX, cellZ, x, z);
         else { x = float(cellX) * 16.0f + 8.0f; z = float(cellZ) * 16.0f + 8.0f; }
