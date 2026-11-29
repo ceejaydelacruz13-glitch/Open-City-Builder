@@ -111,7 +111,12 @@ class FlammabilityHost final : public IFlammabilityHost {
 public:
     int CitySizeXInCells() override { cSC4City* city = HostCity(); return city ? city->CellCountX() : 0; }
     int CitySizeZInCells() override { cSC4City* city = HostCity(); return city ? city->CellCountZ() : 0; }
-    bool RandomDisastersBlocked() override { return NativeTutorialRunning(); }
+    // The original asks only cSC4TutorialSystem::IsTutorial (i386 TryRandomFirestart). Dev switch SC4_NORANDOMFIRE=1
+    // also blocks them, so a test that runs the simulation for days is not paused by a random fire.
+    bool RandomDisastersBlocked() override {
+        static const bool noRandomFire = [] { const char* v = std::getenv("SC4_NORANDOMFIRE"); return v && *v == '1'; }();
+        return noRandomFire || NativeTutorialRunning();
+    }
     bool PickRandomLotCell(int& x, int& z) override { return NativeRandomLotBuildingCell(x, z); }
     void StartFire(int x, int z, bool onRandomLot, int cause) override { NativeStartRandomFire(x, z, onRandomLot, cause); }
     float GetOrdinanceFlameResistance() override { return NativeOrdinanceFactor(kOrdinanceFlameResistance, 0); }
