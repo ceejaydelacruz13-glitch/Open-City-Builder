@@ -331,6 +331,14 @@ bool cSC4ViewInputControlTerrainScrubber::OnMouseExit() {
 
 // Shift + 1..9, 0 sets the width (tenths, 0 = full); shift + F1..F10 the strength, and the echo follows. Shift and
 // control alone (keys 0x10 / 0x11) pick the modifier strength and width and resize the echo, without taking the key.
+namespace {
+void TraceBrushKey(const char* what, std::uint32_t key, std::uint32_t modifiers, float width, float strength) {
+    static const bool trace = std::getenv("SC4_BRUSHDEBUG") != nullptr;
+    if (trace) std::fprintf(stderr, "terrain brush: %s key %#x modifiers %#x -> width %.2f strength %.2f\n", what, key, modifiers,
+                            static_cast<double>(width), static_cast<double>(strength));
+}
+}  // namespace
+
 bool cSC4ViewInputControlTerrainScrubber::OnKeyDown(std::uint32_t key, std::uint32_t modifiers) {
     if (!IsOnTop()) return false;
     if (modifiers & 1) {
@@ -338,18 +346,21 @@ bool cSC4ViewInputControlTerrainScrubber::OnKeyDown(std::uint32_t key, std::uint
             baseWidth_ = static_cast<float>(key == 0x30 ? 10 : static_cast<int>(key - 0x30)) / 10.0f;
             params_.radiusScale = baseWidth_;
             if (echo_[0]) SetCursorEchoPos(echoPosition_, true);
+            TraceBrushKey("size", key, modifiers, params_.radiusScale, params_.strengthScale);
             return true;
         }
         if (0x6f < key && key < 0x7a) {
             baseStrength_ = static_cast<float>(key - 0x6f) / 10.0f;
             params_.strengthScale = baseStrength_;
             if (echo_[0]) SetCursorEchoPos(echoPosition_, true);
+            TraceBrushKey("strength", key, modifiers, params_.radiusScale, params_.strengthScale);
             return true;
         }
     }
     if (key - 0x10 > 1 || !echo_[0]) return false;
     ApplyModifierKeys(modifiers);
     SetCursorEchoPos(echoPosition_, true);
+    TraceBrushKey("modifier down", key, modifiers, params_.radiusScale, params_.strengthScale);
     return false;
 }
 
@@ -357,6 +368,7 @@ bool cSC4ViewInputControlTerrainScrubber::OnKeyUp(std::uint32_t key, std::uint32
     if (key - 0x10 > 1 || !echo_[0]) return false;
     ApplyModifierKeys(modifiers);
     SetCursorEchoPos(echoPosition_, true);
+    TraceBrushKey("modifier up", key, modifiers, params_.radiusScale, params_.strengthScale);
     return false;
 }
 

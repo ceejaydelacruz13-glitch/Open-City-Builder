@@ -1594,6 +1594,13 @@ int RunScenario(const std::string& path) {
             if (view) view->RunGlobalTerrainTool(tool);
             sc4::cSC4ViewInputControl* current = view ? view->GetCurrentViewInputControl() : nullptr;
             std::printf("terraintool %d: %s, current tool %#x\n", tool, view ? "run" : "no city view", current ? current->GetID() : 0u);
+        } else if (command == "brushtool") {   // brushtool HEXTYPE: a terrain brush as the landscape menu opens it (InvokeLandscapeTool(type, false))
+            std::string hex; words >> hex;
+            const std::uint32_t type = std::uint32_t(std::strtoul(hex.c_str(), nullptr, 16));
+            sc4::cSC4View3DWin* view = gAppWindow ? gAppWindow->View3D() : nullptr;
+            if (view) view->InvokeLandscapeTool(type, false);
+            sc4::cSC4ViewInputControl* current = view ? view->GetCurrentViewInputControl() : nullptr;
+            std::printf("brushtool %08x: %s, current tool %#x\n", type, view ? "invoked" : "no city view", current ? current->GetID() : 0u);
         } else if (command == "terrainedit") {   // terrainedit X0 Z0 X1 Z1 RISE REASON: raise a vertex rectangle, redisplay with a reason
             int x0 = 0, z0 = 0, x1 = 0, z1 = 0;
             float rise = 0.0f;
@@ -2001,6 +2008,19 @@ int RunScenario(const std::string& path) {
             SDL_Event k{};
             k.type = command == "keydown" ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             k.key.windowID = SDL_GetWindowID(gWindow); k.key.key = keycode; k.key.down = command == "keydown";
+            // SDL updates its modifier state before it sends a modifier key's own event: the press carries the key's bit, the
+            // release has it cleared (the state is kept for the following kit keys)
+            SDL_Keymod own = SDL_KMOD_NONE;
+            switch (keycode) {
+                case SDLK_LSHIFT: own = SDL_KMOD_LSHIFT; break; case SDLK_RSHIFT: own = SDL_KMOD_RSHIFT; break;
+                case SDLK_LCTRL: own = SDL_KMOD_LCTRL; break; case SDLK_RCTRL: own = SDL_KMOD_RCTRL; break;
+                case SDLK_LALT: own = SDL_KMOD_LALT; break; case SDLK_RALT: own = SDL_KMOD_RALT; break;
+                default: break;
+            }
+            SDL_Keymod state = SDL_GetModState();
+            state = k.key.down ? SDL_Keymod(state | own) : SDL_Keymod(state & ~own);
+            SDL_SetModState(state);
+            k.key.mod = state;
             SDL_PushEvent(&k); PumpEvents(); Frame(); Nap();
             std::printf("%s %s: keycode %08x\n", command.c_str(), name.c_str(), unsigned(keycode));
         } else if (command == "key") {
