@@ -1061,9 +1061,12 @@ void cSC4EffectsManager::DrawScreenFlashes(SC4DrawContext* context, float elapse
     }
     context->SetRenderState(*state);
     renderer->DrawViewportRectangle(rect, rgba, false, true);
+    if (intensity >= 0.0f && rgba[3] > gFlashLitAlphaThisFrame) gFlashLitAlphaThisFrame = rgba[3];   // kit probe (SC4_FLASHPROBE)
     static const bool trace = std::getenv("SC4_FXDEBUG") != nullptr;
     if (trace) std::fprintf(stderr, "flash: t %.3f rgba %.3f %.3f %.3f %.3f %s\n", t, rgba[0], rgba[1], rgba[2], rgba[3], intensity < 0.0f ? "dark" : "lit");
 }
+
+float gFlashLitAlphaThisFrame = 0.0f;
 
 // @ 0x1005e2a74: allocate or recycle a cSC4ParticlesEffect, Init it, hand it the manager's global parameters and the
 // vertex-buffer extension (when render properties enable the fast path — the host decides by returning null or not).

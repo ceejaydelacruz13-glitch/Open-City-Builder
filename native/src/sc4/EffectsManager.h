@@ -140,6 +140,9 @@ class cIGZCommandParameterSet;
 class SC4DrawContext;   // sc4/DrawContext.h (global, like the renderer's)
 
 namespace sc4 {
+// The strongest lit flash drawn since the kit probe last read it (test support: SC4_FLASHPROBE in the Linux frame loop).
+extern float gFlashLitAlphaThisFrame;
+
 
 class cSC4RenderProperties;
 class cISC4OccupantManager;

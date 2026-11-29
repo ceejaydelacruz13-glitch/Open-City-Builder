@@ -35,6 +35,7 @@
 #include "gz/CheatCodeManager.h"
 #include "platform/GameDataPath.h"
 #include "platform/PointerState.h"
+#include "sc4/EffectsManager.h"
 #include "sc4/AutoHelpers.h"
 #include "sc4/SLString.h"
 #include "sc4/DynamicParticleEffect.h"
@@ -686,6 +687,23 @@ void Frame() {
     gLaps.Lap("pump");
     if (!native::GraphicsDrawPaused()) gMgr->Plot();   // cGZGraphicSystem::Draw returns at once while the draw is paused
     gLaps.Lap("plot");
+    // SC4_FLASHPROBE (kits): the top-left 120x80 of the drawn frame, its mean luminance, with the lit flash alpha of the frame
+    // (a lightning flash lasts 0.5 s: a scheduled screenshot misses it when frames are slow, the probe sees every frame)
+    static const bool flashProbe = std::getenv("SC4_FLASHPROBE") != nullptr;
+    if (flashProbe && gAppWindow && gAppWindow->View3D()) {
+        std::vector<std::uint8_t> bgra;
+        std::uint32_t w = 0, h = 0;
+        if (gDriver->ReadBack(bgra, w, h) && w >= 120 && h >= 80) {
+            double sum = 0.0;
+            for (std::uint32_t y = 0; y < 80; ++y)
+                for (std::uint32_t x = 0; x < 120; ++x) {
+                    const std::uint8_t* px = &bgra[(std::size_t(y) * w + x) * 4];
+                    sum += 0.114 * px[0] + 0.587 * px[1] + 0.299 * px[2];
+                }
+            std::printf("flashprobe: brightness %.1f lit %.3f\n", sum / (120.0 * 80.0), static_cast<double>(sc4::gFlashLitAlphaThisFrame));
+        }
+        sc4::gFlashLitAlphaThisFrame = 0.0f;
+    }
     gGraphics->Services().Tick();
     gLaps.Lap("gfx");
     gLaps.End(gDriver ? gDriver->DrawCalls() : 0, gAppWindow ? gAppWindow->View3D() : nullptr, (gButtons & SDL_BUTTON_RMASK) != 0);
@@ -1051,8 +1069,9 @@ void HandleEvent(const SDL_Event& e) {
         // Every key goes to the window manager as the game's key message; the windows' keyboard accelerators (the
         // game's own shortcut tables, NativeKeyboard.cpp) turn the keys nobody takes into commands.
         if (down && !e.key.repeat) platform::Breadcrumb("key down %s (vk %#x)", SDL_GetKeyName(e.key.key), VirtualKey(e.key.key));
-        if (const std::uint32_t vk = VirtualKey(e.key.key))
-            gMgr->ProcessInputKeyboard(down ? kGZMsgKeyDown : kGZMsgKeyUp, vk, KeyModifierWord(e.key.mod));
+        std::uint32_t vk = VirtualKey(e.key.key);
+        if (vk == 0x13 && (e.key.mod & SDL_KMOD_CTRL)) vk = 0x03;   // Windows sends Ctrl+Pause as VK_CANCEL ("Control Break" = Pause in the key table)
+        if (vk) gMgr->ProcessInputKeyboard(down ? kGZMsgKeyDown : kGZMsgKeyUp, vk, KeyModifierWord(e.key.mod));
         // Windows' TranslateMessage follows these keys' WM_KEYDOWN (and each repeat) with a WM_CHAR of their control
         // character, which the game reads: Enter finishes a sign and the establish-city dialog, Tab moves between its fields,
         // Backspace deletes in the sign tool. SDL sends no text event for them.
