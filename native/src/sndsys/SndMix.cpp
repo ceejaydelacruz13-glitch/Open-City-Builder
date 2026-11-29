@@ -20,7 +20,11 @@
 // one, +0x18 u16 the chain order, +0x1a u8 the channel it feeds.
 #include "sndsys/SndSys.h"
 
+#include <atomic>
 #include <bit>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "platform/Unwired.h"
@@ -904,7 +908,23 @@ std::int32_t SFILTER_rsf(Addr self, std::int32_t frames, Addr scratch, Addr out,
 namespace {
 constexpr Addr kLine = 0x24;
 constexpr std::uint32_t kLines = 11;
+std::atomic<std::uint64_t> gReverbSlices{0};
+std::atomic<float> gReverbWetPeak{0.0f};
+std::atomic<float> gReverbOutPeak{0.0f};
+float PeakOf(Addr buffer, std::int32_t frames) {
+    float peak = 0.0f;
+    for (std::int32_t i = 0; i < frames; ++i) peak = std::fmax(peak, std::fabs(rdf(buffer + static_cast<Addr>(i) * 4)));
+    return peak;
+}
+void KeepPeak(std::atomic<float>& slot, float v) {
+    float old = slot.load();
+    while (v > old && !slot.compare_exchange_weak(old, v)) {}
+}
 }  // namespace
+
+ReverbStats GetReverbStats() {
+    return ReverbStats{gReverbSlices.load(), gReverbWetPeak.load(), gReverbOutPeak.load()};
+}
 
 // cheapsqrt(int) @ 0x0059122c
 static std::int32_t cheapsqrt(std::int32_t v) {
@@ -990,6 +1010,12 @@ void _MIX_initreverb(std::int32_t rate, Addr room) {
     }
     _SNDMIXI_fxinit(room);
     wr8(g_sndmix + 0xf, 2);
+    if (std::getenv("SC4_AEMSDEBUG")) {
+        std::fprintf(stderr, "aems: reverb room type %u at %d Hz, groups %d %d %d, lines", type, rate, rds32(g_sndfxnummodules),
+                     rds32(g_sndfxnummodules + 4), rds32(g_sndfxnummodules + 8));
+        for (std::int32_t i = 0; i < first; ++i) std::fprintf(stderr, " %d", rds32(g_sndfb + static_cast<Addr>(i) * kLine + 8));
+        std::fprintf(stderr, ", level %.3f\n", static_cast<double>(level));
+    }
 }
 
 // _SNDMIXI_fxinit(MIXFXFILTHEADER*) @ 0x00594460: the buses idle (3000 slices) and cleared.
@@ -1027,6 +1053,8 @@ void _SNDMIXI_fxadd(std::int32_t frames) {
     const std::int32_t idle = rds32(g_sndfx + 0xc00) + 1;
     wr32(g_sndfx + 0xc00, static_cast<std::uint32_t>(idle));
     if (idle > 2999) return;
+    gReverbSlices.fetch_add(1);
+    KeepPeak(gReverbWetPeak, PeakOf(bus0, frames));
     Addr in = bus0;
     Addr out = bus0;
     Addr line = g_sndfb;
@@ -1064,6 +1092,7 @@ void _SNDMIXI_fxadd(std::int32_t frames) {
         Addr src = bus0;
         if ((c & 1) != 0 && rd32(g_sndfxnummodules + 4) != 0) src = bus0 + 0x800;
         else if (rd32(g_sndfxnummodules + 8) != 0) src = bus0 + 0x400;
+        KeepPeak(gReverbOutPeak, PeakOf(src, frames));
         CallMix(rd32(g_sndmix + 0x1fc), frames, 1.0f, src, rd32(g_sndmix + 0x140 + c * 4));
     }
     Memset(bus0, 0, static_cast<std::uint32_t>(frames) << 2);

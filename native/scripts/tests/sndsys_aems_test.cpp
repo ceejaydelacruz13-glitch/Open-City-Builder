@@ -228,10 +228,10 @@ Run PlayEngine(SC4Audio::IAemsEngineHost* host, std::vector<std::uint8_t>& syste
             if (rd8(p + 0x5d) == 0) continue;
             const Addr m = static_cast<Addr>(v) * 0x50 + rd32(g_sndmix + 0x1f8);
             std::printf("voice %d: handle %08x mode %#x codec %u ch %u rate %u samples %d loop %d..%d vol %d/%d dry %d pitch %#x env %d "
-                        "| mix state %u gains %g %g cur %g %g chain %08x\n",
+                        "| mix state %u gains %g %g cur %g %g chain %08x | fx send %d level %d wet %d gain %g\n",
                         v, rd32(p), rd16(p + 0x20), rd8(p + 0x1e), rd8(p + 0x1f), rd16(p + 0x1c), rds32(p + 0x10), rds32(p + 0x14),
                         rds32(p + 0x14), rds8(p + 0x44), rds8(p + 0x45), rds8(p + 0x53), rd16(p + 0x7e), rds32(p + 0x3c), rd8(m),
-                        rdf(m + 0x14), rdf(m + 0x18), rdf(m + 4), rdf(m + 8), rd32(m + 0x30));
+                        rdf(m + 0x14), rdf(m + 0x18), rdf(m + 4), rdf(m + 8), rd32(m + 0x30), rds8(p + 0x54), rds8(p + 0x55), rds16(p + 0x56), rdf(m + 0x28));
         }
     }
     host->SndAemsSetGlobal(0, 120);
@@ -262,6 +262,7 @@ struct ReverbRun {
     std::int32_t lines = 0;
     Pcm ring;
     std::uint64_t late = 0;   // non-zero samples after the first 200 ms
+    std::uint64_t slices = 0; // delay-line slices run (GetReverbStats, the counter SC4_AEMSDEBUG prints)
 };
 
 // The bus as the event system sets it up (type `type`), then one impulse on the wet bus and a second of output.
@@ -281,7 +282,9 @@ ReverbRun PlayReverb(SC4Audio::IAemsEngineHost* host, std::int32_t type) {
     wrf(g_sndfx, 8000.0f);
     wr32(g_sndfx + 0xc00, 0);
     _SNDSYS_leavecritical();
+    const std::uint64_t slicesBefore = GetReverbStats().slices;
     run.ring = Render(22050);
+    run.slices = GetReverbStats().slices - slicesBefore;
     for (std::size_t i = 2 * 4410; i < run.ring.samples.size(); ++i) {
         if (run.ring.samples[i] != 0) ++run.late;
     }
@@ -304,6 +307,59 @@ float SteadyPeak(Addr in, Addr out, float (*signal)(int), F process) {
 }
 float Dc(int) { return 1.0f; }
 float Nyquist(int i) { return (i & 1) ? -1.0f : 1.0f; }
+
+// SC4_TEST_FXCENSUS: every module bank in the package through the real engine: the system and the bank are added as the
+// event system does, the bank's module events are begun with the U-Drive-It globals, then every event of the system blob,
+// and the playing voices are sampled after 1,024 frames for their reverb send (patch +0x54), bus level (+0x55) and wet level
+// (+0x56). Prints one line per bank; a bank whose voices reach a wet level above 0 sends to the reverb.
+void FxCensus(SC4Audio::IAemsEngineHost* host, std::vector<std::uint8_t>& system, dbpf::Package& package) {
+    for (const dbpf::Entry& e : package.Entries()) {
+        if (e.id.type != 0 || e.id.group != 0x8a5971c5 || e.id.instance == 0x6b955c37) continue;
+        std::vector<std::uint8_t> bank;
+        if (!package.Read(e, bank) || bank.size() < 0x38 || bank[0] != 'A' || bank[1] != 'B') continue;
+        std::uint8_t options[0x100] = {};
+        host->SndSysGetOpts(options);
+        host->SndSysSetOpts(options);
+        if (host->SndSysInit(nullptr, 200000, 0x72b00) < 0) continue;
+        host->SndFxInitBus(0, 1, 0x25, 0, 0);
+        host->SndMasterVol(127);
+        host->SndSysEnterCritical();
+        host->SndAemsAddSystem(system.data(), system.size());
+        host->SndSysLeaveCritical();
+        const int added = host->SndAemsAddModuleBank(bank.data(), bank.size(), 0, 0, nullptr);
+        int voices = 0, send = 0, level = 0, wet = 0;
+        const std::uint64_t slices = GetReverbStats().slices;
+        if (added == 0) {
+            const std::int32_t events = rds16(rd32(g_sndaems + 8) + 0xc);
+            for (std::int32_t g = 0; g < 3; ++g) host->SndAemsSetGlobal(g, 20);
+            for (std::int32_t ev = 0; ev < events; ++ev) {
+                host->SndSysEnterCritical();
+                host->SndAemsBeginEvent(&ev);
+                host->SndSysLeaveCritical();
+                for (int k = 0; k < 1; ++k) {
+                    Render(1024);
+                    for (std::int32_t v = 0; v < rds16(g_sndgs + 0x170); ++v) {
+                        const Addr q = static_cast<Addr>(v) * 0x80 + rd32(g_sndgs + 0x1d4);
+                        if (rd8(q + 0x5d) == 0) continue;
+                        ++voices;
+                        send = std::max(send, static_cast<int>(rds8(q + 0x54)));
+                        level = std::max(level, static_cast<int>(rds8(q + 0x55)));
+                        wet = std::max(wet, static_cast<int>(rds16(q + 0x56)));
+                    }
+                }
+            }
+        }
+        std::printf("fxcensus %08x %6zu bytes added %d voice samples %d max send %d level %d wet %d reverb slices %llu\n", e.id.instance,
+                    bank.size(), added, voices, send, level, wet, static_cast<unsigned long long>(GetReverbStats().slices - slices));
+        host->SndSysEnterCritical();
+        host->SndAemsRemoveSystem();
+        host->SndSysLeaveCritical();
+        host->SndSysRestore();
+        for (int i = 0; i < IDirectSound_Mac::MacGetSoundBufferMaxCount(); ++i) {
+            if (IDirectSoundBuffer_Mac* buffer = IDirectSound_Mac::MacGetSoundBuffer(i)) buffer->Release();
+        }
+    }
+}
 
 void CheckFilters() {
     const Addr block = MapBlock(0x2000);
@@ -434,14 +490,17 @@ int main() {
     CHECK(room.lengths[0] == 2207 && room.lengths[1] == 1543 && room.lengths[2] == 1087 && room.lengths[3] == 751);
     CHECK(room.late > 4410);
     CHECK(room.ring.peak > 100);
+    CHECK(room.slices > 80);   // ~86 slices of 256 frames in a second
     const ReverbRun dry = PlayReverb(host, 0);
     std::printf("sndsys_aems: reverb control (no room) mode %u, ring %llu non-zero\n", dry.mode,
                 static_cast<unsigned long long>(dry.ring.nonZero));
     CHECK(dry.mode == 0 && dry.post == 0);
     CHECK(dry.ring.nonZero == 0);
+    CHECK(dry.slices == 0);
     CHECK(!(dry.late > 4410 && dry.ring.peak > 100));
 
     CheckFilters();
+    if (std::getenv("SC4_TEST_FXCENSUS")) FxCensus(host, system, package);
 
     CHECK(Faults() == 0);
     if (failures == 0) std::printf("PASS sndsys_aems\n");

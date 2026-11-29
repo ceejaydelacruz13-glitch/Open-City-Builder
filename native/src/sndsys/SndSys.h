@@ -351,6 +351,13 @@ void _MIX_initreverb(std::int32_t rate, Addr room);
 std::int32_t findprime(std::int32_t rate, std::int32_t ms);
 void _SNDMIXI_fxinit(Addr room);
 void _SNDMIXI_fxadd(std::int32_t frames);
+// Port diagnostics (not in the original): what _SNDMIXI_fxadd has done, for SC4_AEMSDEBUG's mix line and the tests.
+struct ReverbStats {
+    std::uint64_t slices = 0;   // slices the delay lines ran
+    float wetPeak = 0.0f;       // largest wet-bus input seen
+    float outPeak = 0.0f;       // largest reverb output added to the outputs
+};
+ReverbStats GetReverbStats();
 void _MIXI_reverbblock(Addr line, std::int32_t frames, Addr in, Addr out);
 std::int32_t SNDDRV_directcreate();
 std::int32_t SNDDRV_directdestroy();

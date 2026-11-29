@@ -42,9 +42,11 @@ void Observe(const std::int16_t* samples, std::uint32_t count, std::uint32_t cha
     const std::uint64_t perSecond = 22050ull * (channels ? channels : 1);
     if (Trace() && gStats.samples >= gNextReport) {
         const double rms = gStats.samples ? std::sqrt(gSquares / static_cast<double>(gStats.samples)) : 0.0;
-        std::fprintf(stderr, "aems: mix %llu samples, %llu non-zero, peak %d, rms %.1f, checksum %08x\n",
+        const ReverbStats reverb = GetReverbStats();
+        std::fprintf(stderr, "aems: mix %llu samples, %llu non-zero, peak %d, rms %.1f, checksum %08x; reverb %llu slices, wet peak %g, out peak %g\n",
                      static_cast<unsigned long long>(gStats.samples), static_cast<unsigned long long>(gStats.nonZero), gStats.peak, rms,
-                     gStats.checksum);
+                     gStats.checksum, static_cast<unsigned long long>(reverb.slices), static_cast<double>(reverb.wetPeak),
+                     static_cast<double>(reverb.outPeak));
         gNextReport = gStats.samples + perSecond;
     }
 }
