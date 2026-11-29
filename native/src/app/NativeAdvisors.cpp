@@ -44,6 +44,8 @@
 #include "sc4/NeighborDeal.h"
 #include "sc4/NeighborsSimulator.h"
 #include "sc4/Occupant.h"
+#include "sc4/SCPropertyHelp.h"
+#include "sc4/Disaster.h"
 #include "sc4/Ordinance.h"
 #include "sc4/RewardAdvice.h"
 #include "sc4/ResidentialSimulator.h"
@@ -902,9 +904,49 @@ public:
         worstX = static_cast<int>(maxX);
         worstZ = static_cast<int>(maxZ);
     }
-    bool MessageVoid1IsPropertyHolder(cIGZMessage2*) override { return false; }
-    bool MessageVoid1HasProperty(cIGZMessage2*, std::uint32_t) override { return false; }
-    bool BuildingDevelopmentLookup(cIGZMessage2*, std::uint32_t*) override { return false; }
+    // The occupant messages (0x99ef1142 / 0x99ef1143) carry the cISC4Occupant in void1 (cSC4Occupant::PostOccupantMessage).
+    static sc4::cISC4Occupant* Void1Occupant(cIGZMessage2* message) {
+        return message ? static_cast<sc4::cISC4Occupant*>(static_cast<cIGZMessage2Standard*>(message)->GetVoid1()) : nullptr;
+    }
+    std::uint32_t MessageVoid1OccupantType(cIGZMessage2* message) override {
+        sc4::cISC4Occupant* occupant = Void1Occupant(message);
+        return occupant ? occupant->GetType() : 0;
+    }
+    bool MessageVoid1InOccupantGroup(cIGZMessage2* message, std::uint32_t group) override {
+        sc4::cISC4Occupant* occupant = Void1Occupant(message);
+        return occupant && occupant->IsOccupantGroup(group);
+    }
+    bool MessageVoid1PropertyTrue(cIGZMessage2* message, std::uint32_t propertyId) override {
+        sc4::cISC4Occupant* occupant = Void1Occupant(message);
+        bool value = false;
+        if (occupant) cSCPropertyHelp::GetPropertyValue(occupant->AsPropertyHolder(), propertyId, value);
+        return value;
+    }
+    // Windows 0x00411570 / i386 0x00332602: the building occupant's type -> GetBuildingKeyFromType -> the key's instance.
+    bool BuildingDevelopmentLookup(cIGZMessage2* message, std::uint32_t* typeOut) override {
+        sc4::cISC4Occupant* occupant = Void1Occupant(message);
+        void* raw = nullptr;
+        if (!occupant || !occupant->QueryInterface(0x87dda3a9, &raw)   /* cISC4BuildingOccupant */ || !raw) return false;
+        auto* building = static_cast<cISC4BuildingOccupant*>(raw);
+        auto* development = Comp<cSC4BuildingDevelopmentSimulator>(CityComponent::BuildingDevelopmentSimulator);
+        cGZPersistResourceKey key{};
+        const bool found = development && development->GetBuildingKeyFromType(building->GetBuildingType(), key);
+        building->Release();
+        if (found && typeOut) *typeOut = key.instance;
+        return found;
+    }
+    // Windows 0x004169e0 / i386 0x003383f8 read the layer's damage record and its dispatch ratios on 0xaa1b2002.
+    bool DisasterDamage(std::uint32_t& buildings, std::int64_t& cost, float& fireDispatch, float& policeDispatch) override {
+        cSC4City* city = HostCity();
+        auto* layer = city ? dynamic_cast<cSC4DisasterLayer*>(city->GetComponent(CityComponent::DisasterLayer)) : nullptr;
+        if (!layer) return false;
+        const DisasterCost* record = layer->GetDisasterCost();
+        buildings = static_cast<std::uint32_t>(record->buildingsDestroyed);
+        cost = record->totalCost;
+        fireDispatch = layer->FireDispatchRatio();
+        policeDispatch = layer->PoliceDispatchRatio();
+        return true;
+    }
     bool CivicBuildingAllowsLinks(std::uint32_t data) override {
         cSC4CivicBuildingSimulator* civic = Civic();
         auto* status = civic ? civic->GetConditionalBuildingStatus(data) : nullptr;

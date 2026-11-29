@@ -2,8 +2,11 @@
 
 #include <cstddef>
 
+#include "gz/MiscFunctions.h"
 #include "rz/cRZMessage2Standard.h"
 #include "sc4/CommonIIDs.h"
+#include "sc4/Disaster.h"
+#include "sc4/DisasterManagers.h"
 
 namespace sc4 {
 
@@ -81,7 +84,8 @@ bool cSC4AdvisorBase::DoMessage(cIGZMessage2* message) {
     const std::uint32_t type = message->GetType();
     IAdvisorConcreteHost* host = g_host;
     if (type == kAdvisorBaseMessageBuildingChanged || type == kAdvisorBaseMessageBuildingChanged2) {
-        if (host && host->MessageVoid1IsPropertyHolder(message)) {
+        if (host && host->MessageVoid1OccupantType(message) == kAdvisorOccupantTypeBuilding &&
+            host->MessageVoid1PropertyTrue(message, kAdvisorBuildingAdvicePropertyId)) {
             std::uint32_t guid = 0;
             if (host->BuildingDevelopmentLookup(message, &guid)) post_self_update(1, guid);
         }
@@ -148,7 +152,7 @@ bool cSC4AdvisorFinance::DoMessage(cIGZMessage2* message) {
     const std::uint32_t type = message->GetType();
     IAdvisorConcreteHost* host = g_host;
     if (type == kAdvisorBaseMessageBuildingChanged || type == kAdvisorBaseMessageBuildingChanged2) {
-        if (host && host->MessageVoid1IsPropertyHolder(message)) {
+        if (host && host->MessageVoid1OccupantType(message) == kAdvisorOccupantTypeBuilding) {
             if (dirtyMask_ == 0) post_self_update(0, 0);
             dirtyMask_ |= 1;
         }
@@ -215,7 +219,7 @@ bool cSC4AdvisorHQ::DoMessage(cIGZMessage2* message) {
     const std::uint32_t type = message->GetType();
     IAdvisorConcreteHost* host = g_host;
     if (type == kAdvisorBaseMessageBuildingChanged || type == kAdvisorBaseMessageBuildingChanged2) {
-        if (host && host->MessageVoid1IsPropertyHolder(message)) {
+        if (host && host->MessageVoid1OccupantType(message) == kAdvisorOccupantTypeBuilding) {
             if (dirtyMask_ == 0) post_self_update(0, 0);
             dirtyMask_ |= 1;
         }
@@ -329,7 +333,8 @@ bool cSC4AdvisorUtility::DoMessage(cIGZMessage2* message) {
     const std::uint32_t type = message->GetType();
     IAdvisorConcreteHost* host = g_host;
     if (type == kAdvisorBaseMessageBuildingChanged || type == kAdvisorBaseMessageBuildingChanged2) {
-        if (host && host->MessageVoid1IsPropertyHolder(message)) {
+        const std::uint32_t occupantType = host ? host->MessageVoid1OccupantType(message) : 0;
+        if (occupantType == kAdvisorOccupantTypeBuilding || occupantType == kAdvisorOccupantTypeNetwork) {
             if (dirtyMask_ == 0) post_self_update(0, 0);
             dirtyMask_ |= 3;
         }
@@ -421,21 +426,189 @@ bool cSC4AdvisorSafety::Shutdown() {
 
 std::uint32_t cSC4AdvisorSafety::GetGZCLSID() const { return kGZCLSID_cSC4AdvisorSafety; }
 
+namespace {
+// A subject naming the message's object (subject vslot 0x1c SetObject), pushed with the event and released.
+void PushWithObject(IAdvisorConcreteHost* host, std::uint32_t eventId, cIGZUnknown* object) {
+    cISC4AdviceSubject* subject = nullptr;
+    if (host->CreateAdviceSubject(&subject) && subject) subject->SetObject(object);
+    host->PushEvent(static_cast<int>(eventId), subject);
+    if (subject) subject->Release();
+}
+// A subject at a city cell (subject vslot 0xc SetLocation; the 32-bit message words widened to float).
+cISC4AdviceSubject* SubjectAt(IAdvisorConcreteHost* host, std::uint64_t x, std::uint64_t z) {
+    cISC4AdviceSubject* subject = nullptr;
+    if (host->CreateAdviceSubject(&subject) && subject)
+        subject->SetLocation(static_cast<float>(static_cast<std::uint32_t>(x)), static_cast<float>(static_cast<std::uint32_t>(z)));
+    return subject;
+}
+}  // namespace
+
+// i386 0x003383f8. The strikes, the jailbreak, the zoo escape, a failed nuclear plant, a pipe burst, an emergency
+// vehicle that cannot reach its call and the disasters each set their g_* flag and push their event to the advisor
+// system; the building messages and the deferred self-update follow the shared pattern.
 bool cSC4AdvisorSafety::DoMessage(cIGZMessage2* message) {
-    // see ADVISOR-CONCRETE-6: the safety messages (crime / fire / health coverage) update the safety variables; the
-    // property-holder branch and the deferred self-update follow the shared pattern.
+    auto* standard = static_cast<cIGZMessage2Standard*>(message);
     const std::uint32_t type = message->GetType();
     IAdvisorConcreteHost* host = g_host;
-    if (type == kAdvisorBaseMessageBuildingChanged || type == kAdvisorBaseMessageBuildingChanged2) {
-        if (host && host->MessageVoid1IsPropertyHolder(message)) {
-            if (dirtyMask_ == 0) post_self_update(0, 0);
-            dirtyMask_ |= 1;
+    if (!host) return cSC4AdvisorBase::DoMessage(message);
+    switch (type) {
+        case kAdvisorBaseMessageBuildingChanged:
+        case kAdvisorBaseMessageBuildingChanged2:
+            if (host->MessageVoid1OccupantType(message) == kAdvisorOccupantTypeBuilding) {
+                if (dirtyMask_ == 0) post_self_update(0, 0);
+                dirtyMask_ |= 1;
+            }
+            cSC4AdvisorBase::DoMessage(message);
+            return true;
+        case kAdvisorBaseMessageSelfUpdate:
+            if ((dirtyMask_ & 1) != 0) update_occupant_variables();
+            dirtyMask_ = 0;
+            cSC4AdvisorBase::DoMessage(message);
+            return true;
+        case 0xa8daf511:   // police strike began
+            host->SetGlobal("g_police_strike", 1.0);
+            PushWithObject(host, 0x6a31a2fe, standard->GetIGZUnknown());
+            return true;
+        case 0xa8daf512:   // police strike ended
+            host->SetGlobal("g_police_strike", 0.0);
+            host->PushEvent(static_cast<int>(0x8a31a303u), nullptr);
+            return true;
+        case 0x68f54ce1:   // fire strike began
+            host->SetGlobal("g_fire_strike", 1.0);
+            PushWithObject(host, 0x0a31a314, standard->GetIGZUnknown());
+            return true;
+        case 0x68f54ce2:   // fire strike ended
+            host->SetGlobal("g_fire_strike", 0.0);
+            host->PushEvent(0x6a31a319, nullptr);
+            return true;
+        case 0x69247dc4:   // transit strike began
+            host->SetGlobal("g_transit_strike", 1.0);
+            host->PushEvent(0x69247dc4, nullptr);
+            return true;
+        case 0x69247dc5:   // transit strike ended
+            host->SetGlobal("g_transit_strike", 0.0);
+            host->PushEvent(0x69247dc5, nullptr);
+            return true;
+        case 0x077accd0:   // school strike: data2 on / off
+        case 0x077accd2: { // health strike
+            const bool health = type == 0x077accd2;
+            const bool on = static_cast<std::uint32_t>(standard->GetData2()) != 0;
+            host->SetGlobal(health ? "g_health_strike" : "g_school_strike", on ? 1.0 : 0.0);
+            const std::uint32_t eventId = health ? (on ? 0xaa60facau : 0x2a60facfu) : (on ? 0xea60fabfu : 0x2a60fac7u);
+            if (on) PushWithObject(host, eventId, standard->GetIGZUnknown());
+            else host->PushEvent(static_cast<int>(eventId), nullptr);
+            return true;
         }
-    } else if (type == kAdvisorBaseMessageSelfUpdate) {
-        if ((dirtyMask_ & 1) != 0) update_occupant_variables();
-        dirtyMask_ = 0;
+        case 0x2a614891:   // jailbreak began / ended (only with the prison)
+        case 0x2a614892: {
+            cIGZUnknown* prison = standard->GetIGZUnknown();
+            if (!prison) return true;
+            const bool began = type == 0x2a614891;
+            host->SetGlobal("g_jailbreak", began ? 1.0 : 0.0);
+            PushWithObject(host, began ? 0xca616650u : 0x6a61665au, prison);
+            return true;
+        }
+        case 0xaa667ce2: {   // an animal escaped from a zoo
+            cIGZUnknown* zoo = standard->GetIGZUnknown();
+            if (!zoo) return true;
+            PushWithObject(host, 0x2a667fc3, zoo);
+            return true;
+        }
+        case 0xaa552f77:   // a nuclear plant failed
+            PushWithObject(host, 0xaa552f77, standard->GetIGZUnknown());
+            return true;
+        case 0xca8dcdb4: {   // an emergency vehicle repathed three times: data1 the dispatch type (0 police, 1 fire)
+            const std::uint32_t dispatchType = static_cast<std::uint32_t>(standard->GetData1());
+            const std::uint32_t repaths = static_cast<std::uint32_t>(standard->GetData2());
+            if (!standard->GetIGZUnknown() || repaths < 3) return true;
+            if (dispatchType == 0) host->PushEvent(static_cast<int>(0xca3fcefau), nullptr);
+            else if (dispatchType == 1) host->PushEvent(static_cast<int>(0xca3fcef4u), nullptr);
+            return true;
+        }
+        case 0xea1f0dcd: {   // a pipe burst at data1, data2
+            cISC4AdviceSubject* subject = SubjectAt(host, standard->GetData1(), standard->GetData2());
+            if (!eventsHeld_) host->PushEvent(0x4a31cf15, subject);
+            if (subject) subject->Release();
+            return true;
+        }
+        case kMessageDisasterBegan: {   // IGZUnknown the disaster instance, data2 / data3 its cell
+            cIGZUnknown* unknown = standard->GetIGZUnknown();
+            if (unknown) unknown->AddRef();
+            void* raw = nullptr;
+            if (unknown && unknown->QueryInterface(kGZIID_cISC4DisasterInstance, &raw) && raw) {
+                auto* instance = static_cast<cISC4DisasterInstance*>(raw);
+                host->SetGlobal("g_disasters_in_progress", 1.0);
+                cISC4AdviceSubject* subject = SubjectAt(host, standard->GetData2(), standard->GetData3());
+                cISC4DisasterManager* manager = instance->GetManager();
+                const std::uint32_t kind = manager ? manager->GetID() : 0;
+                const bool fire = kind == kDisasterManagerIdFire;
+                host->SetGlobal("g_disasters_fire_started", fire ? 1.0 : 0.0);
+                host->SetGlobal("g_disasters_fire_ended", 0.0);
+                if (fire) {
+                    fireStarted_ = true;
+                    void* fireRaw = nullptr;
+                    instance->QueryInterface(kGZIID_cISC4DisasterInstanceFire, &fireRaw);
+                    host->SetGlobal("g_disasters_fire_cause_arson", 0.0);
+                    host->SetGlobal("g_disasters_fire_cause_effects", 0.0);
+                    host->SetGlobal("g_disasters_fire_cause_flammability", 0.0);
+                    if (fireRaw) {
+                        auto* fireInstance = static_cast<cISC4DisasterInstanceFire*>(fireRaw);
+                        switch (fireInstance->GetCause()) {
+                            case 1: case 3: eventsHeld_ = true; break;
+                            case 2: host->SetGlobal("g_disasters_fire_cause_arson", 1.0); break;
+                            case 4:
+                                host->SetGlobal("g_disasters_fire_cause_effects", 1.0);
+                                eventsHeld_ = true;
+                                break;
+                            case 5: host->SetGlobal("g_disasters_fire_cause_flammability", 1.0); break;
+                            default: break;
+                        }
+                        fireInstance->Release();
+                    }
+                }
+                const bool riot = kind == kDisasterManagerIdRiot;
+                if (riot) riotStarted_ = true;
+                host->SetGlobal("g_disasters_riot_started", riot ? 1.0 : 0.0);
+                host->SetGlobal("g_disasters_riot_ended", 0.0);
+                if (!eventsHeld_ && !fire && !riot && kind != kDisasterManagerIdPipeBurst) eventsHeld_ = true;
+                const std::uint32_t eventId = gCombineGUIDs(static_cast<int>(eventsHeld_ ? 0xcc3298dcu : kMessageDisasterBegan),
+                                                            static_cast<int>(kind));
+                host->PushEvent(static_cast<int>(eventId), subject);
+                if (subject) subject->Release();
+            }
+            if (!eventsHeld_) host->PushEvent(static_cast<int>(0xca3c0412u), nullptr);
+            if (raw) static_cast<cISC4DisasterInstance*>(raw)->Release();
+            if (unknown) unknown->Release();
+            return true;
+        }
+        case kMessageDisasterEnded: {
+            std::uint32_t buildings = 0;
+            std::int64_t cost = 0;
+            float fireDispatch = 0.0f, policeDispatch = 0.0f;
+            if (host->DisasterDamage(buildings, cost, fireDispatch, policeDispatch)) {
+                host->SetGlobal("g_disasters_in_progress", 0.0);
+                host->SetGlobal("g_disasters_damage_building_count", static_cast<double>(buildings));
+                host->SetGlobal("g_disasters_damage_cost", static_cast<double>(cost));
+                host->SetGlobal("g_disasters_police_dispatch_effectiveness", static_cast<double>(policeDispatch * 100.0f));
+                host->SetGlobal("g_disasters_fire_dispatch_effectiveness", static_cast<double>(100.0f * fireDispatch));
+                if (fireStarted_) {
+                    host->SetGlobal("g_disasters_fire_ended", 1.0);
+                    host->SetGlobal("g_disasters_fire_started", 0.0);
+                }
+                if (riotStarted_) {
+                    host->SetGlobal("g_disasters_riot_ended", 1.0);
+                    host->SetGlobal("g_disasters_riot_started", 0.0);
+                }
+                fireStarted_ = false;
+                riotStarted_ = false;
+            }
+            host->PushEvent(static_cast<int>(0xaa31a2f7u), nullptr);
+            eventsHeld_ = false;
+            return true;
+        }
+        default:
+            return cSC4AdvisorBase::DoMessage(message);
     }
-    return cSC4AdvisorBase::DoMessage(message);
 }
 
 void cSC4AdvisorSafety::update_variables() {
@@ -479,7 +652,8 @@ bool cSC4AdvisorTraffic::DoMessage(cIGZMessage2* message) {
     const std::uint32_t type = message->GetType();
     IAdvisorConcreteHost* host = g_host;
     if (type == kAdvisorBaseMessageBuildingChanged || type == kAdvisorBaseMessageBuildingChanged2) {
-        if (host && host->MessageVoid1IsPropertyHolder(message)) {
+        const std::uint32_t occupantType = host ? host->MessageVoid1OccupantType(message) : 0;
+        if (occupantType == kAdvisorOccupantTypeBuilding || occupantType == kAdvisorOccupantTypeNetwork) {
             if (dirtyMask_ == 0) post_self_update(0, 0);
             dirtyMask_ |= 3;
         }
@@ -568,12 +742,12 @@ bool cSC4AdvisorCityPlanning::DoMessage(cIGZMessage2* message) {
     const std::uint32_t type = message->GetType();
     IAdvisorConcreteHost* host = g_host;
     if (type == kAdvisorBaseMessageBuildingChanged || type == kAdvisorBaseMessageBuildingChanged2) {
-        if (host && host->MessageVoid1IsPropertyHolder(message)) {
+        if (host && host->MessageVoid1OccupantType(message) == kAdvisorOccupantTypeBuilding) {
             const int direction = type == kAdvisorBaseMessageBuildingChanged ? 1 : -1;
             buildingCount_ += direction;
-            if (host->MessageVoid1HasProperty(message, 0x1006)) parkCount_ += direction;
-            if (host->MessageVoid1HasProperty(message, 0x1006)) recreationCount_ += direction;   // quirk: 0x1006 twice
-            if (host->MessageVoid1HasProperty(message, 0x150a)) {
+            if (host->MessageVoid1InOccupantGroup(message, 0x1006)) parkCount_ += direction;
+            if (host->MessageVoid1InOccupantGroup(message, 0x1006)) recreationCount_ += direction;   // quirk: 0x1006 twice
+            if (host->MessageVoid1InOccupantGroup(message, 0x150a)) {
                 std::uint32_t landmarkType = 0;
                 if (host->BuildingDevelopmentLookup(message, &landmarkType)) {
                     if (type == kAdvisorBaseMessageBuildingChanged) {

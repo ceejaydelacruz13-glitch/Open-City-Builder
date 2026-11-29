@@ -9,6 +9,7 @@
 // only their dispatch is asserted here. Advisors that go through Init/QueryInterface are heap-allocated: the original
 // notifies through QueryInterface/Release, which deletes a COM-style object whose refcount reaches zero.
 #include <cstdio>
+#include <list>
 #include <map>
 #include <string>
 #include <tuple>
@@ -20,6 +21,7 @@
 #include "rz/cRZMessage2Standard.h"
 #include "rz/cRZSysServPtr.h"
 #include "sc4/AdvisorConcrete.h"
+#include "sc4/Disaster.h"
 #include "sc4/TablePropertyReader.h"
 
 static int failures = 0;
@@ -108,6 +110,39 @@ struct FakeSubject final : cISC4AdviceSubject {
     bool Clone(cISC4AdviceSubject**) override { return false; }
 };
 
+// ---- a disaster instance and its manager (the 0xca1b1e64 message's IGZUnknown) ---------------------------------
+struct FakeDisasterManager final : cISC4DisasterManager {
+    std::uint32_t id = 0;
+    std::list<cISC4DisasterInstance*> none;
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return 1; }
+    std::uint32_t Release() override { return 1; }
+    bool Init() override { return true; }
+    bool Shutdown() override { return true; }
+    bool AddInstanceToList(cISC4DisasterInstance*) override { return true; }
+    bool RemoveInstanceFromList(cISC4DisasterInstance*) override { return true; }
+    int GetActiveInstanceCount() const override { return 1; }
+    const std::list<cISC4DisasterInstance*>& GetInstances() const override { return none; }
+    std::uint32_t GetID() const override { return id; }
+    bool AttemptDisasterStart() override { return false; }
+    bool AttemptDisasterStart(int, int) override { return false; }
+};
+struct FakeDisaster final : cISC4DisasterInstance {
+    int refs = 1;
+    FakeDisasterManager* manager = nullptr;
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid != kGZIID_cISC4DisasterInstance && iid != kGZIID_cIGZUnknown) return false;
+        *out = static_cast<cISC4DisasterInstance*>(this); AddRef(); return true;
+    }
+    std::uint32_t AddRef() override { return static_cast<std::uint32_t>(++refs); }
+    std::uint32_t Release() override { return static_cast<std::uint32_t>(--refs); }
+    bool Shutdown() override { return true; }
+    cISC4DisasterManager* GetManager() const override { return manager; }
+    std::uint32_t GetID() const override { return 7; }
+    bool GetLocation(int& x, int& z) const override { x = 0; z = 0; return true; }
+    int GetPhase() const override { return 0; }
+};
+
 // ---- the advisor host (cSC4Advisor::Init) ---------------------------------------------------------------
 struct Host final : IAdvisorHost {
     FakeLua lua;
@@ -136,8 +171,11 @@ struct ConcreteHost final : IAdvisorConcreteHost {
     std::map<std::uint32_t, std::int64_t> neighborsInts;
     std::map<std::uint32_t, std::int64_t> residentialInts;
     std::map<std::uint32_t, float> residentialFloats;
-    bool void1IsHolder = false;
-    std::vector<std::uint32_t> holderProperties;
+    std::uint32_t void1Type = 0;                  // the occupant type behind void1 (0: none)
+    std::vector<std::uint32_t> holderProperties;  // its occupant groups
+    bool void1AdviceProperty = true;              // property 0xea3209f8
+    bool hasDisasterLayer = false;
+    std::uint32_t damageBuildings = 0; std::int64_t damageCost = 0; float fireRatio = 0, policeRatio = 0;
     bool developmentLookup = false;
     std::uint32_t developmentType = 0;
     bool civicAllowsLinks = true;
@@ -158,10 +196,15 @@ struct ConcreteHost final : IAdvisorConcreteHost {
     void ResidentialTracts(std::uint32_t, float& best, int& bx, int& bz, float& worst, int& wx, int& wz) override {
         best = tractBest; bx = tractBestX; bz = tractBestZ; worst = tractWorst; wx = tractWorstX; wz = tractWorstZ;
     }
-    bool MessageVoid1IsPropertyHolder(cIGZMessage2*) override { return void1IsHolder; }
-    bool MessageVoid1HasProperty(cIGZMessage2*, std::uint32_t propertyId) override {
-        for (std::uint32_t p : holderProperties) if (p == propertyId) return true;
+    std::uint32_t MessageVoid1OccupantType(cIGZMessage2*) override { return void1Type; }
+    bool MessageVoid1InOccupantGroup(cIGZMessage2*, std::uint32_t group) override {
+        for (std::uint32_t p : holderProperties) if (p == group) return true;
         return false;
+    }
+    bool MessageVoid1PropertyTrue(cIGZMessage2*, std::uint32_t id) override { return id == 0xea3209f8 && void1AdviceProperty; }
+    bool DisasterDamage(std::uint32_t& b, std::int64_t& c, float& f, float& p) override {
+        if (!hasDisasterLayer) return false;
+        b = damageBuildings; c = damageCost; f = fireRatio; p = policeRatio; return true;
     }
     bool BuildingDevelopmentLookup(cIGZMessage2*, std::uint32_t* typeOut) override {
         if (!developmentLookup) return false;
@@ -257,6 +300,25 @@ int main() {
         a->post_self_update(1, 0x5151);
         CHECK(messages.sent.size() == before + 1);
         CHECK(messages.sent.back().type == 0xca8f3db6 && messages.sent.back().data1 == 1 && messages.sent.back().data2 == 0x5151);
+        // Windows 0x00411570: a placed building re-checks its advice only when it is a building occupant whose
+        // property 0xea3209f8 is true and the development simulator knows its type (the key's instance = the advice)
+        concrete.developmentLookup = true;
+        concrete.developmentType = 0x7777;
+        cRZMessage2Standard placed;
+        placed.SetType(0x99ef1142);
+        concrete.void1Type = 0xc772bf98;
+        std::size_t count = messages.sent.size();
+        a->DoMessage(&placed);
+        CHECK(messages.sent.size() == count);                          // a network occupant: nothing
+        concrete.void1Type = 0x278128a0;
+        concrete.void1AdviceProperty = false;
+        a->DoMessage(&placed);
+        CHECK(messages.sent.size() == count);                          // property false: nothing
+        concrete.void1AdviceProperty = true;
+        a->DoMessage(&placed);
+        CHECK(messages.sent.size() == count + 1 && messages.sent.back().data1 == 1 && messages.sent.back().data2 == 0x7777);
+        concrete.developmentLookup = false;
+        concrete.void1Type = 0;
         a->Release();
     }
     {
@@ -315,7 +377,7 @@ int main() {
         CHECK(concrete.globals["g_bond_payments_monthly"] == 1200.0);
         CHECK(concrete.globals["g_nd_income"] == 2500.0 && concrete.globals["g_nd_expense"] == 700.0);
         // DoMessage: a building change sets the deferred flag and posts a self-update.
-        concrete.void1IsHolder = true;
+        concrete.void1Type = 0x278128a0;
         const std::size_t before = messages.sent.size();
         cRZMessage2Standard built;
         built.SetType(0x99ef1142);
@@ -333,7 +395,7 @@ int main() {
         cSC4AdvisorHQ* a = new cSC4AdvisorHQ();
         a->AddRef();
         CHECK(a->Init(1) && a->GroupVectorsInitialized());
-        concrete.void1IsHolder = true;
+        concrete.void1Type = 0x278128a0;
         cRZMessage2Standard built;
         built.SetType(0x99ef1142);
         CHECK(a->DoMessage(&built) && a->DirtyMask() == 1);
@@ -390,7 +452,7 @@ int main() {
         CHECK(a->Init(1) && a->SubscribedToMessages());
         CHECK(AddedCount(messages, 0xea1f0dcd) == 1 && AddedCount(messages, 0xaa552f77) == 1);
         CHECK(AddedCount(messages, 0x69247dc4) == 1 && AddedCount(messages, 0x69247dc5) == 1);
-        concrete.void1IsHolder = true;
+        concrete.void1Type = 0x278128a0;
         cRZMessage2Standard built;
         built.SetType(0x99ef1142);
         CHECK(a->DoMessage(&built) && a->DirtyMask() == 1);
@@ -399,6 +461,74 @@ int main() {
         update.SetType(0xca8f3db6);
         CHECK(a->DoMessage(&update) && a->DirtyMask() == 0);
         CHECK(concrete.statisticsUpdates.size() == 1 && concrete.statisticsUpdates[0] == 0xea19e825);
+        // a network occupant is not the Safety advisor's (buildings only); Utility / Traffic take it
+        concrete.void1Type = 0xc772bf98;
+        CHECK(a->DoMessage(&built) && a->DirtyMask() == 0);
+        concrete.void1Type = 0x278128a0;
+        // strikes, Windows 0x004169e0: on = flag 1 + event with the message's object, off = flag 0 + event without one
+        FakeSubject station;
+        cRZMessage2Standard police;
+        police.SetType(0xa8daf511);
+        police.SetIGZUnknown(&station);
+        concrete.pushedEvents.clear();
+        CHECK(a->DoMessage(&police) && concrete.globals["g_police_strike"] == 1.0);
+        CHECK(concrete.pushedEvents.size() == 1 && concrete.pushedEvents[0].first == 0x6a31a2fe && concrete.pushedEvents[0].second);
+        police.SetType(0xa8daf512);
+        CHECK(a->DoMessage(&police) && concrete.globals["g_police_strike"] == 0.0);
+        CHECK(concrete.pushedEvents.size() == 2 && concrete.pushedEvents[1].first == static_cast<int>(0x8a31a303u) && !concrete.pushedEvents[1].second);
+        cRZMessage2Standard health;
+        health.SetType(0x077accd2);
+        health.SetData2(1);
+        CHECK(a->DoMessage(&health) && concrete.globals["g_health_strike"] == 1.0 && concrete.pushedEvents.back().first == static_cast<int>(0xaa60facau));
+        health.SetData2(0);
+        CHECK(a->DoMessage(&health) && concrete.globals["g_health_strike"] == 0.0 && concrete.pushedEvents.back().first == 0x2a60facf);
+        // a pipe burst at data1, data2 -> event 0x4a31cf15 at that cell
+        cRZMessage2Standard pipe;
+        pipe.SetType(0xea1f0dcd);
+        pipe.SetData1(12);
+        pipe.SetData2(34);
+        CHECK(a->DoMessage(&pipe) && concrete.pushedEvents.back().first == 0x4a31cf15);
+        auto* at = static_cast<FakeSubject*>(concrete.pushedEvents.back().second);
+        CHECK(at && at->hasLocation && at->x == 12.0f && at->z == 34.0f);
+        // a riot began at data2, data3: in progress, riot started, event 0xca1b1e64 ^ the manager id at the cell, then 0xca3c0412
+        FakeDisasterManager riotManager;
+        riotManager.id = 0xca380b06;
+        FakeDisaster riot;
+        riot.manager = &riotManager;
+        cRZMessage2Standard began;
+        began.SetType(0xca1b1e64);
+        began.SetData2(40);
+        began.SetData3(50);
+        began.SetIGZUnknown(&riot);
+        const std::size_t pushed = concrete.pushedEvents.size();
+        const int riotRefs = riot.refs;   // the message holds its own reference
+        CHECK(a->DoMessage(&began) && concrete.globals["g_disasters_in_progress"] == 1.0 && concrete.globals["g_disasters_riot_started"] == 1.0);
+        CHECK(concrete.pushedEvents.size() == pushed + 2);
+        CHECK(concrete.pushedEvents[pushed].first == static_cast<int>(0xca1b1e64u ^ 0xca380b06u));
+        at = static_cast<FakeSubject*>(concrete.pushedEvents[pushed].second);
+        CHECK(at && at->x == 40.0f && at->z == 50.0f);
+        CHECK(concrete.pushedEvents[pushed + 1].first == static_cast<int>(0xca3c0412u));
+        CHECK(riot.refs == riotRefs);   // every reference the advisor took is given back
+        // a volcano (a disaster the game never starts itself) holds the generic events back
+        FakeDisasterManager volcanoManager;
+        volcanoManager.id = 0xc4c90997;
+        riot.manager = &volcanoManager;
+        CHECK(a->DoMessage(&began) && concrete.pushedEvents.back().first == static_cast<int>(0xcc3298dcu ^ 0xc4c90997u));
+        CHECK(a->DoMessage(&pipe) && concrete.pushedEvents.back().first != 0x4a31cf15);   // held back
+        // the disaster ended: the damage record, the riot ended, event 0xaa31a2f7, events no longer held
+        concrete.hasDisasterLayer = true;
+        concrete.damageBuildings = 9;
+        concrete.damageCost = 123456;
+        concrete.policeRatio = 0.25f;
+        concrete.fireRatio = 0.5f;
+        cRZMessage2Standard ended;
+        ended.SetType(0xaa1b2002);
+        CHECK(a->DoMessage(&ended) && concrete.pushedEvents.back().first == static_cast<int>(0xaa31a2f7u));
+        CHECK(concrete.globals["g_disasters_in_progress"] == 0.0 && concrete.globals["g_disasters_damage_building_count"] == 9.0);
+        CHECK(concrete.globals["g_disasters_damage_cost"] == 123456.0);
+        CHECK(concrete.globals["g_disasters_police_dispatch_effectiveness"] == 25.0 && concrete.globals["g_disasters_fire_dispatch_effectiveness"] == 50.0);
+        CHECK(concrete.globals["g_disasters_riot_ended"] == 1.0 && concrete.globals["g_disasters_riot_started"] == 0.0);
+        CHECK(a->DoMessage(&pipe) && concrete.pushedEvents.back().first == 0x4a31cf15);
         CHECK(a->Shutdown() && !a->SubscribedToMessages());
         a->Release();
     }
@@ -437,7 +567,7 @@ int main() {
         CHECK(a->BuildingCount() == 0 && a->ParkCount() == 0 && a->RecreationCount() == 0);
         CHECK(a->GetLandmarkCount(0x55) == 0 && !a->HasLandmark(0x55));
         // a plop (0x99ef1142) with park + landmark properties.
-        concrete.void1IsHolder = true;
+        concrete.void1Type = 0x278128a0;
         concrete.holderProperties = {0x1006, 0x150a};
         concrete.developmentLookup = true;
         concrete.developmentType = 0x55;
@@ -461,7 +591,7 @@ int main() {
         cSC4AdvisorCityPlanning* a = new cSC4AdvisorCityPlanning();
         a->AddRef();
         a->Init(1);
-        concrete.void1IsHolder = true;
+        concrete.void1Type = 0x278128a0;
         concrete.holderProperties = {0x1006, 0x150a};
         concrete.developmentLookup = true;
         concrete.developmentType = 0x55;

@@ -117,15 +117,16 @@ void cSC4DisasterLayer::DisasterHasBegun(cISC4DisasterInstance* instance) {
         StartDamageAssessment();
         if (g_host) g_host->DisableSave();
     }
-    GetMostRecentDisasterLocation(instance, nullptr, nullptr);       // vslot 0x80 (result unused)
+    int x = 0, z = 0;
+    GetMostRecentDisasterLocation(instance, &x, &z);                 // vslot 0x80: the cell the message carries
     cIGZMessageServer2* server = g_host ? g_host->MessageServer() : nullptr;
     if (!server) return;
     auto* message = new cRZMessage2Standard();
     message->AddRef();
     message->SetType(kMessageDisasterBegan);
     message->SetData1(static_cast<std::uint64_t>(ongoing_));
-    message->SetData2(0);
-    message->SetData3(0);
+    message->SetData2(static_cast<std::uint32_t>(x));
+    message->SetData3(static_cast<std::uint32_t>(z));
     message->SetData4(instance->GetID());
     message->SetIGZUnknown(instance);
     server->MessagePost(message, false);

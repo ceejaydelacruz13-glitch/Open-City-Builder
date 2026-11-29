@@ -58,8 +58,8 @@ constexpr std::uint32_t kGZCLSID_cSC4AdvisorUtility = 0xca2c2a2f;       // GetGZ
 constexpr std::uint32_t kGZCLSID_cSC4AdvisorSafety = 0xea19e825;        // GetGZCLSID @ 0x10044b9a2
 
 // The base message types cSC4AdvisorBase subscribes to in Init.
-constexpr std::uint32_t kAdvisorBaseMessageBuildingChanged = 0x99ef1142;   // +1 direction (data: a property holder)
-constexpr std::uint32_t kAdvisorBaseMessageBuildingChanged2 = 0x99ef1143;  // -1 direction
+constexpr std::uint32_t kAdvisorBaseMessageBuildingChanged = 0x99ef1142;   // occupant inserted (void1: the cISC4Occupant)
+constexpr std::uint32_t kAdvisorBaseMessageBuildingChanged2 = 0x99ef1143;  // occupant removed
 constexpr std::uint32_t kAdvisorBaseMessageSelfUpdate = 0xca8f3db6;        // posted by post_self_update
 constexpr std::uint32_t kAdvisorBaseMessageRewardAdviceReeval = 0xea8ae29a;
 constexpr std::uint32_t kAdvisorBaseMessagePostUpdate2 = 0xc2c09554;       // handled as post_self_update(2, 0)
@@ -78,9 +78,12 @@ constexpr std::uint32_t kAdvisorUtilityMessagePowerStrikeOn = 0xca358f85;
 constexpr std::uint32_t kAdvisorUtilityMessagePowerStrikeOff = 0xca358f9c;
 // cSC4AdvisorTraffic's extra message (Init @ 0x100449a6e).
 constexpr std::uint32_t kAdvisorTrafficMessageCarZot = 0x4c04de69;
-// The property holder class id (a message's void1) the advisors read through.
-constexpr std::uint32_t kAdvisorPropertyHolderClassId = 0x278128a0;
-constexpr std::uint32_t kAdvisorUtilityPropertyHolderClassId = 0xc772bf98;
+// The occupant types (occupant vslot 0x1c GetType of a message's void1) the advisors react to: every advisor takes
+// buildings; Utility and Traffic also take network occupants.
+constexpr std::uint32_t kAdvisorOccupantTypeBuilding = 0x278128a0;
+constexpr std::uint32_t kAdvisorOccupantTypeNetwork = 0xc772bf98;
+// The base advisor re-checks a building's advice only when this building property is true.
+constexpr std::uint32_t kAdvisorBuildingAdvicePropertyId = 0xea3209f8;
 // The reward advice class id matched in the 0xea8ae29a re-evaluation walk.
 
 class cSC4AdvisorBase;
@@ -115,12 +118,18 @@ public:
     // SL::spResidentialSim vslot 0x160 / 0x158: the best/worst tract values and their city cells.
     virtual void ResidentialTracts(std::uint32_t vslot, float& bestValue, int& bestX, int& bestZ, float& worstValue,
                                    int& worstX, int& worstZ) = 0;
-    // The property holder behind a message's void1 (class id 0x278128a0 / 0xc772bf98).
-    virtual bool MessageVoid1IsPropertyHolder(cIGZMessage2* message) = 0;
-    virtual bool MessageVoid1HasProperty(cIGZMessage2* message, std::uint32_t propertyId) = 0;   // CheckProperty
-    // SL::spBuildingDevelopmentSim: the occupant object behind the holder's 0x87dda3a9 interface -> its type ->
-    // vslot 0x68 -> the landmark type / advice guid. Answers false when the object or the simulator is absent.
+    // The occupant behind a message's void1: its type (occupant vslot 0x1c), 0 without one.
+    virtual std::uint32_t MessageVoid1OccupantType(cIGZMessage2* message) = 0;
+    virtual bool MessageVoid1InOccupantGroup(cIGZMessage2* message, std::uint32_t group) = 0;   // occupant vslot 0x58
+    // cSCPropertyHelp::GetPropertyValue(occupant vslot 0x18 property holder, id, bool&): false when absent.
+    virtual bool MessageVoid1PropertyTrue(cIGZMessage2* message, std::uint32_t propertyId) = 0;
+    // SL::spBuildingDevelopmentSim vslot 0x34 GetBuildingKeyFromType(the occupant's 0x87dda3a9 interface vslot 0x10
+    // building type, key): the key's instance (the landmark type / advice guid). False when the object, the
+    // simulator or the type is absent.
     virtual bool BuildingDevelopmentLookup(cIGZMessage2* message, std::uint32_t* typeOut) = 0;
+    // City vslot 0x120 disaster layer -> vslot 0x48 the damage record: the buildings destroyed, the total cost and the
+    // fire / police dispatch ratios (+0x48 / +0x4c). False without a layer.
+    virtual bool DisasterDamage(std::uint32_t& buildings, std::int64_t& cost, float& fireDispatch, float& policeDispatch) = 0;
     // SL::spCivicBuildingSim vslot 0x30(data) answers a byte whose bit 1 clears the no-links flag (base DoMessage).
     virtual bool CivicBuildingAllowsLinks(std::uint32_t data) = 0;                   // true when null or (byte & 2) == 0
     // The large simulator-statistics updates (the occupant walks of HQ/Traffic/Safety/Utility, the traffic counters,
@@ -217,7 +226,11 @@ public:
     bool SubscribedToMessages() const { return subscribed_; }   // +0x148
 
 private:
-    bool subscribed_ = false;           // +0x148 (the constructor zeroes it with a 4-byte store)
+    bool subscribed_ = false;           // +0x148 (the constructor zeroes it and the next three with a 4-byte store)
+    bool fireStarted_ = false;          // +0x149 a fire disaster began (the end message reports it ended)
+    bool riotStarted_ = false;          // +0x14a a riot began
+    bool eventsHeld_ = false;           // +0x14b set for fire causes 1, 3, 4 and disasters other than fire / riot / pipe
+                                        //        burst; holds back the generic disaster and pipe-burst events
 };
 
 class cSC4AdvisorTraffic : public cSC4AdvisorBase {

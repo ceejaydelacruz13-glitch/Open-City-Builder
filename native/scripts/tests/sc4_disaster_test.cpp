@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <vector>
 
 #include "gz/CommandParameterSet.h"
 #include "rz/cRZMessage2Standard.h"
@@ -34,8 +35,34 @@ public:
     int intParam = -1, intValue = -1, pointerParam = -1;
 };
 
+// Records what the layer posts (the disaster-began message carries the disaster's cell in data2 / data3).
+struct Posted { std::uint32_t type; std::uint64_t data2, data3; };
+struct FakeServer final : cIGZMessageServer2 {
+    std::vector<Posted> posted;
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return 1; }
+    std::uint32_t Release() override { return 1; }
+    bool MessageSend(cIGZMessage2* m) override { return MessagePost(m, false); }
+    bool MessagePost(cIGZMessage2* m, bool) override {
+        auto* s = static_cast<cIGZMessage2Standard*>(m);
+        posted.push_back(Posted{m->GetType(), s->GetData2(), s->GetData3()});
+        return true;
+    }
+    bool AddNotification(cIGZMessageTarget2*, std::uint32_t) override { return true; }
+    bool RemoveNotification(cIGZMessageTarget2*, std::uint32_t) override { return true; }
+    bool GeneralMessagePostToTarget(cIGZMessage2*, cIGZMessageTarget2*) override { return true; }
+    bool CancelGeneralMessagePostsToTarget(cIGZMessageTarget2*) override { return true; }
+    bool OnTick(std::uint32_t) override { return true; }
+    std::uint32_t GetMessageQueueSize() override { return 0; }
+    void SetAlwaysClearQueueOnTick(bool) override {}
+    std::uint32_t GetRefCount() const override { return 1; }
+    bool CreateMessage(std::uint32_t, std::uint32_t, void**) override { return false; }
+};
+
 class Host final : public IDisasterHost {
 public:
+    FakeServer server;
+    cIGZMessageServer2* MessageServer() override { return &server; }
     cISC4DisasterLayer* layer = nullptr;
     cSC4OccupantManager* occupants = nullptr;
     std::vector<std::uint32_t> commands;
@@ -180,6 +207,13 @@ int main() {
     int ex = 0, ez = 0;
     CHECK(instance->GetLocation(ex, ez) && ex == 10 && ez == 20);
     CHECK(effectManager->GetActiveInstanceCount() == 1);
+    {   // Windows 0x00578fc0: the began message carries the instance's registered cell (here the effect's, 10, 20)
+        host.server.posted.clear();
+        layer->DisasterHasBegun(instance);
+        CHECK(!host.server.posted.empty() && host.server.posted.back().type == kMessageDisasterBegan);
+        CHECK(host.server.posted.back().data2 == 10 && host.server.posted.back().data3 == 20);
+        layer->DisasterHasEnded();   // back to the one disaster running
+    }
     float toward[3] = {32.0f, 0.0f, 48.0f};
     effectManager->AttractDisasterEffect(toward);
     CHECK(instance->GetLocation(ex, ez) && ex == 2 && ez == 3);

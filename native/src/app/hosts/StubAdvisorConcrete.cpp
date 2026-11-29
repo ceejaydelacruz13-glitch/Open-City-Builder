@@ -20,8 +20,10 @@ struct StubAdvisorConcrete final : IAdvisorConcreteHost {
     std::int64_t ResidentialInt(std::uint32_t vslot) override { SC4_UNWIRED("StubAdvisorConcrete::ResidentialInt"); return {}; }
     float ResidentialFloat(std::uint32_t vslot) override { SC4_UNWIRED("StubAdvisorConcrete::ResidentialFloat"); return {}; }
     void ResidentialTracts(std::uint32_t vslot, float& bestValue, int& bestX, int& bestZ, float& worstValue, int& worstX, int& worstZ) override { SC4_UNWIRED("StubAdvisorConcrete::ResidentialTracts"); }
-    bool MessageVoid1IsPropertyHolder(cIGZMessage2* message) override { SC4_UNWIRED("StubAdvisorConcrete::MessageVoid1IsPropertyHolder"); return {}; }
-    bool MessageVoid1HasProperty(cIGZMessage2* message, std::uint32_t propertyId) override { SC4_UNWIRED("StubAdvisorConcrete::MessageVoid1HasProperty"); return {}; }
+    std::uint32_t MessageVoid1OccupantType(cIGZMessage2* message) override { SC4_UNWIRED("StubAdvisorConcrete::MessageVoid1OccupantType"); return {}; }
+    bool MessageVoid1PropertyTrue(cIGZMessage2* message, std::uint32_t propertyId) override { SC4_UNWIRED("StubAdvisorConcrete::MessageVoid1PropertyTrue"); return {}; }
+    bool DisasterDamage(std::uint32_t&, std::int64_t&, float&, float&) override { SC4_UNWIRED("StubAdvisorConcrete::DisasterDamage"); return {}; }
+    bool MessageVoid1InOccupantGroup(cIGZMessage2* message, std::uint32_t propertyId) override { SC4_UNWIRED("StubAdvisorConcrete::MessageVoid1InOccupantGroup"); return {}; }
     bool BuildingDevelopmentLookup(cIGZMessage2* message, std::uint32_t* typeOut) override { SC4_UNWIRED("StubAdvisorConcrete::BuildingDevelopmentLookup"); return {}; }
     bool CivicBuildingAllowsLinks(std::uint32_t data) override { SC4_UNWIRED("StubAdvisorConcrete::CivicBuildingAllowsLinks"); return {}; }
     void UpdateSimulatorStatistics(std::uint32_t advisorClassId) override { SC4_UNWIRED("StubAdvisorConcrete::UpdateSimulatorStatistics"); }
