@@ -1356,6 +1356,11 @@ void cSC4AutomataManager::HandlePostCityInit() {
                 g_host->ReleaseOccupantList(occupants);
             }
             if (filter) filter->Release();
+            if (std::getenv("SC4_CREATEDEBUG")) {
+                std::size_t nonzero = 0;
+                for (const auto& entry : trackedBuildings_) nonzero += entry.second != 0 ? 1 : 0;
+                std::fprintf(stderr, "automata: tracked buildings recounted: %zu groups, %zu with buildings\n", trackedBuildings_.size(), nonzero);
+            }
         }
     }
     UpdateZoomAndRotation();

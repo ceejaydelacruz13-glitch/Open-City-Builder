@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "app/NativeCheats.h"
+#include "sc4/LandfillDeveloper.h"
 #include "app/NativeAnimationTicks.h"
 #include <algorithm>
 #include <cmath>
@@ -295,8 +296,47 @@ public:
         return true;
     }
     // ---- occupants
-    cIGZUnknown* CreateOccupantGroupFilter(const std::vector<std::uint32_t>&) override { return nullptr; }
-    bool EnumerateOccupants(cIGZUnknown*, std::list<IAutomataOccupant*>&) override { return false; }
+    // cSC4OccupantGroupOccupantFilter (i386 0x0007988e): an occupant of any of the groups (occupant vslot 0x58 IsOccupantGroup).
+    cIGZUnknown* CreateOccupantGroupFilter(const std::vector<std::uint32_t>& groups) override {
+        struct GroupFilter final : sc4::cISC4OccupantFilter {
+            explicit GroupFilter(const std::vector<std::uint32_t>& g) : groups(g) {}
+            bool QueryInterface(std::uint32_t, void**) override { return false; }
+            std::uint32_t AddRef() override { return ++refs; }
+            std::uint32_t Release() override {
+                if (--refs != 0) return refs;
+                delete this;
+                return 0;
+            }
+            bool IsOccupantIncluded(cISC4Occupant* occupant) override {
+                if (!occupant) return false;
+                for (std::uint32_t group : groups)
+                    if (occupant->IsOccupantGroup(group)) return true;
+                return false;
+            }
+            bool IsOccupantTypeIncluded(std::uint32_t) override { return true; }
+            bool IsPropertyHolderIncluded(sc4::cISCPropertyHolder*) override { return true; }
+            std::vector<std::uint32_t> groups;
+            std::uint32_t refs = 1;
+        };
+        return new GroupFilter(groups);
+    }
+    // HandlePostCityInit's recount (i386 0x000c8f..): SL::spOccupantManager vslot 0x94 GetOccupantsByBBox(list, no box, no box,
+    // filter, all): every occupant of the city the filter takes, as automata-side views (one reference each).
+    bool EnumerateOccupants(cIGZUnknown* filter, std::list<IAutomataOccupant*>& out) override {
+        auto* occupants = Concrete<cISC4OccupantManager>(CityComponent::OccupantManager);
+        auto* f = filter ? dynamic_cast<sc4::cISC4OccupantFilter*>(filter) : nullptr;
+        if (!occupants || !f) return false;
+        OccupantList found;
+        if (!occupants->GetOccupantsByBBox(found, nullptr, nullptr, f, 0xffffffffu)) return false;
+        for (cISC4Occupant* occupant : found) {
+            IAutomataOccupant* view = occupant ? CityOccupantView(occupant) : nullptr;
+            if (!view) continue;
+            view->AddRef();   // the caller's ReleaseOccupantList gives it back (the view counts on its occupant)
+            out.push_back(view);
+        }
+        occupants->ReleaseOccupantList(found);
+        return true;
+    }
     void ReleaseOccupantList(std::list<IAutomataOccupant*>& list) override { for (IAutomataOccupant* o : list) if (o) o->Release(); list.clear(); }
     // ---- views / rendering
     IAutomataViewUtilities* ViewUtilities() override { return CityRenderer() ? &g_viewUtilities : nullptr; }
@@ -331,8 +371,13 @@ public:
         return CitySimulatorObject() ? &view : nullptr;
     }
     bool VehicleManagerPaused() override { return NativeCurrentInputControlIsPlayerDrive(); }   // the vehicle manager's IsDrivingMode
-    bool LandfillDeveloperPresent() override { return false; }
-    int LandfillSourceBuildingCount() override { return 0; }
+    // GetSourceBuildingCount (i386 0x000be6ec): the garbage trucks' groups 0x1402 / 0x1406 count the landfill tiles
+    // (SL::spLandfillDeveloper vslot 0x2c GetLandfillTileCount).
+    bool LandfillDeveloperPresent() override { return Concrete<cSC4LandfillDeveloper>(CityComponent::LandfillDeveloper) != nullptr; }
+    int LandfillSourceBuildingCount() override {
+        auto* landfill = Concrete<cSC4LandfillDeveloper>(CityComponent::LandfillDeveloper);
+        return landfill ? static_cast<int>(landfill->GetLandfillTileCount()) : 0;
+    }
     bool GetTuningProperties(cISCPropertyHolder** out) override {
         *out = nullptr;
         cISCResExemplar* exemplar = nullptr;
