@@ -1,3 +1,4 @@
+#include "app/NativeZoneDeveloperHost.h"
 #include "app/NativeAudio.h"
 #include "app/NativeAutomata.h"
 
@@ -263,8 +264,10 @@ public:
         cSC4TrafficNetworkMap* map = NetworkMap();
         return map ? map->GetRoadAltitude(x, z) : TerrainHeight(x, z);
     }
-    bool NetworkAt(int, int) override { return false; }
-    bool LotAt(int, int) override { return false; }
+    // cSC4Automaton::MoveTo (i386): an automaton that avoids roads / lots leaves when it lands on a network tile (traffic map
+    // vslot 0x38 SafeGetTileInfoAtCell) or a lot (spLotManager vslot 0x14 GetLot(x, z, false)).
+    bool NetworkAt(int x, int z) override { cSC4TrafficNetworkMap* map = NetworkMap(); return map && map->SafeGetTileInfoAtCell(x, z) != nullptr; }
+    bool LotAt(int x, int z) override { return native::NativeLotAtCell(x, z, false) != nullptr; }
     // traffic network map vslot 0xb0 (Mac i386): a step that would leave the road tiles is pulled back onto them
     void PlaceOnNetwork(const cS3DVector3& from, cS3DVector3& to, std::uint32_t mask) override {
         static const bool off = std::getenv("SC4_NOROADCONSTRAINT") != nullptr;   // A/B switch
