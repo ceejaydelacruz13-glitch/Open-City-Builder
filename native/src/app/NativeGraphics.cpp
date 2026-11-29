@@ -11,53 +11,18 @@ namespace native {
 namespace {
 
 // The recovered hardware engine with its hardware half attached. The original is one object (the SimGL class derives from the
-// engine); the port keeps them as two and ties them here.
-//
-// GAP, not original behaviour: cGZDrawContext::DirectDraw drops the Tesselate fallback (the context's tesselator is not
-// recovered), and the hardware engine answers Tesselate for points and lines. Until it is, those two primitives are drawn here as
-// one-pixel rectangles - the same stop-gap the software engine below needs.
+// engine); the port keeps them as two and ties them here. Points and lines it answers Tesselate for are tesselated by the
+// draw context (cGZDrawContext::TesselateDrawPoint / TesselateLine).
 class HardwareEngine final : public cGZDrawContextRenderToHardware {
 public:
     explicit HardwareEngine(ISimGLDrawServices* services) : simgl_(this, services) { SetHardwareRenderHost(&simgl_); }
 
-    gz::eEngineDrawResult Draw(gz::eDrawingOp op, const float* p, int count) override {
-        const gz::eEngineDrawResult how = cGZDrawContextRenderToHardware::Draw(op, p, count);
-        if (how != gz::eEngineDrawResult::Tesselate) return how;
-        rects_.clear();
-        if (op == gz::eDrawingOp::Point) {
-            for (int i = 0; i < count; ++i) PushPixel(int(std::floor(p[i * 2])), int(std::floor(p[i * 2 + 1])));
-        } else if (op == gz::eDrawingOp::Line) {
-            for (int i = 0; i + 1 < count; i += 2)
-                PushLine(int(std::floor(p[i * 2])), int(std::floor(p[i * 2 + 1])), int(std::floor(p[i * 2 + 2])), int(std::floor(p[i * 2 + 3])));
-        } else {
-            return how;
-        }
-        if (!rects_.empty()) cGZDrawContextRenderToHardware::Draw(gz::eDrawingOp::FillRect, rects_.data(), int(rects_.size() / 2));
-        return gz::eEngineDrawResult::Done;
-    }
-
 private:
-    void PushPixel(int x, int y) {
-        rects_.push_back(float(x)); rects_.push_back(float(y)); rects_.push_back(float(x + 1)); rects_.push_back(float(y + 1));
-    }
-    void PushLine(int x0, int y0, int x1, int y1) {
-        const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-        int err = dx + dy;
-        for (;;) {
-            PushPixel(x0, y0);
-            if (x0 == x1 && y0 == y1) break;
-            const int e2 = 2 * err;
-            if (e2 >= dy) { err += dy; x0 += sx; }
-            if (e2 <= dx) { err += dx; y0 += sy; }
-        }
-    }
     cGZDrawContextRenderToSimGL simgl_;
-    std::vector<float> rects_;
 };
 
-// The software engine for private buffers. Same GAP as above: the context's Rasterize fallback is not recovered, and the
-// software engine answers Rasterize for every non-antialiased primitive, so rectangles, points and lines are turned into spans
-// here and handed to DrawPreclippedSpanList.
+// The software engine for private buffers: every non-antialiased primitive it answers Rasterize for is turned into spans by the
+// draw context (cGZDrawContext::Rasterize*) and comes back through DrawPreclippedSpanList.
 class SoftwareEngine final : public gz::cIGZDrawEngine {
 public:
     explicit SoftwareEngine(cGZDrawContextRenderToBuffer* inner) : inner_(inner) {}
@@ -68,7 +33,7 @@ public:
     bool Init(gz::IDrawTargetBuffer* t) override { return inner_->Init(t); }
     void Shutdown() override { inner_->Shutdown(); }
     void GetCanvasArea(cRZRect& o) override { inner_->GetCanvasArea(o); }
-    void SetClipRect(const cRZRect& c) override { clip_ = c; inner_->SetClipRect(c); }
+    void SetClipRect(const cRZRect& c) override { inner_->SetClipRect(c); }
     void SetColorTable(int a, int b, const std::uint32_t* c) override { inner_->SetColorTable(a, b, c); }
     void SetAlphaBlend(int b) override { inner_->SetAlphaBlend(b); }
     void SetBltModulate(bool o) override { inner_->SetBltModulate(o); }
@@ -85,47 +50,11 @@ public:
     void UnlockTarget() override { inner_->UnlockTarget(); }
     void DrawPreclippedSpanList(const std::uint32_t* s, int c) override { inner_->DrawPreclippedSpanList(s, c); }
 
-    gz::eEngineDrawResult Draw(gz::eDrawingOp op, const float* p, int count) override {
-        const gz::eEngineDrawResult how = inner_->Draw(op, p, count);
-        if (how != gz::eEngineDrawResult::Rasterize) return how;
-        spans_.clear();
-        switch (op) {
-        case gz::eDrawingOp::FillRect:
-            Rect(int(std::lround(p[0])), int(std::lround(p[1])), int(std::lround(p[2])), int(std::lround(p[3])));
-            break;
-        case gz::eDrawingOp::Point:
-            for (int i = 0; i < count; ++i) Rect(int(std::floor(p[i * 2])), int(std::floor(p[i * 2 + 1])), int(std::floor(p[i * 2])) + 1, int(std::floor(p[i * 2 + 1])) + 1);
-            break;
-        case gz::eDrawingOp::Line:
-            for (int i = 0; i + 1 < count; i += 2) Line(int(std::floor(p[i * 2])), int(std::floor(p[i * 2 + 1])), int(std::floor(p[i * 2 + 2])), int(std::floor(p[i * 2 + 3])));
-            break;
-        default: break;
-        }
-        if (!spans_.empty()) inner_->DrawPreclippedSpanList(spans_.data(), int(spans_.size() / 2));
-        return gz::eEngineDrawResult::Done;
-    }
+    gz::eEngineDrawResult Draw(gz::eDrawingOp op, const float* p, int count) override { return inner_->Draw(op, p, count); }
 
 private:
-    void Rect(int l, int t, int r, int b) {
-        l = std::max(l, clip_.left); r = std::min(r, clip_.right); t = std::max(t, clip_.top); b = std::min(b, clip_.bottom);
-        if (l >= r || t >= b) return;
-        for (int y = t; y < b; ++y) { spans_.push_back(std::uint32_t(y) << 16 | std::uint32_t(l)); spans_.push_back(std::uint32_t(y) << 16 | std::uint32_t(r)); }
-    }
-    void Line(int x0, int y0, int x1, int y1) {
-        const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-        int err = dx + dy;
-        for (;;) {
-            Rect(x0, y0, x0 + 1, y0 + 1);
-            if (x0 == x1 && y0 == y1) break;
-            const int e2 = 2 * err;
-            if (e2 >= dy) { err += dy; x0 += sx; }
-            if (e2 <= dx) { err += dx; y0 += sy; }
-        }
-    }
     cGZDrawContextRenderToBuffer* inner_;
     std::uint32_t refs_ = 1;
-    cRZRect clip_{};
-    std::vector<std::uint32_t> spans_;
 };
 
 // The screen buffer's pixels (its context asks for the engine lazily, when it first needs a target, so the choice is made by

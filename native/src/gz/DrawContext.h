@@ -192,9 +192,40 @@ private:
     struct cTransform { float x, y; cRZRect clip; };            // 0x18 bytes
     struct cState { bool antialias, modulate; int alphaBlend; float thickness; int thicknessPixels; };   // 0x10 bytes
 
-    // The engine answers 1 / 2 when it wants the context to tesselate / rasterize the primitive itself; those
-    // software fallbacks are not recovered, so such primitives are dropped here.
+    // The engine answers 1 / 2 when it wants the context to tesselate / rasterize the primitive itself (Mac i386
+    // 0x0045c3dc..0x0045f998): tesselation turns it into quads / triangles / polygons drawn again through
+    // DrawNoTransform, rasterization into preclipped spans (y << 16 | x pairs) handed to the engine.
     void DirectDraw(eDrawingOp op, const float* points, int count);
+    void DirectDrawPoint(const float* points, int count);
+    void DirectDrawLine(const float* points, int count);
+    void DirectDrawCubicBezier(const float* points, int count);
+    void DirectFillRect(const float* points, int count);
+    void DirectDrawEllipse(const float* points, int count);
+    void DirectFillEllipse(const float* points, int count);
+    void DirectFillTri(const float* points, int count);
+    void DirectFillQuad(const float* points, int count);
+    void DirectFillPolygon(const float* points, int count);
+    void TesselateDrawPoint(const float* points, int count);
+    void TesselateLineAdd(const float* segment);
+    void TesselateLine(const float* points, int count);
+    void TesselateCubicBezier(const float* points, int count);
+    void TesselateFillRect(const float* points, int count);
+    void TesselateEllipse(const float* points, int count);
+    void TesselateFillEllipse(const float* points, int count);
+    void TesselateFillQuad(const float* points, int count);
+    void TesselateFillPolygon(const float* points, int count);
+    void RasterizeDrawPoint(const float* points, int count);
+    void RasterizeLineFixedPt(std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1);
+    void RasterizeLine(const float* points, int count);
+    void RasterizeCubicBezier(const float* points, int count);
+    void RasterizeFillRect(const float* points, int count);
+    void RasterizeEllipse(const float* points, int count);
+    void RasterizeFillEllipse(const float* points, int count);
+    void RasterizeFillTri(const float* points, int count);
+    void RasterizeFillQuad(const float* points, int count);
+    void RasterizeFillPolygon(const float* points, int count);
+    void AddPolygonSpans(const float* points, int count);   // the shared span loop of the three polygon rasterizers
+    void FlushSpans();
 
     std::uint32_t colors_[4] = {};          // +8
     std::uint32_t nativeColors_[4] = {};    // +0x18
