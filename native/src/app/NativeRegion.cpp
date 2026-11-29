@@ -186,8 +186,10 @@ public:
     bool ReadStringRecord(cIGZPersistDBSegment* segment, std::uint32_t group, std::uint32_t instance, cIGZString& out) override {
         return segment && sc4::SC4ReadStringRecord(segment, group, instance, out);
     }
-    // SC4LoadString: an unestablished city takes the default city name (cSC4RegionalCity::Read)
-    bool LoadString(std::uint32_t group, std::uint32_t instance, cIGZString& out) override { return LoadLocalizedString(group, instance, out); }
+    // SC4LoadString (the default name of an unestablished city, cSC4RegionalCity::Read). Not answered: the original then reads the
+    // name record by UI language (RZ::LM vslot 0x38), and with language 0 here the default would replace the saved names
+    // (the tutorial cities became "New City", s103 gate). Open in AUDIT-UPSTREAM with UILanguage.
+    bool LoadString(std::uint32_t, std::uint32_t, cIGZString&) override { return false; }
     void CityName(const cISC4City* city, cIGZString& out) override { if (auto* live = LiveCity(city)) live->GetCityName(out); else out.AssignFromCString(""); }
     void CityMayorName(const cISC4City* city, cIGZString& out) override { if (auto* live = LiveCity(city)) live->GetMayorName(out); else out.AssignFromCString(""); }
     void SetCityName(cISC4City* city, const cIGZString& name) override { if (auto* live = LiveCity(city)) live->SetCityName(name); }
