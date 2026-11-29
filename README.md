@@ -52,40 +52,20 @@ native/scripts/build_linux_game.sh          # incremental; installs bin/open-cit
 bin/open-city-builder /path/to/game/folder   # the install folder: its .dat files, Fonts/, Regions/ ...
 ```
 
-`native/scripts/build_linux_game.sh debug` builds with AddressSanitizer. `native/scripts/run_tests.sh` builds and
-runs every unit test (about three minutes; `run_tests.sh NAME...` runs some).
+## Documentation
 
-## How it works
-
-The native game is a C++20 decompilation: each function of the original is transcribed into readable C++ with the
-address it came from in a comment. The original's object layouts, quirks and bugs are kept. Where the original
-reached into its Windows or Mac platform layer, a small native host stands in: SDL3 for the window, input and audio,
-and OpenGL 3.3 for drawing.
-
-Every ported piece has a unit test, built with AddressSanitizer, UndefinedBehaviorSanitizer and leak detection: a
-leak fails its test like a wrong value. Scripted runs of the real game check it against the original's own saved
-cities. Where behavior is in doubt, the original is the
-reference.
+Architecture, graphics settings, the keyboard map, testing, the roadmap and the modding plans are in the
+[wiki](https://github.com/codingncaffeine/Open-City-Builder/wiki).
 
 ## Layout
 
-- `native/`: the playable native build. It is built on [DeSCAi4](https://github.com/CadenKalez/DeSCAi4) by
-  CadenKalez and contributors, a C++20 decompilation of the later Mac release (GPLv3). Starting from their work let
-  this project move much faster than it could have alone; we're grateful for it. DeSCAi4 recovered most of the
-  game's code and could boot it, but did not play: nothing ran the game loop with a renderer. Everything that makes
-  it play is ours: the Linux host (window, input, sound, OpenGL drawing), the game loop, and the systems, screens and
-  fixes ported since. Their README is kept as `native/UPSTREAM-README.md`.
-- `src/`, `hook/`, `tools/`: the first route, a byte-exact rewrite of the PC release that a loader swapped into the
-  original program. It was retired in favor of playability; the compare and inventory tools are still used.
+- `native/`: the playable native build, on top of [DeSCAi4](https://github.com/CadenKalez/DeSCAi4) by
+  CadenKalez and contributors (GPLv3). See [native/README.md](native/README.md).
+- `src/`, `hook/`, `tools/`: the first route, a byte-exact rewrite of the PC release, since retired; the compare and
+  inventory tools are still used.
 - `third_party/`: the open-source libraries the original was built with (STLport 4.6, Lua 5.0.2), each under its own
   license.
 
 ## License
 
 GNU General Public License v3.0 (see `LICENSE`), as `native/` is GPLv3.
-
-## Roadmap
-
-Finish the simulation → the remaining screens → a Linux release (tarball and AUR) and a Windows build → modding
-(your own buildings and props from open formats, game rules as text, a mod manager) → our own content set, so the
-game runs without the original data → a web build.
