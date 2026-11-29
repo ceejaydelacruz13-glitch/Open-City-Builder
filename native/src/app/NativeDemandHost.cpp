@@ -15,7 +15,9 @@
 #include <memory>
 
 #include "app/NativeBuildingDevelopment.h"
+#include "app/NativeBoot.h"
 #include "app/NativeCity.h"
+#include "sc4/App.h"
 #include "app/NativeGrowthDevelopers.h"
 #include "gz/cGZPersistResourceManager.h"
 #include "gz/cIGZPersistResourceKeyList.h"
@@ -219,7 +221,12 @@ public:
     }
     void HistoryRecord(std::uint32_t series, std::int32_t value) override { if (cSC4HistoryWarehouse* history = History()) history->RecordHistoryData(series, value); }
     void HistoryQueueLength(std::uint32_t series, std::uint32_t length) override { if (cSC4HistoryWarehouse* history = History()) history->SetHistoryDataQueueLength(series, length); }
-    float NationDemandModifier(std::uint32_t) override { return 0.0f; }
+    // UpdateTaxAndEconomyModifiers (i386 0x00191b66): SL::spSC4 GetNation -> vslot 0x40 GetEconomyModifier(demand type).
+    float NationDemandModifier(std::uint32_t type) override {
+        cSC4App* app = BootApplication();
+        cISC4Nation* nation = app ? app->GetNation() : nullptr;
+        return nation ? nation->GetEconomyModifier(type) : 0.0f;
+    }
     float OrdinanceFactor(std::uint32_t, std::uint32_t) override { return 1.0f; }
     void AllConnections(std::vector<IDemandConnection*>& out) override { out.clear(); }
     void ConnectionsOfType(std::uint32_t, std::vector<IDemandConnection*>& out) override { out.clear(); }

@@ -381,33 +381,71 @@ public:
 
 // ---- cSC4Nation -----------------------------------------------------------------------------------------------------------
 class NationHost final : public INationHost {
+    static sc4::cSC4Simulator* CitySimulator() {
+        sc4::cSC4City* city = HostCity();
+        cIGZUnknown* object = city ? city->GetComponent(sc4::CityComponent::Simulator) : nullptr;
+        void* raw = nullptr;
+        if (!object || !object->QueryInterface(0x8695664e, &raw) || !raw) return nullptr;
+        auto* simulator = static_cast<sc4::cSC4Simulator*>(static_cast<sc4::cISC4Simulator*>(raw));
+        simulator->Release();   // the city keeps it
+        return simulator;
+    }
 public:
     bool ApplicationPresent() override { return g_app != nullptr; }
     void RegionsDirectory(cIGZString& out) override { g_app->GetRegionsDirectory(out); }
     std::uint8_t* Preferences() override { return g_app->GetPreferences(); }
     bool IsRunFirstTimeAfterInstall() override { return false; }
     int TutorialLanguageIndex() override { return 0; }
-    void TutorialRegionDirectoryNames(std::list<cRZString>&) override {}
+    // cSC4TutorialRegistry::GetRegionDirNames (i386 0x004525c0): every region directory the registry lists.
+    void TutorialRegionDirectoryNames(std::list<cRZString>& out) override {
+        if (sc4::cSC4TutorialRegistry* registry = native::TutorialRegistry())
+            for (const auto& entry : registry->Items()) out.emplace_back(entry.first.c_str());
+    }
     cRZString TutorialRegionDefaultDirName(int id) override {   // the tutorial registry's default region (a first start opens it)
         sc4::cSC4TutorialRegistry* registry = native::TutorialRegistry();
         return cRZString(registry ? registry->GetTutorialRegionDefaultDirName(id).c_str() : "");
     }
-    void TutorialItems(std::list<NationTutorialItem>&, cISC4Region*) override {}
+    // cSC4TutorialRegistry::GetItems (i386 0x0045262c): the region's items by its lower-cased directory name (every item
+    // without a region).
+    void TutorialItems(std::list<NationTutorialItem>& out, cISC4Region* region) override {
+        sc4::cSC4TutorialRegistry* registry = native::TutorialRegistry();
+        if (!registry) return;
+        const auto add = [&](const std::list<sc4::cSC4TutorialRegistry::Item>& items) {
+            for (const auto& item : items) { NationTutorialItem entry; entry.guid = item.guid; out.push_back(entry); }
+        };
+        if (!region) {
+            for (const auto& entry : registry->Items()) add(entry.second);
+            return;
+        }
+        const cIGZString* name = region->GetDirectoryName();
+        cRZString lower(name ? name->ToChar() : "");
+        lower.MakeLower();
+        auto it = registry->Items().find(lower.ToChar());
+        if (it != registry->Items().end()) add(it->second);
+    }
     void SetTutorialActive(std::int32_t guid, bool active) override { native::SetTutorialActive(guid, active); }
     bool IsRegionScreenCurrent() override { return g_callbacks.isRegionScreenCurrent && g_callbacks.isRegionScreenCurrent(); }
     void DestroyCurrentScreen() override { if (g_callbacks.destroyCurrentScreen) g_callbacks.destroyCurrentScreen(); }
     void CreateRegionScreen() override { if (g_callbacks.createRegionScreen) g_callbacks.createRegionScreen(); }
-    void SimStartDate(cIGZDate&) override {}
-    cIGZDate* SimDate() override { return nullptr; }
-    bool CityPresent() override { return false; }
-    int CityDifficultyLevel() override { return 0; }
+    // cSC4Nation::GetEconomyModifier (i386 0x001e25ae): the simulator's start date and current date give the months the
+    // economy curve reads, and a present city adds the tunable of its difficulty level.
+    void SimStartDate(cIGZDate& out) override { sc4::cSC4Simulator::GetSimStartDateStatic(out); }
+    cIGZDate* SimDate() override {
+        sc4::cSC4Simulator* simulator = CitySimulator();
+        return simulator ? const_cast<cGZDate*>(&simulator->GetSimDate()) : nullptr;
+    }
+    bool CityPresent() override { return HostCity() != nullptr; }
+    int CityDifficultyLevel() override { sc4::cSC4City* city = HostCity(); return city ? static_cast<int>(city->GetDifficultyLevel()) : 0; }
     sc4::cISCPropertyHolder* LoadExemplar(const cGZPersistResourceKey&) override { return nullptr; }
     void ReleaseExemplar(sc4::cISCPropertyHolder*) override {}
     void AddNotification(cIGZMessageTarget2* target, std::uint32_t message) override { if (SL::spMS2) SL::spMS2->AddNotification(target, message); }
     void RemoveNotification(cIGZMessageTarget2* target, std::uint32_t message) override { if (SL::spMS2) SL::spMS2->RemoveNotification(target, message); }
     void DataDirectory(cIGZString& out) override { out.AssignFromCString(g_callbacks.dataDirectory.c_str()); }
     bool LanguageDirectoryName(cIGZString&, std::uint32_t) override { return false; }
-    int ReadBinaryRecord(const cGZPersistResourceKey&, const cIGZString&) override { return -1; }
+    // SC4ReadBinaryRecord(key, path): the tutorial city record copied out of the game's data to `path`; -1 when missing.
+    int ReadBinaryRecord(const cGZPersistResourceKey& key, const cIGZString& path) override {
+        return static_cast<int>(sc4::SC4ReadBinaryRecord(key, path));
+    }
     bool ReadRegionalCity(const cIGZString& path, cISC4RegionalCity*& out) override { return ReadRegionalCityFile(path, out); }
     void CityPosition(cISC4RegionalCity* city, int& x, int& z) override { Concrete(city)->GetPosition(x, z); }
     void SetCitySaveFilePath(cISC4RegionalCity* city, const cIGZString& path) override { Concrete(city)->SetCitySaveFilePath(path); }
