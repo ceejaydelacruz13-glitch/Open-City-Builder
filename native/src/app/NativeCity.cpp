@@ -1,3 +1,5 @@
+#include "rz/LanguageManager.h"
+#include "gz/RZServices.h"
 #include "sc4/SC4Utilities.h"
 #include <filesystem>
 // Loading a city file in the native application (see NativeCity.h). The factory and city host are the ones the city probe
@@ -74,7 +76,12 @@ void SaveObliteratedFlora(cIGZPersistDBSegment* segment) {
 
 struct CityHost final : sc4::ICityHost {
     std::uint32_t CreateCitySerialNumber() override { return sc4::SC4CreateCitySerialNumber(); }
-    void GetCurrentLanguageAndCountry(int& language, int& country) override { language = 0; country = 0; }
+    // RZ::LM() GetCurrentLanguage / GetCurrentCountry: the language and country a new city records as its original ones
+    void GetCurrentLanguageAndCountry(int& language, int& country) override {
+        cIGZLanguageManager* lm = RZ::LM();
+        language = lm ? static_cast<int>(lm->GetCurrentLanguage()) : 1;
+        country = lm ? static_cast<int>(lm->GetCurrentCountry()) : 0x36;
+    }
     // A component the city file did not carry: the class's GZCOM creator, asked for the interface the city keeps it as
     // (cSC4City::CreateCityComponents -> GZCOM()->CreateInstance(classId, iid)).
     cIGZUnknown* CreateComponent(std::uint32_t classId, std::uint32_t iid) override;

@@ -1,3 +1,5 @@
+#include "rz/LanguageManager.h"
+#include "gz/RZServices.h"
 #include "app/NativeHeightField.h"
 #include "app/NativeSnapshot.h"
 #include "app/NativeRegionScreen.h"
@@ -182,14 +184,13 @@ public:
         ActiveRegionSavePathForCity(cityName, serial, out);
     }
     int TutorialGUIDFromStoredValue(int value) override { return value; }
-    int UILanguage() override { return 0; }
+    // RZ::LM() vslot 0x38 GetCurrentLanguage: the instance of the saved name records (1 = English; the saves hold 1..0x23)
+    int UILanguage() override { cIGZLanguageManager* lm = RZ::LM(); return lm ? static_cast<int>(lm->GetCurrentLanguage()) : 1; }
     bool ReadStringRecord(cIGZPersistDBSegment* segment, std::uint32_t group, std::uint32_t instance, cIGZString& out) override {
         return segment && sc4::SC4ReadStringRecord(segment, group, instance, out);
     }
-    // SC4LoadString (the default name of an unestablished city, cSC4RegionalCity::Read). Not answered: the original then reads the
-    // name record by UI language (RZ::LM vslot 0x38), and with language 0 here the default would replace the saved names
-    // (the tutorial cities became "New City", s103 gate). Open in AUDIT-UPSTREAM with UILanguage.
-    bool LoadString(std::uint32_t, std::uint32_t, cIGZString&) override { return false; }
+    // SC4LoadString: an unestablished city's default name, which the name record of the UI language then replaces (cSC4RegionalCity::Read)
+    bool LoadString(std::uint32_t group, std::uint32_t instance, cIGZString& out) override { return LoadLocalizedString(group, instance, out); }
     void CityName(const cISC4City* city, cIGZString& out) override { if (auto* live = LiveCity(city)) live->GetCityName(out); else out.AssignFromCString(""); }
     void CityMayorName(const cISC4City* city, cIGZString& out) override { if (auto* live = LiveCity(city)) live->GetMayorName(out); else out.AssignFromCString(""); }
     void SetCityName(cISC4City* city, const cIGZString& name) override { if (auto* live = LiveCity(city)) live->SetCityName(name); }
