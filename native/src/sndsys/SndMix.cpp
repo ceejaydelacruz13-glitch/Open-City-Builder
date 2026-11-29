@@ -31,11 +31,6 @@ namespace {
 float F(std::uint32_t bits) { return std::bit_cast<float>(bits); }
 std::uint32_t Outputs() { return rd8(g_sndmix + 5); }
 Addr MixVoice(std::int32_t v) { return static_cast<Addr>(v) * 0x50 + rd32(g_sndmix + 0x1f8); }
-void Unwired(const char* what) {
-    (void)what;
-    static platform::UnwiredSite site{"sndsys: a mixer filter the shipped data was not seen to use (low / high pass, time stretch, reverb)", __FILE__, __LINE__};
-    platform::ReportUnwired(site);
-}
 }  // namespace
 
 // _MIX_reset @ 0x0059500e
@@ -241,7 +236,7 @@ void _MIX_playinit(std::int32_t voice, std::int32_t codec, std::int32_t whole, A
         wr32(v + 0x34, rd32(params + 0x24));
         _SFILTER_add(v + 0x30, state);
     }
-    if (stretch != 0) Unwired("_MIX_playinit time stretch (SFILTER_timestretchinit)");
+    if (stretch != 0) SC4_UNWIRED("sndsys: _MIX_playinit time stretch (SFILTER_timestretchinit)");
     wr8(v, 1);
 }
 
@@ -283,7 +278,7 @@ void _MIX_stop(std::int32_t voice) {
 void MIXI_stop(std::int32_t voice) {
     _MIX_stop(voice);
     if (rd32(g_sndmix + 8) == code::SNDVOICEI_free) SNDVOICEI_free(voice);
-    else Unwired("MIXI_stop callback");
+    else SC4_UNWIRED("sndsys: MIXI_stop callback");
 }
 
 // _SNDMIX_setdrygain(int, int, float) @ 0x0059562c / _SNDMIX_setwetgain @ 0x00595660 (an output in mode 2 gets 1.5x)
@@ -324,7 +319,182 @@ void _MIX_setpitch(std::int32_t voice, std::int32_t step) {
 // _MIX_settimemult(int, int) @ 0x00599524
 void _MIX_settimemult(std::int32_t voice, std::int32_t) {
     if (rd32(MixVoice(voice) + 0x3c) == 0) return;
-    Unwired("SFILTER_timestretchsetratio");
+    SC4_UNWIRED("sndsys: SFILTER_timestretchsetratio");
+}
+
+// --- Voice and master filters (i386 0x00592a84..0x00592bab, 0x00593a44..0x00593f3c, 0x0059425c..0x00594332,
+// 0x00596aa0 / 0x00596c9c) ---
+//
+// LPFRCSTATE (0x28): the filter header, +0x1c the last output, +0x20 its weight, +0x24 the input's weight.
+// HPFSTATE (0x58): the header, +0x1c SNDFIRSTATE: +0 .. +0x1c the last eight inputs (newest first), +0x20 .. +0x30 the
+// five coefficients (outer tap first, +0x30 the centre), +0x34 / +0x38 the band edges (fractions of Nyquist).
+
+// SNDI_sin(float) @ 0x00596aa0 / SNDI_cos(float) @ 0x00596c9c: Taylor series after taking 2 pi off while above it.
+float SNDI_sin(float x) {
+    const float twoPi = F(0x40c90fdb);
+    while (x > twoPi) x -= twoPi;
+    const float x2 = x * x;
+    const float x3 = x2 * x;
+    const float x5 = x2 * x3;
+    const float x7 = x2 * x5;
+    const float x9 = x2 * x7;
+    const float x11 = x2 * x9;
+    float r = x3 * F(0xbe2aaaab) + x;
+    r += x5 * F(0x3c088885);
+    r += x7 * F(0xb9500d01);
+    r += x9 * F(0x3638ef1d);
+    r += x11 * F(0xb2d7322b);
+    r += x2 * x11 * F(0x2f309211);
+    return r;
+}
+float SNDI_cos(float x) {
+    const float twoPi = F(0x40c90fdb);
+    while (x > twoPi) x -= twoPi;
+    const float y = x * x;
+    const float y2 = y * y;
+    const float y3 = y * y2;
+    const float y4 = y2 * y2;
+    float r = y * F(0xbf000000) + F(0x3f800000);
+    r += y2 * F(0x3d2aaaab);
+    r += y3 * F(0xbab60b61);
+    r += y4 * F(0x37d00d01);
+    r += y * y4 * F(0xb493f27e);
+    r += y3 * y3 * F(0x310f76c8);
+    return r;
+}
+
+// SFILTER_createLPFRC(LPFRCSTATE*) @ 0x00592b00
+std::int32_t SFILTER_createLPFRC(Addr f) {
+    wr32(f + 8, 0);
+    wr32(f + 0xc, 0);
+    wr32(f + 0x10, 0);
+    wr32(f + 0x14, 0);
+    wr8(f + 0x1b, 0);
+    wr32(f + 4, 0);
+    wr32(f, code::SFILTER_lpfRC);
+    wr32(f + 0x1c, 0);
+    return 0;
+}
+
+// SFILTER_modifyLPFRC(LPFRCSTATE*, int* {cutoff << 8, rate << 8, gain << 8}) @ 0x00592b46
+void SFILTER_modifyLPFRC(Addr f, std::int32_t cutoff, std::int32_t rate, std::int32_t gain) {
+    const float k = (static_cast<float>(cutoff) + static_cast<float>(cutoff)) / static_cast<float>(rate);
+    wrf(f + 0x24, k);
+    wrf(f + 0x20, F(0x3f800000) - k);
+    const float g = static_cast<float>(gain) * F(0x3b800000);   // 1 / 256
+    wrf(f + 0x24, g * rdf(f + 0x24));
+    wrf(f + 0x20, g * rdf(f + 0x20));
+}
+
+// SFILTER_lpfRC(void*, int, void*, void*, int) @ 0x00592a84: the upstream filter (if any) fills `in`, then a one-pole low
+// pass over all the frames asked for.
+std::int32_t SFILTER_lpfRC(Addr self, std::int32_t frames, Addr in, Addr out, std::int32_t) {
+    const Addr up = rd32(self + 8);
+    if (up != 0) {
+        const std::int32_t got = CallFilterProcess(rd32(up), up, frames, out, in, rd8(self + 0x1a));
+        if (got < 1) return got;
+    }
+    for (std::int32_t i = 0; i < frames; ++i) {
+        const float y = rdf(self + 0x1c) * rdf(self + 0x20) + rdf(self + 0x24) * rdf(in + static_cast<Addr>(i) * 4);
+        wrf(self + 0x1c, y);
+        wrf(out + static_cast<Addr>(i) * 4, y);
+    }
+    return frames;
+}
+
+// SNDI_fir8init(SNDFIRSTATE*) @ 0x0059425c
+void SNDI_fir8init(Addr fir) {
+    for (Addr i = 0; i != 0x20; i += 4) wr32(fir + i, 0);
+}
+
+// calcFIRCoeffs(SNDFIRSTATE*, int kind) @ 0x00593a44: a nine-tap symmetric windowed-sinc (Hamming) filter; kind 2 low
+// pass (edge +0x38), 3 high pass (edge +0x34, at most 0.8), 4 band pass (+0x34 .. +0x38). Normalized to unity gain at
+// DC (low / band) or Nyquist (high).
+void calcFIRCoeffs(Addr fir, std::int32_t kind) {
+    const float pi = F(0x40490fdb);
+    if (static_cast<std::uint32_t>(kind - 3) < 2 && rdf(fir + 0x34) > F(0x3f4ccccd)) wrf(fir + 0x34, F(0x3f4ccccd));
+    if (kind == 3 || kind == 2) {
+        const Addr edge = kind == 3 ? fir + 0x34 : fir + 0x38;
+        wr32(fir + 0x30, rd32(edge));
+        for (std::int32_t i = 1; i != 5; ++i) {
+            const float t = static_cast<float>(i) * pi;
+            const float s = SNDI_sin(t * rdf(edge));
+            wrf(fir + 0x2c - static_cast<Addr>(i - 1) * 4, s / t);
+        }
+    } else if (kind == 4) {
+        wrf(fir + 0x30, rdf(fir + 0x38) - rdf(fir + 0x34));
+        for (std::int32_t i = 1; i != 5; ++i) {
+            const float t = static_cast<float>(i) * pi;
+            const float s = SNDI_sin((rdf(fir + 0x38) - rdf(fir + 0x34)) * F(0x3f000000) * t);
+            const float c = SNDI_cos((rdf(fir + 0x38) + rdf(fir + 0x34)) * F(0x3f000000) * t);
+            wrf(fir + 0x2c - static_cast<Addr>(i - 1) * 4, ((s + s) * c) / t);
+        }
+    }
+    float sum = 0.0f;
+    for (std::uint32_t u = 0; u != 5; ++u) {
+        const Addr c = fir + 0x20 + u * 4;
+        if (kind == 2 || kind == 4) {
+            const float v = rdf(c);
+            const float w = (SNDI_cos(static_cast<float>(static_cast<std::int32_t>(u)) * F(0x3f490fdb)) * F(0xbeeb851f) + F(0x3f0a3d71)) * v;
+            wrf(c, w);
+            sum += w;
+        } else if (kind == 3) {
+            const float v = rdf(c);
+            const float w = -(SNDI_cos(static_cast<float>(static_cast<std::int32_t>(u)) * F(0x3f490fdb)) * F(0xbeeb851f) + F(0x3f0a3d71)) * v;
+            wrf(c, w);
+            if ((u & 1) == 0) sum += w;
+            else sum -= w;
+        }
+    }
+    if (kind == 3) {
+        wrf(fir + 0x30, rdf(fir + 0x30) + F(0x3f800000));
+        sum += F(0x3f800000);
+    }
+    float norm = (sum + sum) - rdf(fir + 0x30);
+    if (norm < 0.0f) norm = -norm;
+    for (Addr i = 0; i != 0x14; i += 4) wrf(fir + 0x20 + i, rdf(fir + 0x20 + i) / norm);
+}
+
+// SNDI_fir8(SNDFIRSTATE*, int, void*, void*) @ 0x0059427e
+void SNDI_fir8(Addr fir, std::int32_t frames, Addr in, Addr out) {
+    for (std::int32_t i = 0; i < frames; ++i) {
+        const float x = rdf(in + static_cast<Addr>(i) * 4);
+        float y = (x + rdf(fir + 0x1c)) * rdf(fir + 0x20);
+        y += (rdf(fir) + rdf(fir + 0x18)) * rdf(fir + 0x24);
+        y += (rdf(fir + 4) + rdf(fir + 0x14)) * rdf(fir + 0x28);
+        y += (rdf(fir + 8) + rdf(fir + 0x10)) * rdf(fir + 0x2c);
+        y += rdf(fir + 0x30) * rdf(fir + 0xc);
+        wrf(out + static_cast<Addr>(i) * 4, y);
+        for (Addr k = 0x1c; k != 0; k -= 4) wr32(fir + k, rd32(fir + k - 4));
+        wrf(fir, x);
+    }
+}
+
+// SFILTER_createHPFFIR8(HPFSTATE*) @ 0x00593eb2 / SFILTER_modifyHPFFIR8(HPFSTATE*, int* {cutoff << 8, rate << 8})
+// @ 0x00593f04 / SFILTER_hpfFIR8(void*, int, void*, void*, int) @ 0x00593e4c
+std::int32_t SFILTER_createHPFFIR8(Addr f) {
+    wr32(f + 8, 0);
+    wr32(f + 0xc, 0);
+    wr32(f + 0x10, 0);
+    wr32(f + 0x14, 0);
+    wr8(f + 0x1b, 0);
+    wr32(f + 4, 0);
+    wr32(f, code::SFILTER_hpfFIR8);
+    SNDI_fir8init(f + 0x1c);
+    return 0;
+}
+void SFILTER_modifyHPFFIR8(Addr f, std::int32_t cutoff, std::int32_t rate) {
+    wrf(f + 0x50, static_cast<float>(cutoff >> 7) / static_cast<float>(rate >> 8));
+    calcFIRCoeffs(f + 0x1c, 3);
+}
+std::int32_t SFILTER_hpfFIR8(Addr self, std::int32_t frames, Addr in, Addr out, std::int32_t) {
+    const Addr up = rd32(self + 8);
+    if (up != 0) {
+        frames = CallFilterProcess(rd32(up), up, frames, out, in, rd8(self + 0x1a));
+        if (frames < 1) return frames;
+    }
+    SNDI_fir8(self + 0x1c, frames, in, out);
+    return frames;
 }
 
 // _MIX_setlowpass(int, float) @ 0x005989b0: a cutoff at or above Nyquist removes the filter.
@@ -338,7 +508,17 @@ void _MIX_setlowpass(std::int32_t voice, float cutoff) {
         }
         return;
     }
-    Unwired("_MIX_setlowpass RC filter (SFILTER_createLPFRC)");
+    if (rd32(v + 0x48) == 0) {
+        const Addr f = _SNDMEMI_allocz(0x28);
+        wr32(v + 0x48, f);
+        wr32(f + 4, 0);
+        wr16(rd32(v + 0x48) + 0x18, 0x28);
+        SFILTER_createLPFRC(rd32(v + 0x48));
+        _SFILTER_add(v + 0x30, rd32(v + 0x48));
+    }
+    const std::uint32_t rate = rd16(g_sndgs + 0x2a);
+    SFILTER_modifyLPFRC(rd32(v + 0x48), static_cast<std::int32_t>(static_cast<float>(rate) * cutoff) << 7,
+                        static_cast<std::int32_t>(rate << 8), 0x100);
 }
 
 // _MIX_sethighpass(int, int) @ 0x00599244: 0 removes the filter.
@@ -352,7 +532,15 @@ void _MIX_sethighpass(std::int32_t voice, std::int32_t cutoff) {
         }
         return;
     }
-    Unwired("_MIX_sethighpass FIR filter (SFILTER_createHPFFIR8)");
+    if (rd32(v + 0x4c) == 0) {
+        const Addr f = _SNDMEMI_allocz(0x58);
+        wr32(v + 0x4c, f);
+        wr32(f + 4, 0);
+        wr16(rd32(v + 0x4c) + 0x18, 0x50);
+        SFILTER_createHPFFIR8(rd32(v + 0x4c));
+        _SFILTER_add(v + 0x30, rd32(v + 0x4c));
+    }
+    SFILTER_modifyHPFFIR8(rd32(v + 0x4c), cutoff << 8, static_cast<std::int32_t>(static_cast<std::uint32_t>(rd16(g_sndgs + 0x2a)) << 8));
 }
 
 // _SNDMIX_setmasterlowpass(float) @ 0x00594d74
@@ -365,7 +553,14 @@ void _SNDMIX_setmasterlowpass(float cutoff) {
                 wr32(slot, 0);
             }
         } else {
-            Unwired("_SNDMIX_setmasterlowpass RC filter");
+            if (rd32(slot) == 0) {
+                wr32(slot, _SNDMEMI_allocz(0x28));
+                SFILTER_createLPFRC(rd32(slot));
+                wr32(rd32(slot) + 8, 0);
+            }
+            const std::uint32_t rate = rd16(g_sndgs + 0x2a);
+            SFILTER_modifyLPFRC(rd32(slot), static_cast<std::int32_t>(static_cast<float>(rate) * cutoff) << 7,
+                                static_cast<std::int32_t>(rate << 8), 0x100);
         }
     }
 }
@@ -439,7 +634,7 @@ void CallMix(std::uint32_t fn, std::int32_t frames, float gain, Addr in, Addr ou
         _mixc(frames, gain, in, out);
         return;
     }
-    Unwired("mix function");
+    SC4_UNWIRED("sndsys: mix function");
 }
 
 // _MIX_audioslice(void** out, int frames) @ 0x005956b8: up to 256 frames: clear the accumulators (adding any click
@@ -486,7 +681,7 @@ void _MIX_audioslice(Addr outputs, std::int32_t frames) {
     }
     if (const std::uint32_t post = rd32(g_sndmix + 0x14); post != 0) {
         if (post == code::SNDMIXI_fxadd) _SNDMIXI_fxadd(frames);
-        else Unwired("_MIX_audioslice post-mix callback (the modular effects of a type 10 room)");
+        else SC4_UNWIRED("sndsys: _MIX_audioslice post-mix callback (the modular effects of a type 10 room)");
     }
     for (std::uint32_t c = 0; c < Outputs(); ++c) {
         const Addr chain = rd32(g_sndmix + 0x168 + c * 4);
@@ -689,7 +884,7 @@ std::int32_t SFILTER_rsf(Addr self, std::int32_t frames, Addr scratch, Addr out,
     const std::uint32_t interp = rd32(self + 0x24);
     if (interp == code::rsflc) _rsflc(frames, s, out, index, fraction, static_cast<std::int32_t>(step >> 0x10), step << 0x10);
     else if (interp == code::rsfcc) _rsfcc(frames, s, out, index, fraction, static_cast<std::int32_t>(step >> 0x10), step << 0x10);
-    else Unwired("SIMD resampler (_rsfcsse / _rsfc3dn are empty in this build)");
+    else SC4_UNWIRED("sndsys: SIMD resampler (_rsfcsse / _rsfc3dn are empty in this build)");
     wr32(self + 0x20, (rd32(index) << 0x10) | (rd32(fraction) >> 0x10));
     const Addr h = s + ((rd32(index) & 0xffff) - static_cast<Addr>(static_cast<std::int32_t>(rds16(self + 0x2a)))) * 4;
     for (Addr i = 0; i < 0x10; i += 4) wr32(self + 0x2c + i, rd32(h + i));
@@ -742,7 +937,7 @@ std::int32_t findprime(std::int32_t rate, std::int32_t ms) {
 void _MIX_restorereverb() {
     wr32(g_sndmix + 0x10, 0);
     wr32(g_sndmix + 0x14, 0);
-    if (rd32(g_SNDMIXfxv2inited) != 0) Unwired("SNDMIXI_restorefx2 (the modular effects of a type 10 room)");
+    if (rd32(g_SNDMIXfxv2inited) != 0) SC4_UNWIRED("sndsys: SNDMIXI_restorefx2 (the modular effects of a type 10 room)");
     for (Addr line = g_sndfb; line != g_sndfb + kLines * kLine; line += kLine) {
         if (rd32(line + 0xc) != 0) {
             _SNDMEMI_free(rd32(line + 0xc));
@@ -761,7 +956,7 @@ void _MIX_initreverb(std::int32_t rate, Addr room) {
     if (type == 0) {
         wr32(g_sndmix + 0x14, code::SNDMIXI_fxadd);
     } else if (type == 10) {
-        Unwired("SNDMIXI_initfx2 (the modular effects of a type 10 room)");
+        SC4_UNWIRED("sndsys: SNDMIXI_initfx2 (the modular effects of a type 10 room)");
         return;
     }
     const float level = static_cast<float>(rd8(room + 7) + 100) / F(0x43af0000);   // 350.0f @ 0x00a70c08
@@ -801,7 +996,7 @@ void _MIX_initreverb(std::int32_t rate, Addr room) {
 void _SNDMIXI_fxinit(Addr room) {
     wr32(g_sndfx + 0xc00, 3000);
     Memset(g_sndfx, 0, 0x400);
-    if (rd8(room + 2) == 10) Unwired("_SNDMIXI_fxinit module count (the modular effects of a type 10 room)");
+    if (rd8(room + 2) == 10) SC4_UNWIRED("sndsys: _SNDMIXI_fxinit module count (the modular effects of a type 10 room)");
 }
 
 // _MIXI_reverbblock(line, frames, in, out) @ 0x00599340: an allpass delay with a damped (one-pole low pass) store.

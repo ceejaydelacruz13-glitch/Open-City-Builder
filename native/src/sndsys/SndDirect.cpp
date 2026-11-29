@@ -353,13 +353,25 @@ std::int32_t SNDPLATFORM_fxinit(std::int32_t, std::int32_t location) {
     return 0;
 }
 
+// SNDDX_fxinit(int type, int a, int b) @ 0x0058f19a: the hardware (EAX) room. The arguments are kept for SNDDX_start;
+// without the EAX property set (SNDDRV_3dcreate, _sndds+0x19) there is nothing to set and the answer is -1, which is
+// always the case over the port's DirectSound.
+std::int32_t SNDDX_fxinit(std::int32_t type, std::int32_t a, std::int32_t b) {
+    wr32(kFxBus, static_cast<std::uint32_t>(type));
+    wr32(kFxBus + 4, static_cast<std::uint32_t>(a));
+    wr32(kFxBus + 8, static_cast<std::uint32_t>(b));
+    if (rd8(g_sndds + 0x19) == 0) return -1;
+    static platform::UnwiredSite site{"sndsys: SNDDX_fxinit (EAX property set rooms)", __FILE__, __LINE__};
+    platform::ReportUnwired(site);
+    return -1;
+}
+
 // SNDDRV_setfx(int) @ 0x0058e234: the software bus (location 4) becomes the mixer reverb: type 0 off, 1 the caller's
 // parameters (+0x1e0), anything else the default room (_fxdefault).
 void SNDDRV_setfx(std::int32_t location) {
     _SNDSYS_entercritical();
     if (location & 0x10) {
-        static platform::UnwiredSite site{"sndsys: SNDDX_fxinit (EAX hardware reverb)", __FILE__, __LINE__};
-        platform::ReportUnwired(site);
+        SNDDX_fxinit(rds16(g_sndgs + 0x1f0), rds32(g_sndgs + 0x1f4), rds32(g_sndgs + 0x1f8));
     } else if (location & 4) {
         if (rds16(g_sndgs + 0x1dc) == 0) {
             _MIX_restorereverb();
@@ -429,9 +441,7 @@ std::int32_t SNDDX_start() {
     }
     if (rd8(g_snddrv + 3) != 0) {
         SNDDRV_3dcreate(rd8(g + 0x3e));
-        static platform::UnwiredSite site{"sndsys: SNDDX_fxinit (hardware voices)", __FILE__, __LINE__};
-        platform::ReportUnwired(site);
-        (void)kFxBus;
+        SNDDX_fxinit(rds32(kFxBus), rds32(kFxBus + 4), rds32(kFxBus + 8));
     }
     for (Addr i = 0; i < 0x24; i += 4) wr32(desc + i, 0);
     wr32(desc, 0x24);

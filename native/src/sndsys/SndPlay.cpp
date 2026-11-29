@@ -23,11 +23,6 @@ Addr Driver(std::int32_t i) { return static_cast<Addr>(i) * 0x104 + rd32(g_snddr
 constexpr Addr kFreeKey = DataAddr(0x00c1e200);   // SNDBANKI_findfreekey's last key
 float F(std::uint32_t bits) { return std::bit_cast<float>(bits); }
 
-void Unwired(const char* what) {
-    static platform::UnwiredSite site{"sndsys: a hardware / streamed voice control (the game's render mode 0x24 is software only)", __FILE__, __LINE__};
-    (void)what;
-    platform::ReportUnwired(site);
-}
 }  // namespace
 
 // The voice controls a driver record stores (original code addresses).
@@ -41,7 +36,7 @@ std::int32_t CallVoiceControl(std::uint32_t fn, Addr state, std::int32_t a, std:
     case code::SFILTER_sarvgetframe: return SFILTER_sarvgetframe(state);
     case code::SFILTER_sarvstop: SFILTER_sarvstop(state); return 0;
     case code::SFILTER_sarvsetfx: SFILTER_sarvsetfx(state, a); return 0;
-    default: Unwired("voice control"); return 0;
+    default: SC4_UNWIRED("sndsys: voice control"); return 0;
     }
 }
 
@@ -380,7 +375,7 @@ std::int32_t SNDDRV_play(std::int32_t voice, std::int32_t loopStart, std::int32_
     for (Addr o = 0xac; o <= 0xd0; o += 4) wr32(d + o, state);
     const std::uint16_t mode = rd16(p + 0x20);
     if (mode & 0x10) {
-        Unwired("SNDDRV_play hardware / dynamic voice");
+        SC4_UNWIRED("sndsys: SNDDRV_play hardware / dynamic voice");
         return -9;
     }
     if (mode & 4) {
@@ -419,11 +414,11 @@ std::int32_t SNDDRV_play(std::int32_t voice, std::int32_t loopStart, std::int32_
     if (rd32(d + 0xf4) != 0) CallVoiceControl(rd32(d + 0xf4), rd32(d + 0xd0), 100, 0);
     const std::int32_t r = SFILTER_sarvplay(state);
     if (r < 0) {
-        if (rd8(p + 0x20) & 2) Unwired("SFILTER_dynrvstop");
+        if (rd8(p + 0x20) & 2) SC4_UNWIRED("sndsys: SFILTER_dynrvstop");
         return r;
     }
     CallVoiceControl(rd32(d + 0xe4), rd32(d + 0xb4), rds16(p + 0x56), 0);
-    if (rd8(p + 0x20) & 1) Unwired("SFILTER_dsrvover");
+    if (rd8(p + 0x20) & 1) SC4_UNWIRED("sndsys: SFILTER_dsrvover");
     return 0;
 }
 
@@ -451,7 +446,7 @@ std::int32_t SNDPLATFORM_stop(std::int32_t voice) {
     CallVoiceControl(rd32(d + 0xd8), d + 0x1c, 0, 0);
     const std::uint16_t mode = rd16(p + 0x20);
     if ((mode & 1) == 0) {
-        if (mode & 2) Unwired("SFILTER_dynrvstop");
+        if (mode & 2) SC4_UNWIRED("sndsys: SFILTER_dynrvstop");
     } else {
         wr32(d + 0x100, 0);
     }
@@ -485,7 +480,7 @@ std::uint32_t SNDI_detectcpu() { return 0; }
 void SNDPLATFORM_setvol(std::int32_t voice) {
     const Addr p = Voice(voice);
     if ((rd8(p + 0x20) & 4) == 0) {
-        Unwired("SNDPLATFORM_setvol hardware voice");
+        SC4_UNWIRED("sndsys: SNDPLATFORM_setvol hardware voice");
         return;
     }
     const std::int8_t volume = rds8(p + 0x45);

@@ -15,9 +15,16 @@
 // mode 2; an impulse placed on the wet bus rings on through the outputs for well past the longest delay. Control: the
 // same impulse with the bus set to type 0 (no room) must leave the outputs silent.
 //
+// Filters: the voice high pass (nine-tap Hamming FIR, SFILTER_hpfFIR8) at a quarter of the output rate has the
+// coefficients of a double-precision design worked out here, passes a Nyquist tone at unity and keeps under 5% of DC (its series sin leaks about 1.4%); the RC low
+// pass (SFILTER_lpfRC) does the reverse. Control: the same signals through an empty pass-through keep both, so the
+// attenuation checks can see a filter that does nothing.
+//
 // The DirectSound layer runs over a test audio queue that accepts buffers and never plays them (silent; no device), and
 // the service thread is off (SetManualServe): the test drives the mixer itself. With SC4_TEST_OUT set the engine render
 // is written there as a WAV.
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -286,6 +293,61 @@ ReverbRun PlayReverb(SC4Audio::IAemsEngineHost* host, std::int32_t type) {
     return run;
 }
 
+// Steady-state peak of `signal` (frames 64..255) after `process` (in -> out).
+template <class F>
+float SteadyPeak(Addr in, Addr out, float (*signal)(int), F process) {
+    for (int i = 0; i < 256; ++i) wrf(in + static_cast<Addr>(i) * 4, signal(i));
+    process();
+    float peak = 0.0f;
+    for (int i = 64; i < 256; ++i) peak = std::max(peak, std::fabs(rdf(out + static_cast<Addr>(i) * 4)));
+    return peak;
+}
+float Dc(int) { return 1.0f; }
+float Nyquist(int i) { return (i & 1) ? -1.0f : 1.0f; }
+
+void CheckFilters() {
+    const Addr block = MapBlock(0x2000);
+    const Addr hpf = block, lpf = block + 0x100, in = block + 0x400, out = block + 0x800;
+    // High pass at 5,512 Hz of 22,050 (0.5 of Nyquist), as _MIX_sethighpass passes it.
+    SFILTER_createHPFFIR8(hpf);
+    SFILTER_modifyHPFFIR8(hpf, 5512 << 8, 22050 << 8);
+    // The original's sin / cos are Taylor series to x^13 / x^12 (inexact near 2 pi): the same series in double.
+    auto tsin = [](double x) { double r = 0, t = x; for (int k = 1; k <= 13; k += 2) { r += t; t *= -x * x / ((k + 1) * (k + 2)); } return r; };
+    auto tcos = [](double x) { double r = 0, t = 1; for (int k = 0; k <= 12; k += 2) { r += t; t *= -x * x / ((k + 1) * (k + 2)); } return r; };
+    const double w = (5512 * 2) / 22050.0, pi = 3.14159265358979;
+    double c[5], sum = 0.0;
+    for (int i = 1; i < 5; ++i) c[4 - i] = tsin(i * pi * w) / (i * pi);
+    c[4] = w;
+    for (int u = 0; u < 5; ++u) {
+        c[u] *= -(0.54 - 0.46 * tcos(u * pi / 4));
+        sum += (u & 1) ? -c[u] : c[u];
+    }
+    c[4] += 1.0;
+    sum += 1.0;
+    const double norm = std::fabs(2 * sum - c[4]);
+    double worst = 0.0;
+    for (int u = 0; u < 5; ++u) worst = std::max(worst, std::fabs(rdf(hpf + 0x3c + static_cast<Addr>(u) * 4) - c[u] / norm));
+    std::printf("sndsys_aems: high pass coefficients %g %g %g %g %g (worst error %g)\n", rdf(hpf + 0x3c), rdf(hpf + 0x40), rdf(hpf + 0x44),
+                rdf(hpf + 0x48), rdf(hpf + 0x4c), worst);
+    CHECK(worst < 1e-5);
+    const float hpDc = SteadyPeak(in, out, Dc, [&] { SFILTER_hpfFIR8(hpf, 256, in, out, 0); });
+    SNDI_fir8init(hpf + 0x1c);
+    const float hpNy = SteadyPeak(in, out, Nyquist, [&] { SFILTER_hpfFIR8(hpf, 256, in, out, 0); });
+    SFILTER_createLPFRC(lpf);
+    SFILTER_modifyLPFRC(lpf, static_cast<std::int32_t>(22050.0f * 0.1f) << 7, 22050 << 8, 0x100);
+    const float lpDc = SteadyPeak(in, out, Dc, [&] { SFILTER_lpfRC(lpf, 256, in, out, 0); });
+    wr32(lpf + 0x1c, 0);
+    const float lpNy = SteadyPeak(in, out, Nyquist, [&] { SFILTER_lpfRC(lpf, 256, in, out, 0); });
+    std::printf("sndsys_aems: high pass DC %g Nyquist %g; low pass DC %g Nyquist %g\n", hpDc, hpNy, lpDc, lpNy);
+    CHECK(hpDc < 0.05f && std::fabs(hpNy - 1.0f) < 0.01f);
+    CHECK(std::fabs(lpDc - 1.0f) < 0.01f && lpNy < 0.1f);
+    // Control: a pass-through keeps both signals, so the attenuation checks above fail on a filter that does nothing.
+    auto copy = [&] { for (Addr i = 0; i < 0x400; i += 4) wr32(out + i, rd32(in + i)); };
+    const float ctDc = SteadyPeak(in, out, Dc, copy), ctNy = SteadyPeak(in, out, Nyquist, copy);
+    CHECK(!(ctDc < 0.05f) && !(ctNy < 0.1f));
+    UnmapBlock(block);
+}
+
 }  // namespace
 
 int main() {
@@ -378,6 +440,8 @@ int main() {
     CHECK(dry.mode == 0 && dry.post == 0);
     CHECK(dry.ring.nonZero == 0);
     CHECK(!(dry.late > 4410 && dry.ring.peak > 100));
+
+    CheckFilters();
 
     CHECK(Faults() == 0);
     if (failures == 0) std::printf("PASS sndsys_aems\n");

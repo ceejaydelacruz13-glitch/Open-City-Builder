@@ -72,6 +72,8 @@ constexpr std::uint32_t SFILTER_sarvsethighpass = 0x00597956;
 constexpr std::uint32_t SFILTER_sarvgetframe = 0x00597990;
 constexpr std::uint32_t SFILTER_sarvstop = 0x00597aee;
 constexpr std::uint32_t mixc = 0x00595b0c;
+constexpr std::uint32_t SFILTER_lpfRC = 0x00592a84;
+constexpr std::uint32_t SFILTER_hpfFIR8 = 0x00593e4c;
 constexpr std::uint32_t SNDMIXI_fxinit = 0x00594460;      // _sndmix+0x10 once a room is set
 constexpr std::uint32_t SNDMIXI_fxadd = 0x005946b6;       // _sndmix+0x14 for a type 0 room
 constexpr std::uint32_t SNDMIXI_modlapifxadd = 0x005944dc; // _sndmix+0x14 for a type 10 room
@@ -332,7 +334,19 @@ std::int32_t SNDPLATFORM_init();
 std::int32_t SNDPLATFORM_restore();
 std::int32_t SNDPLATFORM_fxinit(std::int32_t bus, std::int32_t location);
 void SNDDRV_setfx(std::int32_t location);
+std::int32_t SNDDX_fxinit(std::int32_t type, std::int32_t a, std::int32_t b);
 void _MIX_restorereverb();
+float SNDI_sin(float x);
+float SNDI_cos(float x);
+std::int32_t SFILTER_createLPFRC(Addr f);
+void SFILTER_modifyLPFRC(Addr f, std::int32_t cutoff, std::int32_t rate, std::int32_t gain);
+std::int32_t SFILTER_lpfRC(Addr self, std::int32_t frames, Addr in, Addr out, std::int32_t channel);
+void SNDI_fir8init(Addr fir);
+void calcFIRCoeffs(Addr fir, std::int32_t kind);
+void SNDI_fir8(Addr fir, std::int32_t frames, Addr in, Addr out);
+std::int32_t SFILTER_createHPFFIR8(Addr f);
+void SFILTER_modifyHPFFIR8(Addr f, std::int32_t cutoff, std::int32_t rate);
+std::int32_t SFILTER_hpfFIR8(Addr self, std::int32_t frames, Addr in, Addr out, std::int32_t channel);
 void _MIX_initreverb(std::int32_t rate, Addr room);
 std::int32_t findprime(std::int32_t rate, std::int32_t ms);
 void _SNDMIXI_fxinit(Addr room);
