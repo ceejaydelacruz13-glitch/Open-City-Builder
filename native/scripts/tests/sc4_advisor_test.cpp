@@ -435,14 +435,14 @@ int main() {
     CHECK(a->RetireAdvice(a->AdviceInfos()[1].advice.get()));   // clears the subject and the current flag
     CHECK(a->GetCurrentAdvices().empty());
     CHECK(a->AdviceInfos()[1].nextDay == 23);                   // 17 + frequency 6
-    // the queue quirk: every iteration reads the *last* queued event and pops the *first* one, so the older event
-    // is dropped without ever being handled
+    // the queue runs in the order the events were pushed (i386 0x00330628 reads and pops the front): the older event is handled
     {
         CHECK(a->PushEvent(0x7001, subject) && a->PushEvent(0x9999, nullptr));
         CHECK(a->Events().size() == 2);
-        a->simulate_day_events();   // reads 0x9999 twice and pops both
+        a->simulate_day_events();   // 0x7001, then 0x9999
         CHECK(a->Events().empty());
-        CHECK(a->GetCurrentAdvices().empty());   // 0x7001 was never handled
+        CHECK(!a->GetCurrentAdvices().empty());   // 0x7001's advice is current again
+        CHECK(a->RetireAdvice(a->AdviceInfos()[1].advice.get()));
     }
     CHECK(a->PushEvent(0x9999, nullptr));   // left for the Write/Read round trip
     subject->Release();

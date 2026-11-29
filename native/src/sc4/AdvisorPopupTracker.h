@@ -44,8 +44,9 @@
 //  * The dialog is only built when both SC4GetPopupModalDialogsEnabled and the preference byte +0xf0b of the
 //    preference blob are set - the preference is not the same flag the "safe" test above uses.
 //  * The dialog's script instance is one less for a bad mood (mood < 3): 0x4a5a89d4 instead of 0x4a5a89d5.
-//  * SetupDialog reads the *right* and *top* edges of the HTML window's rectangle to compute the extra height
-//    (0x10032fe79) - a bug that happens to work because the advisor pages are laid out with top 0. The port keeps it.
+//  * SetupDialog: the 64-bit build reads the *right* and *top* edges of the HTML window's rectangle for the extra height
+//    (0x10032fe79); the i386 build (0x0025fc6c) reads bottom - top and keeps the pane's right - left width. The port
+//    follows i386.
 //  * SetupDialog adds 0x14 to the document height and clamps the dialog height so it stays <= 0x1c2 pixels
 //    (0x10032fe52 / 0x10032fea0); a taller dialog shrinks the extra height, it is not scrolled.
 //  * Both font-name strings are constructed with the literal "Arta" before the face's own name is read into them

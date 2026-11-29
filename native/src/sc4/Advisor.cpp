@@ -191,7 +191,7 @@ bool cSC4Advisor::Init(int advisorType) {
         cISC4Advice* advice = advices_[i].advice;
         if (!advice->CheckFlags(kAdviceFlagEvent)) continue;
         const int eventId = advice->GetEventID();
-        eventAdvices_[eventId] = static_cast<int>(i);
+        eventAdvices_.emplace(eventId, static_cast<int>(i));
         host->RegisterAdvice(eventId, static_cast<cISC4Advisor*>(this));
     }
 
@@ -261,7 +261,7 @@ bool cSC4Advisor::Shutdown() {
     Notify(g_host->Messages(), static_cast<cRZUnknown*>(this), kAdvisorNotificationUnloaded, 0, false);
     int previousEventId = 0;
     while (!eventAdvices_.empty()) {
-        std::map<int, int>::iterator it = eventAdvices_.begin();
+        std::multimap<int, int>::iterator it = eventAdvices_.begin();
         if (previousEventId != it->first) {   // as the original: an event id of 0 is never unregistered
             g_host->UnregisterAdvice(it->first, static_cast<cISC4Advisor*>(this));
             previousEventId = it->first;
@@ -359,8 +359,7 @@ bool cSC4Advisor::Write(cIGZOStream& stream) const {
         stream.SetSint32(info.advice->GetEventID());
     }
     stream.SetSint32(static_cast<std::int32_t>(events_.size()));
-    // back to front (kept quirk: a save/load round trip reverses the pending events)
-    for (EventList::const_reverse_iterator it = events_.rbegin(); it != events_.rend(); ++it) {
+    for (EventList::const_iterator it = events_.begin(); it != events_.end(); ++it) {   // i386 0x003303cc: head to tail
         stream.SetSint32(it->first);
         SC4WriteGZSerializable(stream, it->second.get());
     }
@@ -399,7 +398,7 @@ bool cSC4Advisor::Read(cIGZIStream& stream) {
         if (current != 0) currentAdvices_[info.advice] = static_cast<int>(index);
         std::int32_t eventId = 0;
         stream.GetSint32(eventId);
-        if (eventId != 0) eventAdvices_[eventId] = static_cast<int>(index);
+        if (eventId != 0) eventAdvices_.emplace(eventId, static_cast<int>(index));
     }
     std::int32_t eventCount = 0;
     stream.GetSint32(eventCount);
@@ -590,22 +589,22 @@ void cSC4Advisor::simulate_day() {
     simulate_day_events();
 }
 
-// The pending events (PushEvent) activate every event advice of the last queued event id. The queue is popped at the
-// front, so the event read and the one removed differ once more than one event is queued (kept quirk).
+// The pending events (PushEvent) activate every event advice of the queued event id. The queue is popped at the
+// front (i386 0x00330628 reads and removes the front: the events run in the order they were pushed).
 void cSC4Advisor::simulate_day_events() {
     int remaining = static_cast<int>(events_.size());
     while (remaining != 0) {
         --remaining;
         if (!events_.empty()) {
-            const int eventId = events_.back().first;
-            const std::map<int, int>::const_iterator first = eventAdvices_.lower_bound(eventId);
-            const std::map<int, int>::const_iterator last = eventAdvices_.upper_bound(eventId);
-            for (std::map<int, int>::const_iterator it = first; it != last; ++it) {
+            const int eventId = events_.front().first;   // i386 0x00330628: front, then pop_front
+            const std::multimap<int, int>::const_iterator first = eventAdvices_.lower_bound(eventId);
+            const std::multimap<int, int>::const_iterator last = eventAdvices_.upper_bound(eventId);
+            for (std::multimap<int, int>::const_iterator it = first; it != last; ++it) {
                 if (it->first != eventId) continue;
                 const std::size_t index = static_cast<std::size_t>(it->second);
                 cAdviceInfo& info = advices_[index];
                 cISC4Advice* advice = info.advice.get();
-                cISC4AdviceSubject* subject = events_.back().second.get();
+                cISC4AdviceSubject* subject = events_.front().second.get();
                 if (!advice->CheckFlags(kAdviceFlagCurrent)) {
                     info.lastMonth = month_;
                     advice->SetEventSubject(subject);

@@ -289,21 +289,20 @@ void cSC4AdvisorPopupTracker::SetupDialog(cIGZWin* dialog, cISC4Advice* advice) 
                      messageBold ? "</B>" : "");
         html->SetDocument(std::string(page.ToChar(), page.Strlen()), cRZString(kAdvisorPopupBaseUrl));
 
-        // Grow the dialog by the document height (plus the padding) and clamp it to the maximum dialog height. The
-        // original measures the page with the rectangle's right and top edges; kept (see the header).
+        // Grow the dialog by the document height (plus the padding) and clamp it to the maximum dialog height (i386 0x0025fc6c:
+        // the page area's bottom - top, the pane keeps its right - left width).
         gz::cRZSize documentSize;
         html->GetDocumentSize(documentSize);
         documentSize.height += kAdvisorPopupDocHeightPadding;
         const cRZRect& htmlArea = htmlWindow->GetArea();
-        const int htmlHeight = htmlArea.right - htmlArea.top;
+        const int htmlHeight = htmlArea.bottom - htmlArea.top;
         int extra = documentSize.height - htmlHeight;
         if (extra > 0) {
-            const int left = htmlArea.left;
-            const int bottom = htmlArea.bottom;
+            const int width = htmlArea.right - htmlArea.left;
             if (dialog->GetH() + extra > kAdvisorPopupMaxDialogHeight)
                 extra = kAdvisorPopupMaxDialogHeight - dialog->GetH();
             dialog->SetSize(dialog->GetW(), dialog->GetH() + extra);
-            htmlWindow->SetSize(bottom - left, htmlHeight + extra);
+            htmlWindow->SetSize(width, htmlHeight + extra);
             if (cIGZWin* layout = dialog->GetChildWindowFromIDRecursive(kAdvisorPopupLayoutId))
                 layout->GZWinMoveTo(layout->GetL(), layout->GetT() + extra);
         }

@@ -812,15 +812,16 @@ void TestShowDialog() {
           "<P><FONT FACE=\"MsgFace\" SIZE=3>MESSAGE</FONT></P></BODY></HTML>");
     CHECK(rig.html.clearedFlags.size() == 1 && rig.html.clearedFlags[0] == kHtmlOutline);
     CHECK(rig.html.refs == 0);
-    // The dialog grew by the document height (+0x14) minus the HTML window's "height", then was centred in its parent.
+    // The dialog grew by the document height (+0x14) minus the HTML window's height (i386 0x0025fc6c: bottom - top), then was
+    // centred in its parent.
     CHECK(rig.dialog.GetW() == 400);
-    CHECK(rig.dialog.GetH() == 310);   // 300 + (100 + 0x14 - (110 - 0))
-    CHECK(rig.htmlWindow.GetW() == 90);   // bottom - left
-    CHECK(rig.htmlWindow.GetH() == 120);  // (right - top) + extra
+    CHECK(rig.dialog.GetH() == 320);   // 300 + (100 + 0x14 - (100 - 0))
+    CHECK(rig.htmlWindow.GetW() == 100);  // right - left
+    CHECK(rig.htmlWindow.GetH() == 120);  // (bottom - top) + extra
     CHECK(rig.layout.moves.size() == 1);
-    CHECK(rig.layout.moves[0].first == 0 && rig.layout.moves[0].second == 60);   // top 50 + 10
+    CHECK(rig.layout.moves[0].first == 0 && rig.layout.moves[0].second == 70);   // top 50 + 20
     CHECK(rig.dialog.moves.size() == 1);
-    CHECK(rig.dialog.moves[0].first == (800 - 400) / 2 && rig.dialog.moves[0].second == (600 - 310) / 2);
+    CHECK(rig.dialog.moves[0].first == (800 - 400) / 2 && rig.dialog.moves[0].second == (600 - 320) / 2);
     // The advice is in the window parameter and the image window procedure is on child 4.
     CHECK(rig.imageWindow.procs.size() == 1);
     cIGZVariant* variant = nullptr;
@@ -911,13 +912,13 @@ void TestSetupDialog() {
     CHECK(host.images.size() == 3);
     CHECK(first->refs == 0);
     CHECK(tracker.ImageWinProc() == host.images[2].get());
-    // The height clamp: a document of 500 + 0x14 needs 520 - 110 = 410 extra, but the dialog may not exceed 0x1c2.
+    // The height clamp: a document of 500 + 0x14 needs 520 - 100 = 420 extra, but the dialog may not exceed 0x1c2.
     rig.html.documentHeight = 500;
     rig.dialog.SetArea(0, 0, 400, 300);
     rig.htmlWindow.SetArea(10, 0, 110, 100);
     tracker.SetupDialog(&rig.dialog, &advice);
     CHECK(rig.dialog.GetH() == kAdvisorPopupMaxDialogHeight);
-    CHECK(rig.htmlWindow.GetH() == 110 + (kAdvisorPopupMaxDialogHeight - 300));
+    CHECK(rig.htmlWindow.GetH() == 100 + (kAdvisorPopupMaxDialogHeight - 300));
     // A document that fits does not resize at all (extra <= 0).
     rig.html.documentHeight = 10;
     rig.dialog.SetArea(0, 0, 400, 300);

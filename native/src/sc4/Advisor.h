@@ -213,7 +213,7 @@ public:
     // subclass access to +0xc0 / +0xd8 (cSC4AdvisorCitySituations rebuilds the active set itself)
     AdviceMap& MutableCurrentAdvices() { return currentAdvices_; }
     std::vector<cAdviceInfo>& MutableAdvices() { return advices_; }
-    const std::map<int, int>& EventAdvices() const { return eventAdvices_; }
+    const std::multimap<int, int>& EventAdvices() const { return eventAdvices_; }
     void EraseEventAdvice(int eventId) { eventAdvices_.erase(eventId); }
 
 private:
@@ -225,7 +225,7 @@ private:
     int id_ = 0;                    // +0x98
     int iterateIndex_ = 0;          // +0x9c
     int adviceType_ = 0;            // +0xa0
-    std::map<int, int> eventAdvices_;    // +0xa8 event id -> advice index
+    std::multimap<int, int> eventAdvices_;   // +0xa8 event id -> advice index (i386 insert_equal: several advices per event)
     AdviceMap currentAdvices_;      // +0xc0
     std::vector<cAdviceInfo> advices_;   // +0xd8
     int headAnim_ = -1;             // +0xf0
