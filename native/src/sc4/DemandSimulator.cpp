@@ -620,6 +620,9 @@ void cSC4DemandSimulator::UpdateTaxAndEconomyModifiers() {
         if (channel.extraEconomy == 1) economy = value128_ + economy;
         else if (channel.extraEconomy == 2) economy = value12c_ + economy;
         demand->SetEconomyModifier(economy);
+        static const bool trace = std::getenv("SC4_DEMANDDEBUG") != nullptr;
+        if (trace) std::fprintf(stderr, "demand: economy %05x purpose %04x nation %g -> %g\n", channel.demandId, channel.purpose,
+                                h->NationDemandModifier(channel.purpose), economy);
     }
 }
 

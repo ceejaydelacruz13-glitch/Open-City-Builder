@@ -1,6 +1,8 @@
 // cSC4Nation — see Nation.h for the layout, the vtable groups and the quirks. Everything the original reached
 // through SL:: goes through INationHost; the game installs the host with SetNationHost.
 #include "sc4/Nation.h"
+#include <cstdlib>
+#include <cstdio>
 
 #include <cstring>
 
@@ -158,11 +160,17 @@ float cSC4Nation::GetEconomyModifier(std::uint32_t demandType) {
     }
 
     float value = curve ? curve->GetOutputValue(static_cast<float>(months)) : 0.0f;
+    const float fromCurve = value;
+    int difficulty = -1;
     if (h && h->CityPresent()) {
-        const int difficulty = h->CityDifficultyLevel();
+        difficulty = h->CityDifficultyLevel();
         if (difficulty >= 0 && static_cast<std::size_t>(difficulty) < tunables_.size())
             value += tunables_[static_cast<std::size_t>(difficulty)];
     }
+    static const bool trace = std::getenv("SC4_DEMANDDEBUG") != nullptr;
+    if (trace)
+        std::fprintf(stderr, "nation: economy %04x: %zu curves, curve %s, months %d -> %g, difficulty %d of %zu tunables -> %g\n", demandType,
+                     economyCurves_.size(), curve ? "yes" : "no", months, fromCurve, difficulty, tunables_.size(), value);
     return value;
 }
 

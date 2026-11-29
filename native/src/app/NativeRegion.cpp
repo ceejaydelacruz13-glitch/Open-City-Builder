@@ -436,8 +436,22 @@ public:
     }
     bool CityPresent() override { return HostCity() != nullptr; }
     int CityDifficultyLevel() override { sc4::cSC4City* city = HostCity(); return city ? static_cast<int>(city->GetDifficultyLevel()) : 0; }
-    sc4::cISCPropertyHolder* LoadExemplar(const cGZPersistResourceKey&) override { return nullptr; }
-    void ReleaseExemplar(sc4::cISCPropertyHolder*) override {}
+    // ReadSimulatorTunableValues (i386 0x001e26ec): SL::spRM GetResource(key, cISCResExemplar 0xa52160f5) -> its property holder
+    // (the economy curves per demand type and the difficulty tunables); one reference until ReleaseExemplar.
+    sc4::cISCPropertyHolder* LoadExemplar(const cGZPersistResourceKey& key) override {
+        void* raw = nullptr;
+        if (!SL::spRM || !SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
+        auto* exemplar = static_cast<sc4::cISCResExemplar*>(raw);
+        sc4::cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
+        held_[holder] = exemplar;
+        return holder;
+    }
+    void ReleaseExemplar(sc4::cISCPropertyHolder* holder) override {
+        auto it = held_.find(holder);
+        if (it == held_.end()) return;
+        it->second->Release();
+        held_.erase(it);
+    }
     void AddNotification(cIGZMessageTarget2* target, std::uint32_t message) override { if (SL::spMS2) SL::spMS2->AddNotification(target, message); }
     void RemoveNotification(cIGZMessageTarget2* target, std::uint32_t message) override { if (SL::spMS2) SL::spMS2->RemoveNotification(target, message); }
     void DataDirectory(cIGZString& out) override { out.AssignFromCString(g_callbacks.dataDirectory.c_str()); }
@@ -450,6 +464,8 @@ public:
     void CityPosition(cISC4RegionalCity* city, int& x, int& z) override { Concrete(city)->GetPosition(x, z); }
     void SetCitySaveFilePath(cISC4RegionalCity* city, const cIGZString& path) override { Concrete(city)->SetCitySaveFilePath(path); }
     std::int32_t CityTutorialGUID(cISC4RegionalCity* city) override { return Concrete(city)->GetTutorialGUID(); }
+private:
+    std::map<sc4::cISCPropertyHolder*, sc4::cISCResExemplar*> held_;
 } g_nationHost;
 
 
