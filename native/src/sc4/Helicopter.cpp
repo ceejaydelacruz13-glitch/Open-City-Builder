@@ -1862,130 +1862,111 @@ void cSC4Helicopter::UpdateSpotlight() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Collisions
 // ---------------------------------------------------------------------------------------------------------------------
-// @ 0x1006ef0b8.
+// @ 0x1006ef0b8 (i386 0x004ae364). Nothing happens in state 0. Inside the terrain the box query asks the occupant
+// manager for buildings (type 0x278128a0), then the aircraft manager's filter, then type 0xc772bf98; the first hit
+// pushes the helicopter out: the segment from the obstacle's position to the helicopter, scaled by 100, is clipped
+// against the obstacle's box per axis, and the box face nearest the clipped point gives the normal.
 void cSC4Helicopter::DetectCollisions() {
-    if (!physics_) return;
-    IHelicopterHost* heliHost = HeliHostFor(*this);
+    if (!physics_ || physics_->state == 0) return;
     IAircraftHost* host = HostFor(*this);
-    if (!heliHost || !host) return;
-    float minBounds[3] = {0.0f, 0.0f, 0.0f};
-    float maxBounds[3] = {0.0f, 0.0f, 0.0f};
-    if (physics_->state != 0 && host->TerrainPointInBounds(position_.x, position_.z)) {
-        GetBoundingBox(minBounds, maxBounds);
-        IHelicopterObstacle* obstacle = heliHost->FindObstacleInBox(
-            cS3DVector3{minBounds[0], minBounds[1], minBounds[2]},
-            cS3DVector3{maxBounds[0], maxBounds[1], maxBounds[2]}, kHelicopterOccupantType, nullptr);
-        if (!obstacle) {
-            obstacle = heliHost->FindObstacleInBox(
-                cS3DVector3{minBounds[0], minBounds[1], minBounds[2]},
-                cS3DVector3{maxBounds[0], maxBounds[1], maxBounds[2]}, 0xc772bf98u, nullptr);
-        }
-        if (obstacle) {
-            obstacle->AddRef();
-            if (IsPlayerDriving() && physics_->state == 1) {
-                if (host) {
-                    host->PlayAudioEvent(7);
-                    host->PlayAudioEvent(7);
-                }
+    if (!host) return;
+    const bool inTerrain = host->TerrainPointInBounds(position_.x, position_.z);
+    if (inTerrain) {
+        float boxMin[3] = {0.0f, 0.0f, 0.0f};
+        float boxMax[3] = {0.0f, 0.0f, 0.0f};
+        GetBoundingBox(boxMin, boxMax);
+        AircraftCollider hit;
+        const bool found = host->FindCollider(AircraftColliderQuery::kBuildings, boxMin, boxMax, hit) ||
+                           host->FindCollider(AircraftColliderQuery::kAircraft, boxMin, boxMax, hit) ||
+                           host->FindCollider(AircraftColliderQuery::kType_c772bf98, boxMin, boxMax, hit);
+        if (found) {
+            if (IsPlayerDriving() && physics_->state == 1) {   // +0x1f8; SL::AEMS slot 0x18 then 0x14
+                host->StopAudioEvent(7);
+                host->PlayAudioEvent(7);
             }
-            cS3DVector3 obstacleMin, obstacleMax;
-            obstacle->GetBounds(obstacleMin, obstacleMax);
-            // Clip the segment origin -> position*100 against the obstacle box.
-            float px = position_.x * 100.0f;
-            float py = position_.y * 100.0f;
-            float pz = position_.z * 100.0f;
-            float tx = px, ty = py, tz = pz;
-            if (px > 0.0f && obstacleMax.x < px) {
-                const float s = obstacleMax.x / px;
-                tx *= s; ty *= s; tz *= s;
-            }
-            if (px < 0.0f && obstacleMin.x < px) {
-                const float s = obstacleMin.x / px;
-                tx *= s; ty *= s; tz *= s;
-            }
-            if (ty > 0.0f && obstacleMax.y < ty) {
-                const float s = obstacleMax.y / ty;
-                tx *= s; ty *= s; tz *= s;
-            }
-            if (tz > 0.0f && obstacleMax.z < tz) {
-                const float s = obstacleMax.z / tz;
-                tx *= s; ty *= s; tz *= s;
-            }
-            if (tz < 0.0f && obstacleMin.z < tz) {
-                const float s = obstacleMin.z / tz;
-                tx *= s; ty *= s; tz *= s;
-            }
-            // Pick the axis with the smallest distance to the box.
-            float bestX = std::fabs(tx - obstacleMin.x);
-            float normalX = -1.0f, normalY = 0.0f, normalZ = 0.0f;
-            float best = bestX;
-            if (bestX >= FLT_MAX) { best = FLT_MAX; normalX = 0.0f; }
-            const float distMaxX = std::fabs(tx - obstacleMax.x);
-            if (distMaxX < best) { best = distMaxX; normalX = 1.0f; normalY = 0.0f; normalZ = 0.0f; }
-            const float distMaxY = std::fabs(ty - obstacleMax.y);
-            if (distMaxY < best) { best = distMaxY; normalX = 0.0f; normalY = 1.0f; normalZ = 0.0f; }
-            const float distMinZ = std::fabs(tz - obstacleMin.z);
-            if (distMinZ < best) { best = distMinZ; normalX = 0.0f; normalY = 0.0f; normalZ = -1.0f; }
-            const float distMaxZ = std::fabs(tz - obstacleMax.z);
-            if (distMaxZ < best) { best = distMaxZ; normalX = 0.0f; normalY = 0.0f; normalZ = 1.0f; }
-            if (normalY != 0.0f) {
-                // Vertical collision: push out along y and stop the vertical speed.
-                if (std::fabs(position_.y) < std::fabs(ty)) {
-                    physics_->rotors[1]->position.y = ty * kInvModelScale;
-                }
+            const cS3DVector3 at = hit.position;               // the obstacle's vslot 0x20
+            const float* lo = hit.boxMin;                      // its vslot 0x28 bounds
+            const float* hi = hit.boxMax;
+            float sx = (position_.x - at.x) * 100.0f;
+            float sy = (position_.y - at.y) * 100.0f;
+            float sz = (position_.z - at.z) * 100.0f;
+            const auto scale = [&](float f) { sx = f * sx; sy = f * sy; sz = f * sz; };
+            if (0.0f < sx && hi[0] < sx + at.x) scale((hi[0] - at.x) / sx);
+            if (sx < 0.0f && sx + at.x < lo[0]) scale((lo[0] - at.x) / sx);
+            if (0.0f < sy && hi[1] < sy + at.y) scale((hi[1] - at.y) / sy);
+            if (0.0f < sz && hi[2] < sz + at.z) scale((hi[2] - at.z) / sz);
+            if (sz < 0.0f && sz + at.z < lo[2]) scale((lo[2] - at.z) / sz);
+            const float tx = sx + at.x, ty = sy + at.y, tz = sz + at.z;
+            // The nearest face (the box bottom is never tested).
+            cS3DVector3 normal{0.0f, 0.0f, 0.0f};
+            float best = std::fabs(tx - lo[0]);
+            if (FLT_MAX <= best) best = FLT_MAX;
+            else normal = cS3DVector3{-1.0f, 0.0f, 0.0f};
+            if (std::fabs(tx - hi[0]) < best) { normal = cS3DVector3{1.0f, 0.0f, 0.0f}; best = std::fabs(tx - hi[0]); }
+            if (std::fabs(ty - hi[1]) < best) { normal = cS3DVector3{0.0f, 1.0f, 0.0f}; best = std::fabs(ty - hi[1]); }
+            if (std::fabs(tz - lo[2]) < best) { normal = cS3DVector3{0.0f, 0.0f, -1.0f}; best = std::fabs(tz - lo[2]); }
+            if (std::fabs(tz - hi[2]) < best) normal = cS3DVector3{0.0f, 0.0f, 1.0f};
+            const float approach = (-normal.y * physics_->velY - normal.x * physics_->velX) - normal.z * physics_->velZ;
+            float speed = approach <= 0.1f ? 0.1f : approach;
+            HELI_ROTOR* rotor = physics_->rotors[1];
+            if (normal.y != 0.0f) {
+                // Landed on top: lift to the roof, stop the fall; a player's dive is cancelled, and near the spawn
+                // point the helicopter is parked again.
+                if (std::fabs(position_.y - at.y) < std::fabs(ty - at.y)) rotor->position.y = ty / kModelScale;
                 physics_->velY = 0.0f;
-                const cS3DVector3 toSpawn{position_.x - spawnPosition_.x, position_.y - spawnPosition_.y,
-                                          position_.z - spawnPosition_.z};
-                if (Magnitude(toSpawn) < 8.0f) SetHelicopterState(0);
+                bool parkCheck = physics_->state == 1;
+                if (physics_->state == 4) {
+                    auto* drive = static_cast<tAutomataStatePlayerDrive*>(FindState(kStatePlayerDrive));
+                    if (drive && drive->value38 < 0.0f) {
+                        drive->value38 = 0.0f;
+                        parkCheck = true;
+                    }
+                }
+                if (parkCheck) {
+                    const cS3DVector3 toSpawn{position_.x - spawnPosition_.x, position_.y - spawnPosition_.y,
+                                              position_.z - spawnPosition_.z};
+                    if (Magnitude(toSpawn) < 8.0f) SetHelicopterState(0);
+                }
             } else {
-                float speed = -(physics_->velY * normalY + physics_->velX * normalX + physics_->velZ * normalZ);
-                if (std::fabs(position_.x) < std::fabs(tx)) {
-                    physics_->rotors[1]->position.x = tx * kInvModelScale;
-                }
-                if (speed <= 0.1f) speed = 0.1f;
-                if (std::fabs(position_.z) < std::fabs(tz)) {
-                    physics_->rotors[1]->position.z = tz * kInvModelScale;
-                }
-                // Random +/-3 degree kicks on the three angles.
-                const double kick1 = host->RandomDoubleRange(0.0, static_cast<double>(speed));
-                const float rollDelta = static_cast<float>(kick1 * 3.0);
-                physics_->rollDeg += (physics_->rollDeg > 0.0f) ? -rollDelta : rollDelta;
-                const double kick2 = host->RandomDoubleRange(0.0, static_cast<double>(speed));
-                const float pitchDelta = static_cast<float>(kick2 * 3.0);
-                const float pitchSign = physics_->velY * normalY + physics_->velX * normalX +
-                                        physics_->velZ * normalZ;
-                physics_->pitchDeg += (pitchSign > 0.0f) ? pitchDelta : -pitchDelta;
-                const double kick3 = host->RandomDoubleRange(0.0, static_cast<double>(speed));
-                const float yawDelta = static_cast<float>(kick3 * 3.0);
-                physics_->yawDeg += (pitchSign > 0.0f) ? -yawDelta : yawDelta;
-                speed *= 0.03f;
-                physics_->velX += normalX * speed;
-                physics_->velY += normalY * speed;
-                physics_->velZ += normalZ * speed;
-                if (physics_->velY > 0.0f) physics_->velY = 0.0f;
+                if (std::fabs(position_.x - at.x) < std::fabs(tx - at.x)) rotor->position.x = tx / kModelScale;
+                if (std::fabs(position_.z - at.z) < std::fabs(tz - at.z)) rotor->position.z = tz / kModelScale;
+                // cross(velocity, normal).y signs the pitch and yaw kicks; the roll kick grows the roll it has.
+                const cS3DVector3 velocity{physics_->velX, physics_->velY, physics_->velZ};
+                const float crossY = velocity.z * normal.x - velocity.x * normal.z;
+                const double range = static_cast<double>(speed);
+                float kick = static_cast<float>(host->RandomDoubleRange(0.0, range) * 3.0);
+                physics_->rollDeg = (physics_->rollDeg > 0.0f ? kick : -kick) + physics_->rollDeg;      // +0x10c
+                kick = static_cast<float>(host->RandomDoubleRange(0.0, range) * 3.0);
+                physics_->pitchDeg = (crossY > 0.0f ? kick : -kick) + physics_->pitchDeg;               // +0x104
+                kick = static_cast<float>(host->RandomDoubleRange(0.0, range) * 3.0);
+                physics_->yawDeg = (crossY > 0.0f ? -kick : kick) + physics_->yawDeg;                  // +0xfc
+                speed = speed * 0.03f;
+                physics_->velX = speed * normal.x + physics_->velX;
+                physics_->velY = speed * normal.y + physics_->velY;
+                physics_->velZ = speed * normal.z + physics_->velZ;
+                if (0.0f < physics_->velY) physics_->velY = 0.0f;
             }
-            position_ = cS3DVector3{physics_->rotors[1]->position.x * kModelScale,
-                                    physics_->rotors[1]->position.y * kModelScale,
-                                    physics_->rotors[1]->position.z * kModelScale};
-            obstacle->Release();
-            heliHost->EndObstacleQuery();
+            position_ = cS3DVector3{rotor->position.x * kModelScale, rotor->position.y * kModelScale,
+                                    rotor->position.z * kModelScale};
         }
     }
-    // Ground/lot clamp: the helicopter must stay 2 m above the lot it spawned on (or 30 m above the ground otherwise).
+    // Below 30 m over the ground: over another lot (or off the terrain) the helicopter is lifted to 30 m; over the lot
+    // it spawned on it may sit as low as 2 m.
+    IHelicopterHost* heliHost = HeliHostFor(*this);
     const float ground = GetAltitude(position_);
-    const float high = ground + 30.0f;
-    if (position_.y <= high && high != position_.y) {
-        const void* lotHere = host->TerrainPointInBounds(position_.x, position_.z)
-                                  ? heliHost->LotAtPoint(position_)
-                                  : nullptr;
-        const void* lotSpawn = heliHost->LotAtPoint(spawnPosition_);
-        float target = high;
-        if (lotHere == lotSpawn) {
+    float target = ground + 30.0f;
+    if (position_.y <= target && target != position_.y) {
+        const void* lotHere = inTerrain && heliHost ? heliHost->LotAtPoint(position_) : nullptr;
+        const void* lotSpawn = heliHost ? heliHost->LotAtPoint(spawnPosition_) : nullptr;
+        bool lift = lotHere != lotSpawn;
+        if (!lift) {
             target = ground + 2.0f;
-            if (!(position_.y <= target) || target == position_.y) return;
+            lift = position_.y <= target && target != position_.y;
         }
-        position_.y = target;
-        physics_->rotors[1]->position.y = target * kInvModelScale;
+        if (lift) {
+            position_.y = target;
+            physics_->rotors[1]->position.y = target / kModelScale;
+        }
     }
 }
 

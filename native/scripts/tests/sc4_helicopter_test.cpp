@@ -186,7 +186,16 @@ struct FakeAircraftHost final : IAircraftHost {
     const void* LotAt(const cS3DVector3&) override { return nullptr; }
     float OpacityFadeSeconds() override { return 1.0f; }
     bool CellHasWater(std::uint32_t, std::uint32_t) override { return false; }
-    bool FindCollider(AircraftColliderQuery, const float*, const float*, AircraftCollider&) override { return false; }
+    // DetectCollisions' three box queries, in the order asked; the query numbered `colliderAnswer` hits `collider`.
+    std::vector<int> colliderQueries;
+    int colliderAnswer = -1;
+    AircraftCollider collider;
+    bool FindCollider(AircraftColliderQuery query, const float*, const float*, AircraftCollider& hit) override {
+        colliderQueries.push_back(static_cast<int>(query));
+        if (static_cast<int>(query) != colliderAnswer) return false;
+        hit = collider;
+        return true;
+    }
     bool LotAltitudeAt(const cS3DVector3&, float* altitude) override {
         if (!lotFound) return false;
         *altitude = lotAltitude;
@@ -287,8 +296,8 @@ struct FakeHeliHost final : IHelicopterHost {
     FakeHeliEffects effectsA, effectsB;
     int created = 0, destroyed = 0;
     FakeObstacle obstacle;
-    bool hasObstacleAt = false, hasObstacleInBox = false;
-    int endQueries = 0, lotCalls = 0;
+    bool hasObstacleAt = false;
+    int lotCalls = 0;
     const void* lotHere = reinterpret_cast<const void*>(0x1);
     const void* lotSpawn = reinterpret_cast<const void*>(0x1);
     float cellSizeX = 64.0f, cellSizeZ = 64.0f;
@@ -310,11 +319,6 @@ struct FakeHeliHost final : IHelicopterHost {
     IHelicopterObstacle* FindObstacleAt(float, float, std::uint32_t) override {
         return hasObstacleAt ? &obstacle : nullptr;
     }
-    IHelicopterObstacle* FindObstacleInBox(const cS3DVector3&, const cS3DVector3&, std::uint32_t,
-                                           cISC4OccupantFilter*) override {
-        return hasObstacleInBox ? &obstacle : nullptr;
-    }
-    void EndObstacleQuery() override { ++endQueries; }
     const void* LotAtPoint(const cS3DVector3&) override { ++lotCalls; return lotCalls == 1 ? lotHere : lotSpawn; }
     bool RendererSpotlightCone(const cS3DVector3&, const cS3DVector3&, cS3DVector3&) override {
         ++coneCalls; return rendererCone;
@@ -720,20 +724,65 @@ int main() {
         CHECK(helicopter->Release() == 0);
     }
 
-    // ---- DetectCollisions: obstacle sweep + ground clamp ------------------------------------------------------
-    {
+    // ---- DetectCollisions (i386 0x004ae364) ----------------------------------------------------------------------
+    // Obstacle at (90, 0, 100), box x 80..95, y 0..60, z 90..110. The segment obstacle -> helicopter x 100 is clipped
+    // against the box per axis around the obstacle's position (the old port clipped position x 100 from the world origin).
+    const auto collide = [](Fixture& f, cSC4Helicopter* helicopter, float x, float y, float z) {
+        const float position[3] = {x, y, z};
+        helicopter->SetPosition(position);
+        helicopter->Physics()->rotors[1]->position = cS3DVector3{x / 0.3f, y / 0.3f, z / 0.3f};   // the rotor leads
+        f.aircraftHost.colliderAnswer = static_cast<int>(AircraftColliderQuery::kAircraft);
+        f.aircraftHost.collider.position = cS3DVector3{90.0f, 0.0f, 100.0f};
+        const float lo[3] = {80.0f, 0.0f, 90.0f}, hi[3] = {95.0f, 60.0f, 110.0f};
+        for (int i = 0; i < 3; ++i) { f.aircraftHost.collider.boxMin[i] = lo[i]; f.aircraftHost.collider.boxMax[i] = hi[i]; }
+        helicopter->DetectCollisions();
+    };
+    {   // Inside the box below its roof: clipped to (92.4, 60, 100), the roof is nearest -> lifted to y 60, the fall stops.
         Fixture f;
         cSC4Helicopter* helicopter = f.Make();
         CHECK(helicopter->Init());
-        const float position[3] = {100.0f, 1.0f, 100.0f};
-        helicopter->SetPosition(position);
         helicopter->SetHelicopterState(1);
-        f.heliHost.hasObstacleInBox = true;
-        f.heliHost.obstacle.maxCorner = cS3DVector3{200.0f, 10.0f, 200.0f};
-        helicopter->DetectCollisions();
-        CHECK(f.heliHost.obstacle.releases == 1);
-        CHECK(f.heliHost.endQueries == 1);
-        CHECK(helicopter->Position().y >= 0.0f);
+        HELI_DATA* data = helicopter->Physics();
+        data->velY = -3.0f;
+        collide(f, helicopter, 92.0f, 50.0f, 100.0f);
+        // Buildings first, then the aircraft manager's filter (which answers); the third query is not asked.
+        CHECK((f.aircraftHost.colliderQueries == std::vector<int>{static_cast<int>(AircraftColliderQuery::kBuildings),
+                                                                   static_cast<int>(AircraftColliderQuery::kAircraft)}));
+        CHECK_NEAR(helicopter->Position().y, 60.0f);
+        CHECK_NEAR(helicopter->Position().x, 92.0f);
+        CHECK(data->velY == 0.0f);
+        CHECK(f.aircraftHost.randomCalls == 0);
+        CHECK(helicopter->Shutdown());
+        CHECK(helicopter->Release() == 0);
+    }
+    {   // Beside the +x face: clipped to (95, 25, 100), normal +x; approach speed 2 -> velocity x += 2 x 0.03, a rising
+        // velocity is cut to 0, and the kicks are 3 x the random draw (34, 56, 56): roll grows away from 0, cross(v, n).y
+        // = 0 gives pitch -, yaw +.
+        Fixture f;
+        cSC4Helicopter* helicopter = f.Make();
+        CHECK(helicopter->Init());
+        helicopter->SetHelicopterState(1);
+        HELI_DATA* data = helicopter->Physics();
+        data->velX = -2.0f; data->velY = 0.5f; data->velZ = 0.0f;
+        data->rollDeg = 0.0f; data->pitchDeg = 0.0f; data->yawDeg = 0.0f;
+        collide(f, helicopter, 96.0f, 30.0f, 100.0f);
+        CHECK_NEAR(data->velX, -2.0f + 0.06f);
+        CHECK(data->velY == 0.0f);
+        CHECK(data->velZ == 0.0f);
+        CHECK_NEAR(data->rollDeg, -102.0f);
+        CHECK_NEAR(data->pitchDeg, -168.0f);
+        CHECK_NEAR(data->yawDeg, 168.0f);
+        CHECK_NEAR(helicopter->Position().x, 96.0f);   // |96 - 90| >= |95 - 90|: not pushed
+        CHECK(helicopter->Shutdown());
+        CHECK(helicopter->Release() == 0);
+    }
+    {   // State 0 returns at once: no query.
+        Fixture f;
+        cSC4Helicopter* helicopter = f.Make();
+        CHECK(helicopter->Init());
+        helicopter->SetHelicopterState(0);
+        collide(f, helicopter, 92.0f, 50.0f, 100.0f);
+        CHECK(f.aircraftHost.colliderQueries.empty());
         CHECK(helicopter->Shutdown());
         CHECK(helicopter->Release() == 0);
     }

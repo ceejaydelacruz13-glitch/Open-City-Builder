@@ -56,8 +56,9 @@
 //    it only brakes, and flying fast across the request it chases the velocity in the rotor frame (documented in the .cpp).
 //  * UpdateSpotlight keeps the aim at (0,-1,1)/sqrt2 unless the "fx_00_spotlight" registered effect is on the stack and
 //    the engine is enabled at zoom 1, and only then rotates it towards the tracked position.
-//  * DetectCollisions' sweep uses the occupant's GetBoundingBox, pushes the helicopter out along the axis with the
-//    smallest penetration, and adds random +/-3 deg kicks from cSC4Automaton::sRandom.
+//  * DetectCollisions (i386 0x004ae364) asks IAircraftHost::FindCollider for buildings, the aircraft manager's filter,
+//    then type 0xc772bf98, clips the obstacle -> helicopter segment against the hit's box and pushes out along the
+//    nearest face, with random 0..3 x speed deg kicks from cSC4Automaton::sRandom.
 //  * TranslatePlayerDriveCommands writes the collective/yaw inputs with -100..100 limits and, when the player-drive
 //    record's effect timer has expired, starts "helicoptermissle" / "ufolaser" before clearing +0x22b.
 //
@@ -65,9 +66,6 @@
 //  * UpdateSpotlight / TranslatePlayerDriveCommands: the renderer spotlight cone (SL::spRenderer slots 0x1e0/0x1e8) and
 //    the player-drive state's tracked-effect fields are behind IHelicopterHost; the effect start/stop and the aim
 //    update are reproduced.
-//  * DetectCollisions: the occupant-manager rectangle query and the obstacle bounding box go through
-//    IHelicopterHost (slots 0x120/0x128/0x180); the city fire-filter object (city slot 0x168) and the queue-state
-//    (+0x3c) special case are not reproduced.
 // The exact list is repeated under PARTIAL in notes/ledger_pending/cSC4Helicopter.txt.
 //
 // Seams: everything reached through the occupant manager rectangle queries (0x120/0x128/0xe0/0x180), the lot manager
@@ -254,7 +252,7 @@ struct HELI_DATA {
 // Seams
 // ---------------------------------------------------------------------------------------------------------------------
 
-// One occupant returned by the collision sweep (occupant manager 0x120/0x128/0xe0). The original uses the occupant's
+// One occupant returned by MoveYReal's point query (occupant manager 0xe0). The original uses the occupant's
 // +0x08 AddRef, +0x10 Release and +0x50 GetBoundingBox (via the cISC4Occupant sub-object).
 class IHelicopterObstacle {
 public:
@@ -291,11 +289,6 @@ public:
     // ---- occupant manager -------------------------------------------------------------------------------------------
     // slot 0xe0: first occupant of `type` at the point (MoveYReal's "building under the helicopter" query).
     virtual IHelicopterObstacle* FindObstacleAt(float x, float z, std::uint32_t type) = 0;
-    // slot 0x120 (filter == nullptr) / 0x128 (filter != nullptr): first occupant in the box. DetectCollisions uses the
-    // first one only and releases the list through slot 0x180 afterwards.
-    virtual IHelicopterObstacle* FindObstacleInBox(const cS3DVector3& minCorner, const cS3DVector3& maxCorner,
-                                                   std::uint32_t type, cISC4OccupantFilter* filter) = 0;
-    virtual void EndObstacleQuery() = 0;                                            // slot 0x180
     // ---- lot manager slot 0x30 (pointer identity is all DetectCollisions reads) -------------------------------------
     virtual const void* LotAtPoint(const cS3DVector3& point) = 0;
     // ---- the renderer's terrain picks (cSC43DRender::PickTerrain by ray, slot 0x1e0, and by viewport point, slot 0x1e8):

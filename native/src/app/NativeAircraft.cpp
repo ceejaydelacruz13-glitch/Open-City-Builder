@@ -340,24 +340,6 @@ public:
         found->Release();
         return obstacle;
     }
-    // The first occupant of a box query; it stays valid until EndObstacleQuery releases the list.
-    IHelicopterObstacle* FindObstacleInBox(const cS3DVector3& minCorner, const cS3DVector3& maxCorner, std::uint32_t type,
-                                           sc4::cISC4OccupantFilter* filter) override {
-        cISC4OccupantManager* occupants = Occupants();
-        if (!occupants) return nullptr;
-        const float lo[3] = {minCorner.x, minCorner.y, minCorner.z}, hi[3] = {maxCorner.x, maxCorner.y, maxCorner.z};
-        OccupantList found;
-        const bool any = filter ? occupants->GetOccupantsByBBox(found, lo, hi, filter, 0xffffffffu)
-                                : occupants->GetOccupantsByBBox(found, lo, hi, type, 0xffffffffu);
-        Obstacle* first = any && !found.empty() && found.front() ? new Obstacle(found.front()) : nullptr;
-        occupants->ReleaseOccupantList(found);
-        if (first) held_.push_back(first);
-        return first;
-    }
-    void EndObstacleQuery() override {
-        for (Obstacle* obstacle : held_) obstacle->Release();
-        held_.clear();
-    }
     const void* LotAtPoint(const cS3DVector3& point) override { return g_aircraftHost.LotAt(point); }
     // cSC43DRender::PickTerrain by ray (vslot 0x1e0).
     bool RendererSpotlightCone(const cS3DVector3& origin, const cS3DVector3& direction, cS3DVector3& target) override {
@@ -447,7 +429,6 @@ public:
     }
 
 private:
-    std::vector<Obstacle*> held_;
 } g_helicopterHost;
 
 class AircraftManagerHostImpl final : public IAircraftManagerHost {
