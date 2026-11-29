@@ -2,8 +2,8 @@
 // grid without tracts: once the automata scripts ran and a saved controller found its template, the grid wrote outside its
 // empty table). The answers come from the loaded city: its size, the terrain, the zone developer's lot map, the controller
 // manager's queues and tract grid, the network cells and the city renderer's view utilities.
-//   PARTIAL: effect triggers (the 3D view's active-effect query) answer "no effect". The controllers' sounds go to the sound
-//   system (PostSound).
+// Effect triggers are the city view's global effect triggers (vslot 0x170); the controllers' sounds go to the sound system
+// (PostSound).
 #include <cstdint>
 #include "platform/Unwired.h"
 #include <cstdio>
