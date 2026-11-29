@@ -54,7 +54,11 @@ struct FakeModel final : IAutomatonModel {
     void UpdateAnimation(float) override { ++rendererUpdates; }
     int GetFrame() const override { return frame; }
     int GetFrameCount() const override { return frameCount; }
-    void SetZoomAndRotation(int, int) override {}
+    void SetZoomAndRotation(int zoomIn, int rotationIn) override { zoom = zoomIn; rotation = rotationIn; }
+    int zoom = -1, rotation = -1, properties = -1;
+    cIGZUnknown* owner = nullptr;
+    void SetProperties(int value) override { properties = value; }
+    void SetOwner(cIGZUnknown* value) override { owner = value; }
     void SetPlayMode(s3d::PlayMode mode) override { playMode = static_cast<int>(mode); }
     float GetOpacity() const override { return opacity; }
     int playMode = -1;
@@ -226,6 +230,7 @@ struct FakeHost final : IAutomatonHost {
     void StartSoundLoop(std::uint32_t soundId, std::uint32_t handle) override { loopEvents.push_back({'+', soundId, handle, 0, 0, 0}); }
     void MoveSoundLoop(std::uint32_t handle, std::uint32_t x, std::uint32_t y, std::uint32_t z) override { loopEvents.push_back({'m', 0, handle, x, y, z}); }
     std::uint32_t ViewZoom() override { return zoom; }
+    void ViewZoomAndRotation(int& zoomOut, int& rotationOut) override { zoomOut = 2; rotationOut = 3; }
     bool IsDrivingMode() override { return drivingMode; }
     bool driveCell = false;
     std::int32_t driveCellX = 0, driveCellZ = 0;
@@ -903,6 +908,37 @@ int main() {
         CHECK(host.rendererRemoved == 1);
         CHECK(host.rendererAdded == 2);
         CHECK(host.destroyedModels == 2);
+        // i386 0x000c11fc: the instance shown already is not made again
+        const int made = host.createdModels;
+        CHECK(automaton->PlayAnim(cGZPersistResourceKey{1, 2, 5}));
+        CHECK(host.createdModels == made);
+        // the new instance is the automaton's, properties 1, at the view's zoom and rotation, and its key replaces the
+        // old one in the stored keys
+        CHECK(third->owner != nullptr && third->properties == 1 && third->zoom == 2 && third->rotation == 3);
+        CHECK(automaton->ModelKeys().size() == 1 && automaton->ModelKeys()[0].instance == 5);
+        // i386 0x000c14fa: an animation offset adds to the PRIMARY key's instance (3), not to the instance shown (5)
+        host.nextModel = new FakeModel();
+        CHECK(automaton->PlayAnim(std::uint32_t{7}));
+        CHECK(host.createdInstances.back() == 10);
+        CHECK(automaton->ModelKeys()[0].instance == 10);
+        CHECK(automaton->Release() == 0);
+    }
+
+    // ---- DoMagnetTick (i386 0x000c49d0): one step of the current speed toward the controller, not times milliseconds --
+    {
+        FakeHost host;
+        cSC4Automaton* automaton = MakeAutomaton(host);
+        FakeController controller;   // stands at (100, 0, 0)
+        CHECK(automaton->PushState(kStateMagnet, &controller, 0.0f, false, 0, 0, nullptr));
+        automaton->SpeedTween().current = 2.0f;
+        automaton->SpeedTween().desired = 2.0f;
+        automaton->SetAutomataFlag(kAutomataFlagIgnoreTerrain, true);
+        const cS3DVector3 before = automaton->Position();
+        CHECK(automaton->DoMagnetTick(50.0f));
+        const cS3DVector3 after = automaton->Position();
+        const float dx = after.x - before.x, dy = after.y - before.y, dz = after.z - before.z;
+        CHECK_NEAR(std::sqrt(dx * dx + dy * dy + dz * dz), 2.0f);
+        automaton->ClearStateStack();
         CHECK(automaton->Release() == 0);
     }
 

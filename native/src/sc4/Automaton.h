@@ -204,6 +204,7 @@ public:
     virtual void SetZoomAndRotation(int zoom, int rotation) = 0;    // slot 0xd8
     virtual void SetPlayMode(s3d::PlayMode mode) = 0;
     virtual void SetOwner(cIGZUnknown* owner) { (void)owner; }      // cIS3DModelInstance slot 0x10 (held reference)
+    virtual void SetProperties(int properties) { (void)properties; }   // cIS3DModelInstance slot 0x70 (i386 0x38)
     virtual float GetOpacity() const { return 1.0f; }               // slot 0x78: the draw attributes' opacity (+0x10)
     // The ghost model's look (cSC4Automaton::InitGhostModel): the draw attributes (instance slots 0x3c / 0x40) with
     // `flags` or'ed in and `shade` (r, g, b, opacity) set.
@@ -232,6 +233,7 @@ class IAutomatonEffects {
 public:
     virtual ~IAutomatonEffects() = default;
     virtual void SetModel(IAutomatonModel* model) = 0;                              // @ 0x1001e3e26
+    virtual IAutomatonModel* GetModel() const { return nullptr; }                  // the model it follows (+4)
     virtual bool Init() = 0;                                                        // @ 0x1001e3d42
     virtual void Update(const cS3DVector3& position, const cS3DVector3& direction, float dt) = 0;   // @ 0x1001e455a
     virtual void StartAll() = 0;                                                    // @ 0x1001e4924
@@ -350,6 +352,8 @@ public:
     virtual void StartSoundLoop(std::uint32_t soundId, std::uint32_t handle) { (void)soundId; (void)handle; }
     virtual void MoveSoundLoop(std::uint32_t handle, std::uint32_t x, std::uint32_t y, std::uint32_t z) { (void)handle; (void)x; (void)y; (void)z; }
     virtual std::uint32_t ViewZoom() { return 0; }
+    // SC4ViewUtilities::GetZoomAndRotation: what a new model instance is set to.
+    virtual void ViewZoomAndRotation(int& zoom, int& rotation) { zoom = static_cast<int>(ViewZoom()); rotation = 0; }
     virtual bool IsDrivingMode() { return false; }
     // cSC4AutomataManager::spPlayerDriveView +0x30, the driven automaton: its player-drive state's (FindState(0x10))
     // occupant-manager cell. False when nothing is driven or the driven automaton has no such state.
@@ -555,6 +559,8 @@ public:
     void StopKeyEffects();                                            // @ 0x10010a3b2
     void InitKeyEffects();                                            // @ 0x10010dd56
     IAutomatonModel* AddModelInstance(const cGZPersistResourceKey& key, bool animated = false);   // @ 0x10010b052
+    void ReplaceModelInstance(IAutomatonModel* old, const cGZPersistResourceKey& key);           // @ 0x10010ab5e (i386 0x000c11fc)
+    void PrepareModelInstance(IAutomatonModel* model);
     bool RemoveModelInstance(IAutomatonModel* model);                 // @ 0x10010a25c
     bool AddToCollisionSystem(tAutomataStateCollide* state);          // @ 0x100109d28
     void PositionModelInstance(IAutomatonModel* model);               // @ 0x100107006

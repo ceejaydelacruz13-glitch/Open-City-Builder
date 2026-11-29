@@ -69,7 +69,7 @@ public:
     bool Init() override;                                                             // 0x00 @ 0x0016055c
     void Shutdown() override;                                                         // 0x04 @ 0x00160e3e
     void SetModel(IAutomatonModel* model) override;                                   // 0x08 @ 0x0016057c
-    IAutomatonModel* GetModel() const { return model_; }                              // 0x0c @ 0x0068e440
+    IAutomatonModel* GetModel() const override { return model_; }                            // 0x0c @ 0x0068e440
     void UpdatePlacement() override;                                                  // 0x10 @ 0x0016102e Update()
     void Update(const cS3DVector3& position, const cS3DVector3& direction, float dt) override;   // 0x14 @ 0x00161250
     void StartAllEffects(int transition);                                             // 0x18 @ 0x001609e6

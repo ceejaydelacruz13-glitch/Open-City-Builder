@@ -379,6 +379,7 @@ IAutomatonModel* cSC4Automaton::AddModelInstance(const cGZPersistResourceKey& ke
     if (inRenderer) PlaceInRenderer(false);
     IAutomatonModel* model = animated ? Host()->CreateAnimatedModel(key) : Host()->CreateModel(key);
     if (model) {
+        PrepareModelInstance(model);
         PositionModelInstance(model);   // a new instance starts at the automaton's position and heading
         models_.push_back(model);
         // i386 0x000c1700: the key joins the saved model keys (+0xc0), so an auxiliary model (a tank's turret and barrel, a
@@ -386,7 +387,58 @@ IAutomatonModel* cSC4Automaton::AddModelInstance(const cGZPersistResourceKey& ke
         modelKeys_.push_back(key);
     }
     if (inRenderer) PlaceInRenderer(true);
+    UpdateEffects();   // vslot 0x1c4
     return model;
+}
+
+// i386 0x000c15c8 / 0x000c11fc: a new instance's owner is the automaton (instance vslot 0x10, which is how a pick finds it),
+// its properties are 1 (vslot 0x38), and it takes the view's zoom and rotation (SC4ViewUtilities::GetZoomAndRotation,
+// animated vslot 0x6c).
+void cSC4Automaton::PrepareModelInstance(IAutomatonModel* model) {
+    model->SetOwner(static_cast<cISC4Occupant*>(this));
+    model->SetProperties(1);
+    int zoom = 0, rotation = 0;
+    Host()->ViewZoomAndRotation(zoom, rotation);
+    model->SetZoomAndRotation(zoom, rotation);
+}
+
+// i386 0x000c11fc: the instance `old` gives way to one made from `key`, in the same place in the instance list and the stored
+// keys. Nothing happens when `key` is the instance already shown (+0x128). The effects collection lets go of the first
+// instance while it changes, and an automaton in the renderer leaves it meanwhile. A sprite animation key (0x29a5d1ec) without
+// a sprite falls back to the S3D model of the same group and instance.
+void cSC4Automaton::ReplaceModelInstance(IAutomatonModel* old, const cGZPersistResourceKey& key) {
+    if (key.instance == primaryInstanceId_) return;
+    primaryInstanceId_ = key.instance;
+    bool effectsOnFirst = false;
+    if (!models_.empty() && effects_ && effects_->GetModel() == models_.front()) {
+        effects_->SetModel(nullptr);
+        effectsOnFirst = true;
+    }
+    const bool inRenderer = IsFlagSet(kAutomatonOccupantInRenderer);
+    if (inRenderer) PlaceInRenderer(false);
+    auto it = std::find(models_.begin(), models_.end(), old);
+    const std::size_t index = static_cast<std::size_t>(it - models_.begin());
+    IAutomatonModel* model = Host() ? Host()->CreateAnimatedModel(key) : nullptr;
+    if (!model && key.type == 0x29a5d1ecu && Host())
+        model = Host()->CreateAnimatedModel(cGZPersistResourceKey{0x5ad0e817u, key.group, key.instance});
+    if (model) {
+        PrepareModelInstance(model);
+        PositionModelInstance(model);
+        if (it != models_.end()) {
+            it = models_.erase(it);
+            if (old) {
+                old->SetOwner(nullptr);   // the instance's own release ends its owner reference in the original
+                Host()->DestroyModel(old);
+            }
+            models_.insert(it, model);
+        } else {
+            models_.push_back(model);
+        }
+        if (index < modelKeys_.size()) modelKeys_[index] = key;
+    }
+    if (inRenderer) PlaceInRenderer(true);
+    if (effectsOnFirst && !models_.empty()) effects_->SetModel(models_.front());
+    UpdateEffects();   // vslot 0x1c4
 }
 
 bool cSC4Automaton::RemoveModelInstance(IAutomatonModel* model) {
@@ -1695,34 +1747,18 @@ bool cSC4Automaton::sPlaySfx(void* handle, cIGZCommandParameterSet* in, cIGZComm
 }
 
 // ---- animation -------------------------------------------------------------------------------------------------------
+// i386 0x000c1570: the key replaces the first instance (ReplaceModelInstance).
 bool cSC4Automaton::PlayAnim(const cGZPersistResourceKey& key) {
-    if (key.instance == 0 || models_.empty() || !Host()) return true;
-    // PARTIAL: cSC4Automaton::ReplaceModelInstance (0x10010ab5e) builds a new animated instance from the key, transfers
-    // the zoom / rotation, the effects model and the bounding box. The model layer is a seam here, so this swaps the
-    // first model instance, repositions it and, for an automaton that is in the renderer, takes the old instance out and
-    // puts the new one in (without that the old instance stayed where it was inserted and the new one was never drawn).
-    IAutomatonModel* model = Host()->CreateModel(key);
-    if (!model) return true;
-    IAutomatonModel* old = models_.front();
-    const bool inRenderer = IsFlagSet(kAutomatonOccupantInRenderer);
-    if (inRenderer && old) Host()->RemoveModelFromRenderer(old);
-    if (effects_) effects_->SetModel(model);
-    models_.front() = model;
-    PositionModelInstance(model);
-    if (inRenderer) {
-        const float opacity = TweenValue(opacityTween_);
-        model->SetOpacity(opacity <= 1.0f ? opacity : 1.0f, opacity < 1.0f);
-        Host()->AddModelToRenderer(model);
-    }
-    Host()->DestroyModel(old);
+    if (key.instance != 0 && !models_.empty()) ReplaceModelInstance(models_.front(), key);
     return true;
 }
 
+// i386 0x000c14fa: the animation is the primary key's instance plus `animId` (not the instance shown now).
 bool cSC4Automaton::PlayAnim(std::uint32_t animId) {
     if (primaryKey_.instance != 0 && !models_.empty()) {
         cGZPersistResourceKey key = primaryKey_;
-        key.instance = primaryInstanceId_ + animId;
-        PlayAnim(key);
+        key.instance = primaryKey_.instance + animId;
+        ReplaceModelInstance(models_.front(), key);
     }
     return true;
 }
@@ -1982,6 +2018,7 @@ bool cSC4Automaton::DoBumpedTick(float milliseconds) {
 // PARTIAL: the heading is turned towards the attraction controller's position and the step goes through the network;
 // the original's terrain/network flag test (slot 0xf8, argument dropped by the decompiler) is taken to be 0x20000.
 bool cSC4Automaton::DoMagnetTick(float milliseconds) {
+    (void)milliseconds;
     if (CheckAutomataFlag(kAutomataFlagMarkedForRemove)) return false;
     tAutomataState* state = GetState();
     if (state && state->controller) {
@@ -1990,11 +2027,15 @@ bool cSC4Automaton::DoMagnetTick(float milliseconds) {
         target = target - position_;
         const float distance = Length(target);
         if (distance > 0.0001f) {
-            const cS3DVector3 direction = target * (1.0f / distance);
+            // i386 0x000c49d0: one step of the current speed (the tween at +0x1b0) toward the controller per tick, not
+            // scaled by the tick's milliseconds; on the terrain unless flag 0x40000; MoveTo without a direction.
+            cS3DVector3 direction = target;
+            nS3D::Normalize(direction);   // cS3DVector3::Normalize
             const float speed = GetCurrentSpeed();
-            cS3DVector3 next = position_ + direction * (speed * milliseconds);
+            cS3DVector3 next{speed * direction.x + position_.x, speed * direction.y + position_.y,
+                             direction.z * speed + position_.z};
             if (!CheckAutomataFlag(kAutomataFlagIgnoreTerrain) && Host()) next.y = Host()->TerrainHeight(next.x, next.z);
-            MoveTo(&next.x, &direction.x);
+            MoveTo(&next.x, nullptr);
         }
     }
     UpdateAttraction();

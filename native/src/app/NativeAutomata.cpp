@@ -86,6 +86,7 @@ public:
     }
     void GetTransform(cS3DTransform& out) override { instance_->GetTransform(out); }
     void SetOwner(cIGZUnknown* owner) override { instance_->SetOwner(owner); }
+    void SetProperties(int properties) override { instance_->SetProperties(properties); }
     void SetTransform(const cS3DTransform& transform) override { instance_->SetTransform(transform); }
     // cS3DModelInstanceAnimated::SetOrientation(dir, up) (i386 0x00138bde) = cS3DTransform::SetRotation (0x00660144): only the
     // rotation changes (z = dir, x = up x z, y = z x x; flag 4, the change counter bumps).
@@ -309,6 +310,10 @@ public:
     void StartSoundLoop(std::uint32_t soundId, std::uint32_t handle) override { PostSoundSystemEvent(0xea451903, soundId, handle); }
     void MoveSoundLoop(std::uint32_t handle, std::uint32_t x, std::uint32_t y, std::uint32_t z) override { PostSoundSystemEvent(0xca45190f, handle, x, y, z); }
     std::uint32_t ViewZoom() override { return SL::spViewUtilities ? static_cast<std::uint32_t>(SL::spViewUtilities->Zoom()) : 0; }
+    void ViewZoomAndRotation(int& zoom, int& rotation) override {
+        zoom = SL::spViewUtilities ? SL::spViewUtilities->Zoom() : 0;
+        rotation = SL::spViewUtilities ? SL::spViewUtilities->Rotation() : 0;
+    }
     bool IsDrivingMode() override { return NativeCurrentInputControlIsPlayerDrive(); }   // SL::spVehicleManager IsDrivingMode: the U-Drive-It tool is the view's
     bool PlayerDriveCell(std::int32_t& cellX, std::int32_t& cellZ) override {
         sc4::cSC4Automaton* driven = NativePlayerDriveAutomaton();
