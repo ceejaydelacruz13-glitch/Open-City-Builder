@@ -3038,12 +3038,14 @@ void cSC4ZoneDeveloper::UpdateHighlightTextures(const SC4CellRegion<int>* region
         auto it = pendingLots_.find(SC4Point<int>{x, z});
         return it == pendingLots_.end() ? nullptr : &it->second;
     };
-    // 1. the pending lot placements
-    if (!industrial) {
-        for (const auto& entry : pendingLots_) {
-            const int x = entry.first.x, z = entry.first.z;
-            const PendingLot& own = entry.second;
-            BoundaryType boundary;
+    // 1. the pending lot placements (i386 0x000e14a6: every zone type; an industrial cell has no sides, one plain parcel)
+    for (const auto& entry : pendingLots_) {
+        const int x = entry.first.x, z = entry.first.z;
+        const PendingLot& own = entry.second;
+        BoundaryType boundary;
+        if (industrial) {
+            boundary.sides[0] = boundary.sides[1] = boundary.sides[2] = boundary.sides[3] = 0;
+        } else {
             const auto side = [&](int nx, int nz, int facingOfSide) -> int {
                 const PendingLot* other = findPending(nx, nz);
                 if (other && other->first == own.first) return 0;
@@ -3054,8 +3056,8 @@ void cSC4ZoneDeveloper::UpdateHighlightTextures(const SC4CellRegion<int>* region
             boundary.sides[1] = side(x + 1, z, 1);
             boundary.sides[2] = side(x, z + 1, 2);
             boundary.sides[3] = side(x - 1, z, 3);
-            emit(x, z, boundary);
         }
+        emit(x, z, boundary);
     }
     // 2. the lots of the region that have no pending placement
     for (int x = region->bounds.x0; x <= region->bounds.x1; ++x) {

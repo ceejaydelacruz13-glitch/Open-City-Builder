@@ -1592,6 +1592,13 @@ void TestExamineBoundariesAndOnZone() {
     CHECK(industrial->ParcellizationSize(2) == 1);
     CHECK(industrial->ParcellizationSize(3) == 3);
     CHECK(industrial->ParcellizationSize(4) == 5);
+    // i386 0x000e14a6: an industrial drag over empty land (only pending placements, no lots yet) shows one overlay per cell
+    // of the planned lots; the port skipped the pending placements for zones 7..9 and drew nothing until release.
+    SC4CellRegion<int> drag = SC4CellRegion<int>::Make({12, 12, 15, 14}, true);
+    industrialHost.terrainView.highlights.clear();
+    industrial->HighlightParcels(drag, 8, nullptr, nullptr);
+    CHECK(industrialHost.terrainView.highlights.size() == 12);
+    CHECK(industrial->GetLot(12, 12, false) == nullptr);   // a preview places no lot
     industrial->Shutdown();
     industrial->Release();
 
