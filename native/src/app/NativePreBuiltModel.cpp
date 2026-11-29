@@ -9,6 +9,7 @@
 // its own copy of every vertex group, index group and draw list it changes.
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -25,6 +26,8 @@
 #include "sc4/OverlayManager.h"
 #include "sc4/PolygonClipper.h"
 #include "render/gd/IGZGDriver.h"
+#include "sc4/NetworkBridgeOccupant.h"
+#include "sc4/ModelRegEffects.h"
 #include "sc4/NetworkOccupantModel.h"
 #include "sc4/NetworkOccupantWithPreBuiltModel.h"
 #include "sc4/Render3D.h"
@@ -349,9 +352,71 @@ int NativePreBuiltModelInstances(sc4::cISC4Occupant* occupant, int zoom, int rot
     return count;
 }
 
+sc4::IAutomatonEffects* NativeNewModelRegEffects();                          // app/NativeModelRegEffects.cpp
+sc4::IAutomatonModel* NativeWrapModelInstance(s3d::cIS3DModelInstance* instance);   // app/NativeAutomata.cpp
+const sc4::RegPointMap* NativeAutomatonModelRegPoints(sc4::IAutomatonModel* model);   // app/NativeAutomata.cpp
+
+namespace {
+// cSC4NetworkBridgeOccupant's cSC4ModelRegEffects (i386 +0x1c8): UpdateBaseModel (i386 0x00156aa0) shuts the old effects down when
+// they had a model, gives them the new model, and with one Inits them and, when the water at the piece is more than 12 m above the
+// terrain, starts them all at once (transition 0) and places them; Shutdown (0x00156b68) shuts them down and clears the model.
+class BridgeEffectsHost final : public sc4::IBridgeEffectsHost {
+public:
+    struct Effects {
+        sc4::cSC4ModelRegEffects* effects = nullptr;
+        sc4::IAutomatonModel* model = nullptr;
+    };
+    void* UpdateEffects(void* handle, s3d::cIS3DModelInstance* model, const float* position) override {
+        auto* held = static_cast<Effects*>(handle);
+        if (!held) {
+            held = new Effects;
+            held->effects = dynamic_cast<sc4::cSC4ModelRegEffects*>(NativeNewModelRegEffects());
+            if (!held->effects) {
+                delete held;
+                return nullptr;
+            }
+        }
+        if (held->model) held->effects->Shutdown();
+        sc4::IAutomatonModel* wrapped = NativeWrapModelInstance(model);
+        held->effects->SetModel(wrapped);
+        if (held->model) held->model->Release();
+        held->model = wrapped;
+        if (!wrapped) return held;
+        held->effects->Init();
+        cSTETerrain* terrain = Terrain();
+        if (!terrain) return held;
+        const float water = terrain->GetLerpedWaterLevel(position[0], position[2]);   // SL::spTerrain vslot 0x7c
+        const float ground = terrain->GetAltitude(position[0], position[2]);          // vslot 0x30
+        const bool deep = 12.0f < water - ground;
+        if (std::getenv("SC4_REGEFFECTDEBUG"))
+            std::fprintf(stderr, "bridge effects: piece at %.0f,%.0f water %.1f ground %.1f, %zu registration points -> %s\n", position[0],
+                         position[2], water, ground, NativeAutomatonModelRegPoints(wrapped) ? NativeAutomatonModelRegPoints(wrapped)->size() : 0,
+                         deep ? "started" : "idle");
+        if (deep) {
+            held->effects->StartAllEffects(0);
+            held->effects->UpdatePlacement();
+        }
+        return held;
+    }
+    void ReleaseEffects(void* handle) override {
+        auto* held = static_cast<Effects*>(handle);
+        if (!held) return;
+        if (held->model) {
+            held->effects->Shutdown();
+            held->effects->SetModel(nullptr);
+            held->model->Release();
+        }
+        delete held->effects;
+        delete held;
+    }
+};
+}  // namespace
+
 void InstallPreBuiltModelOccupantHost() {
     static PreBuiltModelHost host;
     sc4::SetPreBuiltModelOccupantHost(&host);
+    static BridgeEffectsHost bridges;
+    sc4::SetBridgeEffectsHost(&bridges);
 }
 
 }  // namespace native

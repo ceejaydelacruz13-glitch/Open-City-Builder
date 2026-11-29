@@ -364,6 +364,16 @@ void SetAutomataRenderer(sc4::cSC43DRender* render, sc4::cSC4City* city) {
 }
 
 // The effects collections' question (app/NativeModelRegEffects.cpp): the registration points of an automaton's model.
+// Another occupant's S3D model instance seen as an automaton model, so a cSC4ModelRegEffects can follow it (a bridge piece's
+// model): one reference on the instance, the registration points of its resource model.
+sc4::IAutomatonModel* NativeWrapModelInstance(s3d::cIS3DModelInstance* instance) {
+    if (!instance) return nullptr;
+    instance->AddRef();
+    auto* model = new AutomatonModel(instance);
+    if (s3d::cIS3DResModel* res = instance->GetResModel()) model->SetRegPoints(res->RegPoints());
+    return model;
+}
+
 const sc4::RegPointMap* NativeAutomatonModelRegPoints(sc4::IAutomatonModel* model) {
     return model ? static_cast<AutomatonModel*>(model)->RegPoints() : nullptr;
 }
