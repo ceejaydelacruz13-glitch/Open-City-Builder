@@ -2298,6 +2298,8 @@ void cSC4NetworkTool::InsertOccupantsForSolvedCells(std::vector<tSolvedCell>& ce
         static constexpr float kAltitudeForNetworkType[13] = {0, 0, 15.5f, 0, 0, 0, 0, 0, 15.5f, 15.5f, 0, 0, 0};
         auto* drawn = preview_ ? dynamic_cast<cSC4NetworkPreview*>(preview_) : nullptr;
         INetworkToolHost* host = GetNetworkToolHost();
+        static const bool trace = std::getenv("SC4_NETPREVIEWDEBUG") != nullptr;
+        int textured = 0, untextured = 0;
         for (const tIntersection& intersection : intersections_) {
             const nSC4Networks::cIntRule* rule = GetIntersectionRule(intersection.ruleId);
             for (std::uint32_t key : intersection.cells) {
@@ -2317,7 +2319,9 @@ void cSC4NetworkTool::InsertOccupantsForSolvedCells(std::vector<tSolvedCell>& ce
                     bool flip = (tile->orientation >> 7) != 0;
                     if (!SolveMultiTypeSeparation(at, type, piece, rotation, flip)) {
                         drawn->AddUntexturedSelection(at, 0xff8080ffu, cell->vertexHeights, kAltitudeForNetworkType[type], false);
+                        ++untextured;
                     } else {
+                        ++textured;
                         int turned = rotation;
                         const std::uint32_t texture = host ? host->PieceTexture(piece, turned) : piece;
                         const cGZPersistResourceKey pieceKey{0x7ab50e44, 0x1abe787d, texture};
@@ -2326,6 +2330,9 @@ void cSC4NetworkTool::InsertOccupantsForSolvedCells(std::vector<tSolvedCell>& ce
                 }
             }
         }
+        if (trace && !intersections_.empty())
+            std::fprintf(stderr, "network preview: %zu pre-built intersections, %d textured pieces, %d untextured\n", intersections_.size(),
+                         textured, untextured);
         return;
     }
     // i386 0x001246fc, the placing branch. A cell whose piece is a lot's connection node keeps the node: it takes the cell's new edges and
