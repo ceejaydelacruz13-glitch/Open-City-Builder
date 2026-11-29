@@ -703,13 +703,13 @@ bool cRefreshBridgeModels::Go(cISC4Occupant* occupant, void* context) {
     (void)context;
     if (occupant == nullptr) return true;
     INetworkManagerOccupant* networkOccupant = nullptr;
-    if (QueryNetworkOccupant(occupant, &networkOccupant) && networkOccupant->HasNetworkFlag(0x40000)) {
-        if (occupant->IsFlagSet(kOccupantFlagVisible)) occupant->PostOccupantMessage(0x99ef1145, 0);
-    }
+    if (!QueryNetworkOccupant(occupant, &networkOccupant) || networkOccupant == nullptr) return true;
+    if (networkOccupant->HasNetworkFlag(0x40000) && occupant->IsFlagSet(kOccupantFlagVisible)) occupant->PostOccupantMessage(0x99ef1145, 0);
+    networkOccupant->Release();   // i386 0x00111b8c releases the QueryInterface reference
     return true;
 }
 
-// 0x10016f3b4 — PARTIAL. Implemented branches:
+// 0x10016f3b4 (i386 0x00112dbe), every branch of the original:
 //   0x99ef1142 / 0x99ef1143  track the network occupants that answer IsManagedGlobally (+0x28); the tracked
 //                            vector owns the QI reference and drops it on removal (removal swaps the entry
 //                            with the last one, exactly like the original).

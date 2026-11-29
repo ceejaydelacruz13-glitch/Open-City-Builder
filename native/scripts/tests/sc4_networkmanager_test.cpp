@@ -800,8 +800,8 @@ int main() {
         rotation->Release();
         CHECK(host.occupants.bboxCalls == 1);
 
-        // 0x6ab97795: the bridge-model refresh walks the network occupants. Go leaks its QI reference in
-        // the original; the test drops it again so the sanitizer stays quiet.
+        // 0x6ab97795: the bridge-model refresh walks the network occupants; Go releases the QI reference it
+        // takes (i386 0x00111b8c), so the sanitizer sees no leak with only the test's own references dropped.
         auto* visibleFlagged = NewOccupant();
         visibleFlagged->networkFlags = 0x40000;
         visibleFlagged->flags = kOccupantFlagVisible;
@@ -818,10 +818,6 @@ int main() {
         CHECK(visibleFlagged->posted[0].first == 0x99ef1145);
         CHECK(invisible->posted.empty());
         CHECK(plain->posted.empty());
-        // Drop the leaked QI references (one per iteration) — the original leaks them.
-        visibleFlagged->Release();
-        invisible->Release();
-        plain->Release();
         visibleFlagged->Release();
         invisible->Release();
         plain->Release();
