@@ -781,13 +781,32 @@ int main() {
         CHECK(occupant->HasCrane());
         CHECK(!host.models.empty());
         CHECK(host.models.back()->transformSets >= 1);
-        // The inner crane's yaw range is one of the four documented pairs (0x10017d204).
-        CHECK(occupant->CraneYawMin() <= occupant->CraneYawMax());
-        const bool known = (occupant->CraneYawMin() == 0.0f && occupant->CraneYawMax() == 1.5707964f) ||
-                           (occupant->CraneYawMin() == 0.7853982f && occupant->CraneYawMax() == 2.3561945f) ||
-                           (occupant->CraneYawMin() == 1.5707964f && occupant->CraneYawMax() == 3.1415927f) ||
-                           (occupant->CraneYawMin() == 2.3561945f && occupant->CraneYawMax() == 4.712389f);
+        // The inner crane (i386 0x0011aa56): a 10 x 10 footprint is not deeper than wide, so orientation 0 / 2 and
+        // the 3 m front arm fits in the 5 m half depth: (pi/2, 3pi/2) or (3pi/2, 5pi/2).
+        const bool known = (occupant->CraneYawMin() == 1.5707964f && occupant->CraneYawMax() == 4.712389f) ||
+                           (occupant->CraneYawMin() == 4.712389f && occupant->CraneYawMax() == 7.853982f);
         CHECK(known);
+        // The base plate (i386 0x00119b22): corners (-h,-h) (h,-h) (h,h) (-h,h) with h = 0.25; quad i = corner i bottom,
+        // corner i top, corner i+1 top, corner i+1 bottom; around the crane at (39, 55). SetScaffoldHeight lifts the
+        // top vertices (1 and 2 of each quad, i386 +0x14 / +0x24 of each 0x40 block) to the crane's height.
+        {
+            const auto& plate = occupant->CranePosts();
+            CHECK(plate.size() == 16);
+            CHECK_NEAR(plate[0].x, 38.75f);
+            CHECK_NEAR(plate[0].z, 54.75f);
+            CHECK_NEAR(plate[1].x, 38.75f);
+            CHECK(plate[1].y > plate[0].y);
+            CHECK_NEAR(plate[5].y, plate[1].y);
+            CHECK_NEAR(plate[2].x, 39.25f);
+            CHECK_NEAR(plate[2].z, 54.75f);
+            CHECK_NEAR(plate[2].y, plate[1].y);
+            CHECK_NEAR(plate[3].y, plate[0].y);
+            CHECK_NEAR(plate[4].x, 39.25f);   // quad 1 starts at corner 1
+            CHECK_NEAR(plate[4].z, 54.75f);
+            CHECK_NEAR(plate[10].x, 38.75f);  // quad 2 ends at corner 3
+            CHECK_NEAR(plate[10].z, 55.25f);
+            CHECK_NEAR(plate[14].z, 54.75f);  // quad 3 closes on corner 0
+        }
         CHECK(host.renderer.inserts >= 1);
         CHECK(host.renderer.IsModelInserted(occupant));
         // DivideLot made 8 rectangles around the building (the first one is the south strip).
@@ -991,6 +1010,86 @@ int main() {
         ReleaseOccupant(other);
         // Release the loaded occupant; it owns the crew automata.
         ReleaseOccupant(loaded);
+    }
+
+    // ---- the outer crane (i386 0x00119e56) --------------------------------------------------------------------
+    {
+        const float savedTop = buildingOccupant->max[1];
+        buildingOccupant->max[1] = 20.0f;   // the outer crane needs a 12 m tall roof box
+        // No crane type: SetLot places none, the test calls AttemptAddOuterCrane itself.
+        cSCPropertyHelp::SetPropertyValue(&buildingProperties, kPropertyConstructionCraneType, static_cast<std::uint8_t>(0));
+        // AttemptAddOuterCrane runs once per occupant in the game (a second call would drop the first crane), so
+        // every attempt below uses a fresh one.
+        auto fresh = [&]() {
+            auto* made = MakeOccupant();
+            made->Init();
+            made->SetLot(lot);
+            made->RebuildModel();
+            CHECK(made->RoofBounds().max[1] - made->RoofBounds().min[1] >= 12.0f);
+            return made;
+        };
+        auto make = [](cS3DBoundingBox* b) {
+            for (int i = 0; i < 12; ++i) b[i] = cS3DBoundingBox{{1, 1, 1}, {0, 0, 0}};
+            b[0] = cS3DBoundingBox{{30, 0, 40}, {48, 0, 49.5f}};      // -z strip, 9.5 deep
+            b[1] = cS3DBoundingBox{{44.5f, 0, 49.5f}, {56, 0, 60.5f}}; // +x strip, 11.5 deep
+            b[2] = cS3DBoundingBox{{30, 0, 60.5f}, {48, 0, 62}};      // +z strip, 1.5 deep: no room for 3.75
+            b[3] = cS3DBoundingBox{{32, 0, 49.5f}, {33.5f, 0, 60.5f}}; // -x strip, 1.5 deep
+            b[4] = cS3DBoundingBox{{37, 0, 53}, {37, 0, 53}};         // the lot's near corner: 2 m from either crane
+            b[6] = cS3DBoundingBox{{70, 0, 80}, {70, 0, 80}};
+        };
+        const float angle = std::asin(2.0f / 3.0f);
+        bool seen[2] = {false, false};
+        for (int attempt = 0; attempt < 32 && !(seen[0] && seen[1]); ++attempt) {
+            cS3DBoundingBox boxes[12];
+            make(boxes);
+            auto* outer = fresh();
+            const int side = outer->AttemptAddOuterCrane(boxes);
+            CHECK(side == 0 || side == 1);
+            if (side != 0 && side != 1) { ReleaseOccupant(outer); break; }
+            seen[side] = true;
+            const auto& plate = outer->CranePosts();
+            CHECK(outer->CraneType() == 0);
+            if (side == 0) {
+                // x = mid strip 39, z = strip max - (0.25 + 0.25); facing +z, centre 3pi/2.
+                CHECK_NEAR(plate[0].x, 38.75f);
+                CHECK_NEAR(plate[0].z, 48.75f);
+                CHECK_NEAR(outer->CraneYawMin(), 4.712389f - angle);
+                CHECK_NEAR(outer->CraneYawMax(), 4.712389f + angle);
+                // The crane's 3.75 m square, clipped to the strip, is cut out of it.
+                CHECK(!(boxes[0].min[0] == 30.0f && boxes[0].max[0] == 48.0f && boxes[0].min[2] == 40.0f &&
+                        boxes[0].max[2] == 49.5f));
+            } else {
+                // x = strip min + 0.5, z = mid strip 55; facing -x, centre pi.
+                CHECK_NEAR(plate[0].x, 44.75f);
+                CHECK_NEAR(plate[0].z, 54.75f);
+                CHECK_NEAR(outer->CraneYawMin(), 3.1415927f - angle);
+                CHECK_NEAR(outer->CraneYawMax(), 3.1415927f + angle);
+            }
+            ReleaseOccupant(outer);
+        }
+        CHECK(seen[0] && seen[1]);
+        // A wide lot: the front arm never reaches its edge, the free range for side 1 is (pi/2, 3pi/2).
+        for (int attempt = 0; attempt < 32; ++attempt) {
+            cS3DBoundingBox boxes[12];
+            make(boxes);
+            boxes[4] = cS3DBoundingBox{{20, 0, 30}, {20, 0, 30}};
+            auto* outer = fresh();
+            const int side = outer->AttemptAddOuterCrane(boxes);
+            if (side == 1) CHECK(outer->CraneYawMin() == 1.5707964f && outer->CraneYawMax() == 4.712389f);
+            ReleaseOccupant(outer);
+            if (side == 1) break;
+        }
+        // A short roof: no outer crane.
+        {
+            cS3DBoundingBox boxes[12];
+            make(boxes);
+            auto* outer = fresh();
+            outer->SetScaffoldHeight(outer->RoofBounds().min[1] + 1.0f);
+            CHECK(outer->AttemptAddOuterCrane(boxes) == -1);
+            ReleaseOccupant(outer);
+        }
+        buildingOccupant->max[1] = savedTop;
+        cSCPropertyHelp::SetPropertyValue(&buildingProperties, kPropertyConstructionCraneType, static_cast<std::uint8_t>(3));
     }
 
     // ---- the crane type dispatch (a property on the building) -----------------------------------------------

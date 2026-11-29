@@ -802,9 +802,8 @@ void cSC4ConstructionOccupant::RebuildModel() {
 }
 
 // ==== 0x100179e50 ==============================================================================================
-// PARTIAL: the crane model instance, its position / yaw and its reference are ported; the 16-vertex base plate at
-// +0x188 is rebuilt from the documented intent because the eight-entry corner table it reads lives in .bss and is
-// only partly initialised by the original's guard (0x100179f4a..0x100179f9e).
+// The crane model instance, its position / yaw and its reference, then the 16-vertex base plate (+0x188, i386
+// +0x110, CreateCrane i386 0x00119b22): the guarded corner table kCorner is fully initialised.
 void cSC4ConstructionOccupant::CreateCrane(float x, float z, int modelIndex) {
     if (!g_host || modelIndex < 0 || modelIndex > 2) return;
     const cGZPersistResourceKey key{kCraneModelType, kCraneModelGroup, kCraneModelId[modelIndex]};
@@ -816,8 +815,8 @@ void cSC4ConstructionOccupant::CreateCrane(float x, float z, int modelIndex) {
         cranePosition_[2] = z;
         cS3DTransform transform;
         model->GetTransform(transform);
-        // The initial yaw: -yawMin * 0.5 + yawMax + yawMin (0x100179ecb).
-        SetCraneYaw(-craneYawMin_ * 0.5f + craneYawMax_ + craneYawMin_);
+        // The initial yaw: yawMin + yawMin * -0.5 + yawMax (i386 0x00119b22, in that order).
+        SetCraneYaw(craneYawMin_ + craneYawMin_ * -0.5f + craneYawMax_);
         transform.translation[0] = x;
         transform.translation[2] = z;
         transform.flags = static_cast<std::uint8_t>(transform.flags | nS3D::kTransformTranslation);
@@ -828,21 +827,27 @@ void cSC4ConstructionOccupant::CreateCrane(float x, float z, int modelIndex) {
     CreateCranePosts(x, z);
 }
 
-// The crane's base plate: four 0.1 m thick quads around (x, z), coloured 0x80 grey.
+// The crane's base plate (i386 0x00119b22): four side quads around (x, z), half width sfCranePostWidth * 0.5, from the
+// building box's bottom (i386 +0xa8 = min Y) to 0.1 m above it. kCorner = (-h,-h) (h,-h) (h,h) (-h,h); quad i is
+// corner i at the bottom, corner i at the top, corner i+1 at the top, corner i+1 at the bottom; colour 0x80 grey,
+// alpha 0xff (bytes 0xc..0xf).
 void cSC4ConstructionOccupant::CreateCranePosts(float x, float z) {
     if (cranePosts_.size() != 16) cranePosts_.assign(16, PostVertex{});
-    const float half = sfCranePostWidth * 0.5f;
-    const float corners[4][2] = {{-half, half}, {half, -half}, {half, half}, {-half, -half}};
+    const float half = 0.5f * sfCranePostWidth;
+    const float corners[4][2] = {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
     const float ground = bounds_.min[1];
+    const float top = static_cast<float>(static_cast<double>(ground) + 0.1);
     for (int quad = 0; quad < 4; ++quad) {
         const float* c = corners[quad];
-        const float px[4] = {x + c[0], x + corners[(quad + 1) & 3][0], x + corners[(quad + 1) & 3][0], x + c[0]};
-        const float pz[4] = {z + c[1], z + corners[(quad + 1) & 3][1], z + corners[(quad + 1) & 3][1], z + c[1]};
+        const float* n = corners[(quad + 1) & 3];
+        const float px[4] = {x + c[0], x + c[0], x + n[0], x + n[0]};
+        const float py[4] = {ground, top, top, ground};
+        const float pz[4] = {z + c[1], z + c[1], z + n[1], z + n[1]};
         for (int vertex = 0; vertex < 4; ++vertex) {
             PostVertex& out = cranePosts_[static_cast<std::size_t>(quad * 4 + vertex)];
             out.x = px[vertex];
+            out.y = py[vertex];
             out.z = pz[vertex];
-            out.y = (vertex < 2) ? ground : ground + 0.1f;
             out.colour = 0xff808080u;
         }
     }
@@ -1592,118 +1597,138 @@ void cSC4ConstructionOccupant::GetBoundingBox(float* minXyz, float* maxXyz) {
 }
 
 // ==== 0x10017cc7e ==============================================================================================
-// PARTIAL: the side availability tests, the yaw range and the CreateCrane call are ported; the final strip
-// rectangle the original clips the crane's footprint to (0x10017d0c0..0x10017d15b) is reconstructed from the
-// stack slots Ghidra rendered separately, so the port clips the square (centre +- arm) to the strip box.
-int cSC4ConstructionOccupant::AttemptAddOuterCrane(cS3DBoundingBox* boxes) {
-    if (!building_ || !g_host) return -1;
-    cISC4Occupant* occupant = building_->AsOccupant();
-    if (!occupant) return -1;
-    float min[3] = {0, 0, 0}, max[3] = {0, 0, 0};
-    occupant->GetBoundingBox(min, max);
-    const float width = max[0] - min[0];
-    const float depth = max[2] - min[2];
-    if (!(12.0f <= roofBounds_.max[1] - bounds_.min[1])) return -1;   // the crane needs a 12 m tall scaffold
-
-    // Which of the eight lot rectangles have room for an outer crane on the side they represent.
-    bool found = false;
-    int modelIndex = -1;
-    int side = -1;
-    for (int model = 0; model < 3; ++model) {
-        if (!(sfCraneLength[model] != 0.0f) && !std::isnan(sfCraneLength[model])) continue;
-        const float arm = sfCraneFrontArmLength[model];
-        if (!(12.0f <= depth || arm * 0.8f <= width)) continue;
-        bool flags[4] = {true, true, true, true};
-        // The four side tests of 0x10017cd75: lot edge minus the opposite inner edge >= the front arm.
-        flags[3] = boxes[1].max[0] - (min[0] - sfScaffoldGap) >= arm;   // east
-        flags[1] = (max[0] + sfScaffoldGap) - boxes[3].min[0] >= arm;   // west
-        flags[2] = (max[2] + sfScaffoldGap) - boxes[0].min[2] >= arm;   // south
-        flags[0] = boxes[2].max[2] - (min[2] - sfScaffoldGap) >= arm;   // north
-        // Side 0 must also fit the back arm plus the post offsets in its strip.
-        const float arm2 = sfCraneBackArmLength[model] + sfCranePostWidth + sfCranePostToBuildingGap;
-        const float stripDepth[4] = {boxes[0].max[2] - boxes[0].min[2], boxes[1].max[0] - boxes[1].min[0],
-                                     boxes[2].max[2] - boxes[2].min[2], boxes[3].max[0] - boxes[3].min[0]};
-        int availableCount = 0;
-        for (int i = 0; i < 4; ++i) {
-            if (flags[i] && stripDepth[i] < arm2) flags[i] = false;
-            if (flags[i]) ++availableCount;
-        }
-        if (availableCount == 0) continue;
-        const std::uint32_t pick = g_host->Random()->RandomUint32Uniform(static_cast<std::uint32_t>(availableCount));
-        int chosen = -1;
-        std::uint32_t seen = 0;
-        for (int step = 0; step < 4; ++step) {
-            const int index = step;
-            if (!flags[index]) continue;
-            if (seen == pick) {
-                chosen = index;
-                break;
-            }
-            ++seen;
-        }
-        if (chosen < 0) continue;
-        modelIndex = model;
-        side = chosen;
-        found = true;
-        break;
+namespace {
+// cS3DBoundingBox::Intersect (i386 0x00668026): an empty box (max.x < min.x, IsEmpty 0x0062ba30) on either side resets
+// the result to (1,1,1)-(0,0,0) (Reset 0x0061e3d8); otherwise each axis clamps to the other box.
+void IntersectBox(cS3DBoundingBox& box, const cS3DBoundingBox& other) {
+    const auto empty = [](const cS3DBoundingBox& b) { return b.max[0] < b.min[0]; };
+    if (empty(box) || empty(other)) {
+        box.min[0] = box.min[1] = box.min[2] = 1.0f;
+        box.max[0] = box.max[1] = box.max[2] = 0.0f;
+        return;
     }
-    if (!found || side < 0) return -1;
+    for (int i = 0; i < 3; ++i) {
+        if (box.min[i] < other.min[i]) box.min[i] = other.min[i];
+        if (other.max[i] < box.max[i]) box.max[i] = other.max[i];
+    }
+}
+}  // namespace
+
+// AttemptAddOuterCrane, i386 0x00119e56. boxes[0..3] are the four inner strips around the building (0 = -z side,
+// 1 = +x, 2 = +z, 3 = -x by their use below), boxes[4] / boxes[6] the lot's outer corners. A crane model fits a side
+// when the reach across the building (between the opposite inner strips) is at least the front arm and the side's
+// strip is deeper than the back arm + post + gap. The first model (of 3) with a free side wins; the side is a uniform
+// pick among the free ones. The yaw range keeps the front arm inside the lot; then the crane's square (back arm +
+// post + gap around the post) is cut out of the strip.
+int cSC4ConstructionOccupant::AttemptAddOuterCrane(cS3DBoundingBox* boxes) {
+    if (!g_host) return -1;
+    bool flags[4] = {true, true, true, true};
+    const float b1MinX = boxes[1].min[0];
+    const float b3MaxX = boxes[3].max[0];
+    const float acrossX = b1MinX - b3MaxX;
+    const float b2MinZ = boxes[2].min[2];
+    const float b0MaxZ = boxes[0].max[2];
+    const float acrossZ = b2MinZ - b0MaxZ;
+    std::uint32_t count = 4;
+    int model = 0;
+    float arm2 = 0.0f;
+    bool fits = false;
+    for (;;) {
+        fits = false;
+        if (sfCraneLength[model] != 0.0f) {
+            flags[0] = flags[1] = flags[2] = flags[3] = true;
+            const float arm = sfCraneFrontArmLength[model];
+            if ((acrossX < arm * 0.8f && acrossZ < 12.0f) || roofBounds_.max[1] - roofBounds_.min[1] < 12.0f) {
+                count = 4;
+            } else {
+                count = 4;
+                if ((acrossX + boxes[1].max[0]) - b1MinX < arm) { flags[3] = false; --count; }
+                if ((b3MaxX + acrossX) - boxes[3].min[0] < arm) { flags[1] = false; --count; }
+                if ((b0MaxZ + acrossZ) - boxes[0].min[2] < arm) { flags[2] = false; --count; }
+                if ((acrossZ + boxes[2].max[2]) - b2MinZ < arm) { flags[0] = false; --count; }
+                if (count != 0) {
+                    arm2 = sfCranePostWidth + sfCraneBackArmLength[model] + sfCranePostToBuildingGap;
+                    for (int i = 0; i < 4; ++i) {
+                        if (!flags[i]) continue;
+                        const float depth = (i == 1 || i == 3) ? boxes[i].max[0] - boxes[i].min[0]
+                                                               : boxes[i].max[2] - boxes[i].min[2];
+                        if (depth <= arm2) { flags[i] = false; --count; }
+                    }
+                    fits = count != 0;
+                }
+            }
+        }
+        if (model + 1 == 3) {
+            if (!fits) return -1;
+            break;
+        }
+        if (fits) break;
+        ++model;
+    }
+    cRZRandom* random = g_host->Random();
+    if (!random) return -1;
+    const std::uint32_t pick = random->RandomUint32Uniform(count);
+    std::uint32_t side = 0xffffffffu;
+    std::uint32_t seen = 0;
+    do {
+        for (side = side + 1; !flags[side]; side = (side + 1) & 3) {}
+        ++seen;
+    } while (pick + 1 != seen);
+    if (side > 3) return -1;
 
     cS3DBoundingBox& strip = boxes[side];
+    const float minX = strip.min[0], maxX = strip.max[0], minZ = strip.min[2];
     const float offset = sfCranePostWidth * 0.5f + sfCranePostToBuildingGap;
-    float x = (strip.max[0] - strip.min[0]) * 0.5f + strip.min[0];
-    float z = (strip.max[2] - strip.min[2]) * 0.5f + strip.min[2];
-    float direction[2] = {0, 0};
+    float x = 0.0f, z = 0.0f, dirX = 0.0f, dirZ = 0.0f;
     switch (side) {
-        case 0: z = strip.max[2] - offset; direction[0] = 0; direction[1] = 1; break;
-        case 1: x = strip.min[0] + offset; direction[0] = -1; direction[1] = 0; break;
-        case 2: z = strip.min[2] + offset; direction[0] = 0; direction[1] = -1; break;
-        default: x = strip.max[0] - offset; direction[0] = 1; direction[1] = 0; break;
+        case 0: x = minX + 0.5f * (maxX - minX); z = strip.max[2] - offset; dirZ = 1.0f; break;
+        case 1: x = minX + offset; dirX = -1.0f; z = minZ + 0.5f * (strip.max[2] - minZ); break;
+        case 2: x = minX + 0.5f * (maxX - minX); z = minZ + offset; dirZ = -1.0f; break;
+        default: x = maxX - offset; dirX = 1.0f; z = minZ + 0.5f * (strip.max[2] - minZ); break;
     }
-    const float arm = sfCraneFrontArmLength[modelIndex];
-    float yawMin = 0.0f;
-    float yawMax = 0.0f;
-    if (direction[0] != 0.0f) {
-        // The original clamps to the lot's edges, boxes[4].min.z and boxes[6].max.z (0x10017d0xx).
-        const float distance = std::min(z - boxes[4].min[2], boxes[6].max[2] - z);
+    const float arm = sfCraneFrontArmLength[model];
+    const cS3DBoundingBox lot{{boxes[4].min[0], boxes[4].min[1], boxes[4].min[2]},
+                              {boxes[6].max[0], boxes[6].max[1], boxes[6].max[2]}};
+    float centre = 0.0f, angle = 0.0f;
+    bool clamped = true;
+    if (dirX == 0.0f) {
+        const float toMax = lot.max[0] - x, toMin = x - lot.min[0];
+        const float distance = toMin <= toMax ? toMin : toMax;
         if (arm <= distance) {
-            yawMin = direction[0] < 0.0f ? 2.3561945f : 0.7853982f;
-            yawMax = direction[0] < 0.0f ? 4.712389f : 2.3561945f;
+            clamped = false;
+            if (0.0f <= dirZ) { craneYawMin_ = kPi; craneYawMax_ = 6.2831855f; }
+            else { craneYawMin_ = 0.0f; craneYawMax_ = kPi; }
         } else {
-            const float angle = std::asin(distance / arm);
-            const float centre = direction[0] < 0.0f ? 1.5707964f : kPi;
-            yawMin = centre - angle;
-            yawMax = centre + angle;
+            angle = std::asin(distance / arm);
+            centre = 0.0f <= dirZ ? 4.712389f : 1.5707964f;
         }
     } else {
-        const float distance = std::min(x - boxes[4].min[0], boxes[6].min[0] - x);
-        if (distance < arm) {
-            const float angle = std::asin(distance / arm);
-            const float centre = direction[1] < 0.0f ? 2.3561945f : 0.7853982f;
-            yawMin = centre - angle;
-            yawMax = centre + angle;
+        const float toMax = lot.max[2] - z, toMin = z - lot.min[2];
+        const float distance = toMin <= toMax ? toMin : toMax;
+        if (arm <= distance) {
+            clamped = false;
+            if (0.0f <= dirX) { craneYawMin_ = 4.712389f; craneYawMax_ = 7.853982f; }
+            else { craneYawMin_ = 1.5707964f; craneYawMax_ = 4.712389f; }
         } else {
-            yawMin = direction[1] < 0.0f ? 0.0f : kPi;
-            yawMax = direction[1] < 0.0f ? 1.5707964f : kPi;
+            angle = std::asin(distance / arm);
+            centre = 0.0f <= dirX ? 6.2831855f : kPi;
         }
     }
-    craneYawMin_ = yawMin;
-    craneYawMax_ = yawMax;
-    craneType_ = static_cast<std::uint8_t>(modelIndex);
-    CreateCrane(x, z, modelIndex);
-    const float arm2 = sfCraneBackArmLength[modelIndex] + sfCranePostWidth + sfCranePostToBuildingGap;
-    cS3DBoundingBox removed;
-    removed.min[0] = std::max(x - arm2, strip.min[0]);
-    removed.min[1] = strip.max[1];
-    removed.min[2] = std::max(z - arm2, strip.min[2]);
-    removed.max[0] = std::min(x + arm2, strip.max[0]);
-    removed.max[1] = strip.max[1];
-    removed.max[2] = std::min(z + arm2, strip.max[2]);
+    if (clamped) {
+        craneYawMin_ = centre - angle;
+        craneYawMax_ = angle + centre;
+    }
+    craneType_ = static_cast<std::uint8_t>(model);
+    CreateCrane(x, z, model);
+    cS3DBoundingBox removed{{x - arm2, 0.0f, z - arm2}, {x + arm2, 1.0f, z + arm2}};
+    IntersectBox(removed, strip);
     RemoveRectangle(strip, removed);
-    return side;
+    return static_cast<int>(side);
 }
 
 // ==== 0x10017d204 ==============================================================================================
+// AttemptAddInnerCrane, i386 0x0011aa56: a crane standing inside the building's footprint, its arm along the long
+// axis (orientation 1 / 3 deeper than wide, 0 / 2 otherwise, a coin flip on the full 32-bit draw).
 int cSC4ConstructionOccupant::AttemptAddInnerCrane() {
     if (!building_ || !g_host) return 0;
     cISC4Occupant* occupant = building_->AsOccupant();
@@ -1711,58 +1736,60 @@ int cSC4ConstructionOccupant::AttemptAddInnerCrane() {
     float min[3] = {0, 0, 0}, max[3] = {0, 0, 0};
     occupant->GetBoundingBox(min, max);
     const float width = max[0] - min[0];
-    const float depth = max[2] - min[2];
+    float length = max[2] - min[2];
     cRZRandom* random = g_host->Random();
-    const std::uint32_t raw = random ? random->RandomUint32Uniform() : 0;
-    // 0/2 when the footprint is wider than deep, 1/3 when it is deeper than wide.
-    const bool horizontal = depth <= width;
-    const int orientation = (raw > 0x7ffffffe ? 2 : 0) + (horizontal ? 0 : 1);
-    int modelIndex = -1;
-    for (int model = 0; model < 3; ++model) {
-        if (!(sfCraneLength[model] > 0.0f)) continue;
-        if (sfCraneFrontArmLength[model] + sfCraneBackArmLength[model] < std::max(width, depth)) {
-            modelIndex = model;
-            break;
-        }
+    const bool deeper = width < length;
+    int orientation = 0;
+    if (deeper) {
+        const std::uint32_t raw = random ? random->RandomUint32Uniform() : 0;
+        orientation = raw < 0x7fffffffu ? 1 : 3;
+    } else {
+        const std::uint32_t raw = random ? random->RandomUint32Uniform() : 0;
+        length = width;
+        orientation = raw < 0x7fffffffu ? 0 : 2;
     }
-    if (modelIndex < 0) return 0;
-    const float front = sfCraneFrontArmLength[modelIndex];
-    const float back = sfCraneBackArmLength[modelIndex];
-    float x = 0.0f;
-    float z = 0.0f;
-    float centre = 0.0f;
-    float angle = 0.0f;
-    if (width < depth) {
-        const float armOffset = (front + back) * 0.5f - back;
-        z = (max[2] - min[2]) * 0.5f + min[2] + (orientation == 3 ? -armOffset : armOffset);
-        const float halfWidth = (max[0] - min[0]) * 0.5f;
-        x = min[0] + halfWidth;
-        if (front <= halfWidth) {
-            craneYawMin_ = orientation == 1 ? 0.0f : kPi;
-            craneYawMax_ = orientation == 1 ? 1.5707964f : kPi;
+    int model = 0;
+    while (sfCraneLength[model] <= 0.0f || length <= sfCraneFrontArmLength[model] + sfCraneBackArmLength[model]) {
+        if (++model == 3) return 0;
+    }
+    const float front = sfCraneFrontArmLength[model];
+    const float back = sfCraneBackArmLength[model];
+    const float armOffset = (front + back) * 0.5f - back;
+    float x = 0.0f, z = 0.0f, centre = 0.0f, angle = 0.0f;
+    bool clamped = true;
+    if (deeper) {
+        const float midZ = (max[2] - min[2]) * 0.5f + min[2];
+        z = orientation == 3 ? midZ - armOffset : midZ + armOffset;
+        const float half = (max[0] - min[0]) * 0.5f;
+        x = min[0] + half;
+        if (front <= half) {
+            clamped = false;
+            if (orientation == 1) { craneYawMin_ = 0.0f; craneYawMax_ = kPi; }
+            else { craneYawMin_ = kPi; craneYawMax_ = 6.2831855f; }
         } else {
-            angle = std::asin(halfWidth / front);
-            centre = orientation == 1 ? 2.3561945f : 0.7853982f;
-            craneYawMin_ = centre - angle;
-            craneYawMax_ = centre + angle;
+            angle = std::asin(half / front);
+            centre = orientation == 1 ? 1.5707964f : 4.712389f;
         }
     } else {
-        const float armOffset = (front + back) * 0.5f - back;
-        x = (max[0] - min[0]) * 0.5f + min[0] + (orientation == 0 ? -armOffset : armOffset);
-        const float halfDepth = (max[2] - min[2]) * 0.5f;
-        z = min[2] + halfDepth;
-        if (halfDepth < front) {
-            angle = std::asin(halfDepth / front);
-            centre = orientation == 0 ? 1.5707964f : 3.1415927f;
-            craneYawMin_ = centre - angle;
-            craneYawMax_ = centre + angle;
+        const float midX = (max[0] - min[0]) * 0.5f + min[0];
+        x = orientation == 0 ? midX - armOffset : midX + armOffset;
+        const float half = (max[2] - min[2]) * 0.5f;
+        z = min[2] + half;
+        if (front <= half) {
+            clamped = false;
+            if (orientation == 2) { craneYawMin_ = 1.5707964f; craneYawMax_ = 4.712389f; }
+            else { craneYawMin_ = 4.712389f; craneYawMax_ = 7.853982f; }
         } else {
-            craneYawMin_ = orientation == 2 ? 0.7853982f : 2.3561945f;
-            craneYawMax_ = orientation == 2 ? 2.3561945f : 4.712389f;
+            angle = std::asin(half / front);
+            centre = orientation == 0 ? 6.2831855f : kPi;
         }
     }
-    craneType_ = static_cast<std::uint8_t>(modelIndex);
-    CreateCrane(x, z, modelIndex);
+    if (clamped) {
+        craneYawMin_ = centre - angle;
+        craneYawMax_ = angle + centre;
+    }
+    craneType_ = static_cast<std::uint8_t>(model);
+    CreateCrane(x, z, model);
     return 1;
 }
 
