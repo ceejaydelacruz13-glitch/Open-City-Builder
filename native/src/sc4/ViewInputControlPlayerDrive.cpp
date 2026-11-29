@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "rz/cRZMessage2Standard.h"
@@ -555,6 +557,14 @@ bool cSC4ViewInputControlPlayerDrive::HandleKeyEffects(std::uint32_t command, bo
     return (flags & 8) != 0;
 }
 
+namespace {
+// dev (SC4_KEYDEBUG): the drive command the scripts' key map gave a key (the key table 0c0eaad0's 0x00..0x0c lines)
+void TraceDriveKey(std::uint32_t key, int command, bool down) {
+    static const bool keyDebug = std::getenv("SC4_KEYDEBUG") != nullptr;
+    if (keyDebug) std::printf("keys: drive command %02x %s (key %02x)\n", unsigned(command), down ? "down" : "up", unsigned(key));
+}
+}  // namespace
+
 // 0x004b5fb2: a repeated key (bit 0x40000000) is swallowed; Escape ends the tool; outside a mission countdown the scripts'
 // key map gives the command, its key effect runs and, unless that overrides it, the command.
 bool cSC4ViewInputControlPlayerDrive::OnKeyDown(std::uint32_t key, std::uint32_t modifiers) {
@@ -567,6 +577,7 @@ bool cSC4ViewInputControlPlayerDrive::OnKeyDown(std::uint32_t key, std::uint32_t
     if (!g_host || !g_host->HasScriptSystem()) return false;
     const int command = g_host->DriveCommandForKey(key);
     if (command == static_cast<int>(kPlayerDriveCommandCount)) return false;
+    TraceDriveKey(key, command, true);
     if (!HandleKeyEffects(static_cast<std::uint32_t>(command), true)) HandleDriveCommandKeyDown(static_cast<std::uint32_t>(command));
     return true;
 }
@@ -578,6 +589,7 @@ bool cSC4ViewInputControlPlayerDrive::OnKeyUp(std::uint32_t key, std::uint32_t m
     if (!g_host || !g_host->HasScriptSystem()) return false;
     const int command = g_host->DriveCommandForKey(key);
     if (command == static_cast<int>(kPlayerDriveCommandCount)) return false;
+    TraceDriveKey(key, command, false);
     if (!HandleKeyEffects(static_cast<std::uint32_t>(command), false)) HandleDriveCommandKeyUp(static_cast<std::uint32_t>(command));
     return true;
 }
