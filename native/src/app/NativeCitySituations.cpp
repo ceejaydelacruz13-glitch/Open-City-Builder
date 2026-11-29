@@ -47,6 +47,7 @@
 #include "sc4/CitySituationManager.h"
 #include "sc4/ISC4App.h"
 #include "sc4/ServiceLocator.h"
+#include "sc4audio/AEMSEvents.h"
 #include "sc4/View3DWin.h"
 #include "sc4/cSC4City.h"
 #include <memory>
@@ -433,8 +434,17 @@ public:
         *out = window;
         return window != nullptr;
     }
-    // SL::AEMS() vslot 0x30(0); cSC4AutoGamePause(false, true, true, true).
-    void BeginPopupPause() override { SC4GamePause(true, false, true, true, true); }
+    // SL::AEMS() vslot 0x30(0) (i386 0x004a06ae: a driven vehicle's engine sound ends); cSC4AutoGamePause(false, true,
+    // true, true).
+    void BeginPopupPause() override {
+        void* raw = nullptr;
+        if (cIGZUnknown* service = SL::AEMS(); service && service->QueryInterface(kGZIID_cISC4AEMSEvents, &raw) && raw) {
+            auto* events = static_cast<cISC4AEMSEvents*>(raw);
+            events->EndSound(static_cast<cISC4AEMSEvents::AEMSEventType>(0));
+            events->Release();
+        }
+        SC4GamePause(true, false, true, true, true);
+    }
     void EndPopupPause() override { SC4GamePause(false, false, true, true, true); }
     void RestoreWindowLocation(cIGZWin* window) override {
         if (auto* saver = static_cast<cSLWinLocationSaver*>(SL::spWinLocationSaver)) saver->RestoreWindowLocation(window, true);
