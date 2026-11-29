@@ -536,8 +536,9 @@ public:
     virtual IAutomataCameraControl* CameraControl() = 0;                              // SL::spRenderer vslot 0x80
     virtual bool CameraFollowFast() = 0;                                              // SL::spRenderProperties +0x18 -> +0x978
     virtual float TerrainHeight(float x, float z) = 0;                                // SL::spTerrain vslot 0x60
-    virtual bool TerrainShadowEnabled() = 0;                                          // SL::spTerrain vslot 0x58
-    virtual float TerrainShadowHeight(float x, float z) = 0;                          // SL::spTerrain vslot 0xe8 / 0xf8
+    virtual bool TerrainInBounds(float x, float z) = 0;                               // SL::spTerrain i386 vslot 0x2c LocationIsInBounds
+    virtual float TerrainSeaLevel() = 0;                                              // SL::spTerrain i386 vslot 0x74 GetSeaLevel
+    virtual float TerrainWaterLevel(float x, float z) = 0;                            // SL::spTerrain i386 vslot 0x7c GetWaterLevel
     virtual IAutomataPathView* CreatePathView() = 0;                                  // operator new(0x28) + SC4PathInfoView
     virtual void AddRendererLayer(IAutomataPathView* view) = 0;                       // SL::spRenderer vslot 0x100(view, 5, 1000)
     virtual void RemoveRendererLayer(IAutomataPathView* view) = 0;                    // SL::spRenderer vslot 0x108(view)

@@ -637,6 +637,7 @@ struct FakeTrafficHost final : IVehicleManagerHost {
     bool inputControlIsDrive = false;
     bool cameraFast = false;
     bool terrainShadow = false;
+    float seaLevel = 0.0f;
     float terrainHeight = 3.0f;
     int rendererAdds = 0, rendererRemoves = 0;
     std::vector<std::string> reports;
@@ -712,8 +713,9 @@ struct FakeTrafficHost final : IVehicleManagerHost {
     IAutomataCameraControl* CameraControl() override { return &camera; }
     bool CameraFollowFast() override { return cameraFast; }
     float TerrainHeight(float, float) override { return terrainHeight; }
-    bool TerrainShadowEnabled() override { return terrainShadow; }
-    float TerrainShadowHeight(float, float) override { return terrainHeight + 1.0f; }
+    bool TerrainInBounds(float, float) override { return terrainShadow; }
+    float TerrainSeaLevel() override { return seaLevel; }
+    float TerrainWaterLevel(float, float) override { return terrainHeight + 1.0f; }
     IAutomataPathView* CreatePathView() override { return &pathView; }
     void AddRendererLayer(IAutomataPathView*) override { ++rendererAdds; }
     void RemoveRendererLayer(IAutomataPathView*) override { ++rendererRemoves; }

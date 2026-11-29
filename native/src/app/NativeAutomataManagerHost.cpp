@@ -399,10 +399,12 @@ public:
     void SetGhostModels(bool enabled) override { sc4::cSC4Automaton::sGhostModelsEnabled = enabled; }   // cSC4Automaton::SetGhostModelsEnabled
     bool CurrentInputControlIsPlayerDrive() override { return NativeCurrentInputControlIsPlayerDrive(); }
     IAutomataCameraControl* CameraControl() override { return NativeAutomataCameraControl(); }
-    bool CameraFollowFast() override { return false; }
+    // kDoAutoZoomAndRotationChanges (bool 37, SL::spRenderProperties +0x18 -> +0x978): following an automaton zooms in
+    bool CameraFollowFast() override { cSC4RenderProperties* p = RenderProperties(); return p && p->BoolValue(37); }
     float TerrainHeight(float x, float z) override { cSTETerrain* t = Terrain(); return t ? t->GetAltitude(x, z) : 0.0f; }
-    bool TerrainShadowEnabled() override { return false; }
-    float TerrainShadowHeight(float x, float z) override { return TerrainHeight(x, z); }
+    bool TerrainInBounds(float x, float z) override { cSTETerrain* t = Terrain(); return t && t->LocationIsInBounds(x, z); }
+    float TerrainSeaLevel() override { cSTETerrain* t = Terrain(); return t ? t->GetSeaLevel() : 0.0f; }
+    float TerrainWaterLevel(float x, float z) override { cSTETerrain* t = Terrain(); return t ? t->GetWaterLevel(x, z) : 0.0f; }
     IAutomataPathView* CreatePathView() override { return nullptr; }
     void AddRendererLayer(IAutomataPathView*) override {}
     void RemoveRendererLayer(IAutomataPathView*) override {}

@@ -1099,16 +1099,11 @@ void cSC4AutomataManager::UpdateCameraFollow(float deltaMilliseconds) {
     spCamFollow->GetOrientation(heading);
     float ahead[3] = {position[0] + heading[0], position[1] + heading[1], position[2] + heading[2]};
 
-    float groundPosition[3] = {position[0], position[1], position[2]};
-    float height = 0.0f;
-    if (g_host->TerrainShadowEnabled()) {
-        groundPosition[1] = g_host->TerrainHeight(position[0], position[2]);
-        height = g_host->TerrainShadowHeight(position[0], position[2]);
-    } else {
-        groundPosition[1] = g_host->TerrainShadowHeight(position[0], position[2]);
-        height = groundPosition[1];
-    }
-    if (height > position[1]) position[1] = height;
+    // i386 0x000c5986: the ground under the automaton is the higher of the terrain and the water there (the sea level off the map)
+    const bool inBounds = g_host->TerrainInBounds(position[0], position[2]);
+    const float altitude = inBounds ? g_host->TerrainHeight(position[0], position[2]) : g_host->TerrainSeaLevel();
+    const float water = inBounds ? g_host->TerrainWaterLevel(position[0], position[2]) : g_host->TerrainSeaLevel();
+    float groundPosition[3] = {position[0], water <= altitude ? altitude : water, position[2]};
 
     float viewPosition[3] = {position[0], position[1], position[2]};
     float viewAhead[3] = {ahead[0], ahead[1], ahead[2]};
@@ -1148,6 +1143,8 @@ void cSC4AutomataManager::UpdateCameraFollow(float deltaMilliseconds) {
     const int noseX = std::bit_cast<std::int32_t>(static_cast<float>(viewportWidth) * nose + 12582912.0f) - 0x4b400000;
     view->ProjectPointFromViewCoordinatesToViewportCoordinates(viewPosition);
     view->ProjectPointFromViewCoordinatesToViewportCoordinates(viewGround);
+    // the automaton's height above its ground on screen, rounded as the nose offsets are
+    const int aboveGround = std::bit_cast<std::int32_t>(std::fabs(viewPosition[1] - viewGround[1]) + 12582912.0f) - 0x4b400000;
 
     if (right) {
         viewPosition[0] -= static_cast<float>(noseX);
@@ -1159,6 +1156,7 @@ void cSC4AutomataManager::UpdateCameraFollow(float deltaMilliseconds) {
     const int noseY = std::bit_cast<std::int32_t>(static_cast<float>(viewportHeight) * nose + 12582912.0f) - 0x4b400000;
     if (up) {
         viewPosition[1] -= static_cast<float>(noseY);
+        if (inBounds) viewPosition[1] += static_cast<float>(noseY * 2 < aboveGround ? noseY * 2 : aboveGround);   // keep the ground in view
         sCamFollowLastRotation |= 1;
     } else if (down) {
         viewPosition[1] += static_cast<float>(noseY);

@@ -412,6 +412,7 @@ struct FakeHost final : IAutomataManagerHost {
     bool inputControlIsDrive = false;
     bool cameraFast = false;
     bool terrainShadow = false;
+    float seaLevel = 0.0f;
     float terrainHeight = 3.0f;
     int rendererAdds = 0, rendererRemoves = 0;
     std::vector<std::string> reports;
@@ -487,8 +488,9 @@ struct FakeHost final : IAutomataManagerHost {
     IAutomataCameraControl* CameraControl() override { return &camera; }
     bool CameraFollowFast() override { return cameraFast; }
     float TerrainHeight(float, float) override { return terrainHeight; }
-    bool TerrainShadowEnabled() override { return terrainShadow; }
-    float TerrainShadowHeight(float, float) override { return terrainHeight + 1.0f; }
+    bool TerrainInBounds(float, float) override { return terrainShadow; }
+    float TerrainSeaLevel() override { return seaLevel; }
+    float TerrainWaterLevel(float, float) override { return terrainHeight + 1.0f; }
     IAutomataPathView* CreatePathView() override { return &pathView; }
     void AddRendererLayer(IAutomataPathView*) override { ++rendererAdds; }
     void RemoveRendererLayer(IAutomataPathView*) override { ++rendererRemoves; }
@@ -1190,6 +1192,28 @@ int main() {
         CHECK(cSC4AutomataManager::CameraFollowTarget() == nullptr);
         CHECK(followed.refs == 1);
         cSC4AutomataManager::ResetCameraFollowState();
+
+        // i386 0x000c5986: the ground is max(terrain, water) (sea level off the map); moving up the screen in bounds, the target
+        // keeps the ground in view by min(2 x nose, height above ground). Zoom 2: nose 0.083333 x 768 = 64 px; the view fakes
+        // project 1:1. At y 100 over ground 51: 100 - 64 + 49 = 85, target 100 + 0.1 x (85 - 100) x 0.825 x 0.25.
+        FakeAutomaton climber;
+        climber.position[0] = 10.0f;
+        climber.position[1] = 100.0f;
+        climber.position[2] = 20.0f;
+        climber.orientation[1] = 1.0f;   // up the screen
+        host.terrainShadow = true;       // in bounds
+        host.terrainHeight = 50.0f;      // water 51
+        manager->SetCameraFollow(&climber);
+        CHECK(std::fabs(host.camera.target[1] - 99.690625f) < 0.001f);
+        manager->SetCameraFollow(nullptr);
+        cSC4AutomataManager::ResetCameraFollowState();
+        // control, off the map: no ground term (100 - 64 = 36)
+        host.terrainShadow = false;
+        manager->SetCameraFollow(&climber);
+        CHECK(std::fabs(host.camera.target[1] - 98.68f) < 0.001f);
+        manager->SetCameraFollow(nullptr);
+        cSC4AutomataManager::ResetCameraFollowState();
+        host.terrainHeight = 3.0f;
     }
 
     // ---------------------------------------------------------------- clock multiplier / sim speed

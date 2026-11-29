@@ -43,8 +43,9 @@ struct StubAutomataManager final : IAutomataManagerHost {
     IAutomataCameraControl* CameraControl() override { SC4_UNWIRED("StubAutomataManager::CameraControl"); return {}; }
     bool CameraFollowFast() override { SC4_UNWIRED("StubAutomataManager::CameraFollowFast"); return {}; }
     float TerrainHeight(float x, float z) override { SC4_UNWIRED("StubAutomataManager::TerrainHeight"); return {}; }
-    bool TerrainShadowEnabled() override { SC4_UNWIRED("StubAutomataManager::TerrainShadowEnabled"); return {}; }
-    float TerrainShadowHeight(float x, float z) override { SC4_UNWIRED("StubAutomataManager::TerrainShadowHeight"); return {}; }
+    bool TerrainInBounds(float x, float z) override { SC4_UNWIRED("StubAutomataManager::TerrainInBounds"); return {}; }
+    float TerrainSeaLevel() override { SC4_UNWIRED("StubAutomataManager::TerrainSeaLevel"); return {}; }
+    float TerrainWaterLevel(float x, float z) override { SC4_UNWIRED("StubAutomataManager::TerrainWaterLevel"); return {}; }
     IAutomataPathView* CreatePathView() override { SC4_UNWIRED("StubAutomataManager::CreatePathView"); return {}; }
     void AddRendererLayer(IAutomataPathView* view) override { SC4_UNWIRED("StubAutomataManager::AddRendererLayer"); }
     void RemoveRendererLayer(IAutomataPathView* view) override { SC4_UNWIRED("StubAutomataManager::RemoveRendererLayer"); }
