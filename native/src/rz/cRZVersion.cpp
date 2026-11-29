@@ -1,6 +1,9 @@
 #include "rz/cRZVersion.h"
 
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <string>
 #include <unistd.h>
 
 #ifdef __linux__
@@ -39,6 +42,33 @@ public:
         std::size_t size = sizeof(hz);
         sysctlbyname("hw.cpufrequency_max", &hz, &size, nullptr, 0);
         return hz;
+#elif defined(__linux__)
+        // the fastest core's rated maximum (cpufreq, kHz), else the highest current clock /proc/cpuinfo lists (MHz)
+        std::uint64_t best = 0;
+        for (int cpu = 0; cpu < 1024; ++cpu) {
+            const std::string path = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq/cpuinfo_max_freq";
+            std::FILE* f = std::fopen(path.c_str(), "r");
+            if (!f) {
+                if (cpu > 0) break;
+                continue;
+            }
+            unsigned long long khz = 0;
+            if (std::fscanf(f, "%llu", &khz) == 1 && khz * 1000 > best) best = khz * 1000;
+            std::fclose(f);
+        }
+        if (best == 0) {
+            if (std::FILE* f = std::fopen("/proc/cpuinfo", "r")) {
+                char line[256];
+                while (std::fgets(line, sizeof line, f)) {
+                    double mhz = 0;
+                    if (std::strncmp(line, "cpu MHz", 7) == 0 && std::sscanf(std::strchr(line, ':') ? std::strchr(line, ':') + 1 : line, "%lf", &mhz) == 1 &&
+                        mhz * 1e6 > static_cast<double>(best))
+                        best = static_cast<std::uint64_t>(mhz * 1e6);
+                }
+                std::fclose(f);
+            }
+        }
+        return best;
 #else
         return 0;
 #endif
