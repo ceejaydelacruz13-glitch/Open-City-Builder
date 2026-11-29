@@ -1351,8 +1351,8 @@ bool cSC4ModelMaker::LoadNetworkModels(cISC4Occupant* occupant, int zoom, int ro
     // The original asks the occupant for cISC4NetworkOccupant (iid 0xa821ef94) and calls its vslot 0x108
     // GetModelInstances(zoom, rotation, out, 10, count): the occupant's own model instance (the port's stand-in is
     // cSC4NetworkOccupantModel, see sc4/NetworkOccupantModel.h) and, for a pre-built model piece, its model and support
-    // model; every instance goes into the placeable object. PARTIAL: the 0x2890d4de piece (vslot 0x60 of its other
-    // base) is not handled.
+    // model; every instance goes into the placeable object. A power pole (0x2890d4de) answers its own GetModelInstances
+    // (i386 0x0024995e, vslot 0x60 of its other base): the native factory routes it to cSC4PowerPoleOccupant.
     if (!occupant || !g_networkModelFactory) return false;
     s3d::cIS3DModelInstance* models[10] = {};
     const int count = g_networkModelFactory(occupant, zoom, rotation, models, 10);   // one reference each
