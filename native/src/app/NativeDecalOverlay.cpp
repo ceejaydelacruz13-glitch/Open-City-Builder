@@ -74,8 +74,8 @@ public:
     cIGZMessageServer2* Messages() override { return nullptr; }   // the render-properties message only re-reads quality
     IOverlayTextureFactory* TextureFactory() override { return &g_factory; }
     IOverlayShadowService* ShadowService() override { return nullptr; }
-    // cSTEOverlayManager::DoMessage i386 0x004d701e: render ints 12 (kShadowQuality) and 4 (kShadowDebug), bool 27
-    // (kUseOverlayCulling). Culling stays off: GetTerrainCullingInfo has no rows yet, and drawing every overlay shows the same.
+    // cSTEOverlayManager::DoMessage i386 0x004d701e: render ints 12 (kShadowQuality) and 4 (kShadowDebug). Bool 27
+    // (kUseOverlayCulling) is read by the draw pass below, which culls to the view itself (the manager's DrawOverlays is not used).
     int RenderQuality() override { return native::RenderInt(native::kRenderShadowQuality); }
     int RenderSecondTextureStage() override { return native::RenderInt(native::kRenderShadowDebug); }
     bool RenderSpatialIndexValid() override { return false; }
@@ -119,8 +119,21 @@ public:
         const int maxX = static_cast<int>(g_terrain->CellCountX()), maxZ = static_cast<int>(g_terrain->CellCountZ());
         const float sea = g_terrain->GetSeaLevel();
         bool begun = false;
-        int drawn = 0;
+        int drawn = 0, culled = 0;
         std::vector<Vertex> triangles;
+        // kUseOverlayCulling (render bool 27, on in retail): the original draws only the overlays its spatial index finds in the
+        // terrain's visible rows (SDSFindOverlaysToDraw); here the view's row tables, as the shadow pass reads them.
+        int rowBegin = 0, rowEnd = 0;
+        const std::int32_t* colStart = nullptr;
+        const std::int32_t* colEnd = nullptr;
+        const bool cull = native::RenderBool(native::kRenderUseOverlayCulling) && TerrainViewCullingInfo(rowBegin, rowEnd, colStart, colEnd) &&
+                          rowBegin < rowEnd;   // tables not filled yet (before the terrain's first draw): draw everything
+        const auto inView = [&](const cRZRect& r) {
+            const int top = std::max(r.top, rowBegin), bottom = std::min(r.bottom + 1, rowEnd);
+            for (int z = top; z < bottom; ++z)
+                if (colStart[z] - 1 <= r.right && r.left <= colEnd[z] + 1) return true;   // a cell of margin: either end may be inclusive
+            return false;
+        };
         for (int index = 0; index < 4; ++index) {
             cSTEOverlayManager* manager = g_managers[index];
             if (!manager) continue;
@@ -132,6 +145,16 @@ public:
                 // the decal's texture, or the rendered text of a label (cISC4CachedStringTexture, DrawDecals 0x10072aa56)
                 const int textureId = overlay.texture ? overlay.texture->GlTextureId() : overlay.stringTexture ? overlay.stringTexture->GlTextureId() : 0;
                 if (!textureId) continue;
+                if (cull && !inView(overlay.rect)) {
+                    static int shown = 0;
+                    if (Debug() && shown++ < 6) {
+                        const int z = std::clamp(overlay.rect.top, rowBegin, rowEnd - 1);
+                        std::fprintf(stderr, "decals: outside rect %d,%d..%d,%d (row %d cols %d..%d)\n", overlay.rect.left, overlay.rect.top,
+                                     overlay.rect.right, overlay.rect.bottom, z, colStart[z], colEnd[z]);
+                    }
+                    ++culled;
+                    continue;
+                }
                 const int x0 = std::max(0, overlay.rect.left), z0 = std::max(0, overlay.rect.top);
                 // DrawRect (0x10072b342) hands the terrain view the rect with right / bottom + 1: the stored edges are inclusive cells
                 const int x1 = std::min(maxX, overlay.rect.right + 1), z1 = std::min(maxZ, overlay.rect.bottom + 1);
@@ -193,11 +216,12 @@ public:
                 ++drawn;
             }
         }
+        static int reported = 0;
+        if (Debug() && (reported++ < 5 || reported % 60 == 0))
+            std::fprintf(stderr, "decals: %d overlays drawn, %d outside the view (rows %d..%d)\n", drawn, culled, cull ? rowBegin : -1, cull ? rowEnd : -1);
         if (!begun) return;
         context.SetDepthOffset(0);
         context.SetDefaultRenderState();
-        static int reported = 0;
-        if (Debug() && (reported++ < 5 || reported % 300 == 0)) std::fprintf(stderr, "decals: %d overlays drawn\n", drawn);
     }
 private:
     std::uint32_t refs_ = 1;

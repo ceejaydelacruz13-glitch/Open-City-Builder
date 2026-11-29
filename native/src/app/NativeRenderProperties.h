@@ -26,6 +26,8 @@ inline float RenderFloat(std::uint32_t index) {
     return sc4::DefaultRenderProperties().floats[index].value;
 }
 
+// bool indices
+constexpr std::uint32_t kRenderUseOverlayCulling = 27;
 // int indices
 constexpr std::uint32_t kRenderShadowDebug = 4, kRenderShadowQuality = 12, kRenderModelLODOffset = 22;
 // float indices
