@@ -115,30 +115,44 @@ const TextureBinding* TextureRecord(std::uint32_t group, std::uint32_t instance)
 // RebuildDynamicTexture's tinted texture (model-maker.md 11.2): the FSH `instance` of the model texture group, every texel's
 // colour multiplied by the tint, (p * c + 128) >> 8 per channel. The DXT3 kernel copies the alpha block, so alpha is kept.
 // Approximation: the original tints the DXT colour endpoints; this tints the decoded texels (the same up to rounding).
+// One texture per instance, tinted again in place when the light colour changes (the sun's colour moves through the day, so a
+// texture per tint would pile up): the binding the models hold stays the same.
 const TextureBinding* TintedTextureRecord(std::uint32_t instance, std::uint32_t argb) {
-    static std::map<std::pair<std::uint32_t, std::uint32_t>, std::unique_ptr<TextureBinding>> cache;
-    auto& slot = cache[{instance, argb}];
-    if (slot) return slot.get();
-    slot = std::make_unique<TextureBinding>();
-    slot->group = kModelTextureGroup;
-    slot->instance = instance;
-    std::vector<std::uint8_t> bytes;
-    s3d::FshFile file;
-    std::vector<std::uint8_t> rgba;
-    int w = 0, h = 0;
-    if (!g_driver || !LoadResourceBytes(kFshType, kModelTextureGroup, instance, bytes) || !file.Open(bytes.data(), bytes.size()) ||
-        file.FrameCount() == 0 || !file.DecodeRgba8(0, rgba, w, h))
-        return slot.get();
+    struct Tinted {
+        TextureBinding binding;
+        std::vector<std::uint8_t> base;   // the decoded texels, RGBA
+        int w = 0, h = 0;
+        std::uint32_t argb = 0;
+        bool tried = false;
+    };
+    static std::map<std::uint32_t, std::unique_ptr<Tinted>> cache;
+    auto& entry = cache[instance];
+    if (!entry) entry = std::make_unique<Tinted>();
+    Tinted& t = *entry;
+    if (!t.tried) {
+        t.tried = true;
+        t.binding.group = kModelTextureGroup;
+        t.binding.instance = instance;
+        std::vector<std::uint8_t> bytes;
+        s3d::FshFile file;
+        if (!g_driver || !LoadResourceBytes(kFshType, kModelTextureGroup, instance, bytes) || !file.Open(bytes.data(), bytes.size()) ||
+            file.FrameCount() == 0 || !file.DecodeRgba8(0, t.base, t.w, t.h))
+            t.base.clear();
+    }
+    if (t.base.empty() || !g_driver) return &t.binding;
+    if (t.binding.id != 0 && t.argb == argb) return &t.binding;
+    std::vector<std::uint8_t> rgba = t.base;
     const std::uint32_t tint[3] = {(argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff};
     for (std::size_t p = 0; p + 3 < rgba.size(); p += 4)
         for (int c = 0; c < 3; ++c) rgba[p + c] = static_cast<std::uint8_t>((rgba[p + c] * tint[c] + 128) >> 8);
     for (std::size_t p = 0; p + 3 < rgba.size(); p += 4) std::swap(rgba[p], rgba[p + 2]);   // RGBA -> BGRA
-    const std::uint32_t id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 1, 1);
-    g_driver->LoadTextureLevel(id, 0, 0, 0, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 3, 1, static_cast<std::uint32_t>(w), rgba.data());
-    slot->id = id;
-    slot->width = w;
-    slot->height = h;
-    return slot.get();
+    if (t.binding.id == 0) t.binding.id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(t.w), static_cast<std::uint32_t>(t.h), 1, 1);
+    g_driver->LoadTextureLevel(t.binding.id, 0, 0, 0, static_cast<std::uint32_t>(t.w), static_cast<std::uint32_t>(t.h), 3, 1,
+                               static_cast<std::uint32_t>(t.w), rgba.data());
+    t.binding.width = t.w;
+    t.binding.height = t.h;
+    t.argb = argb;
+    return &t.binding;
 }
 
 // The lot base textures (group 0x0986135e): every frame of the FSH as a driver texture, with the alpha flag the
@@ -806,7 +820,12 @@ public:
     }
     // Init i386 0x00248750 and DoMessage 0x0024ce30: nModelLODOffset = the render property kModelLODOffset (int 22), 0..2.
     int RenderDetailLevel() override { return RenderInt(kModelLODOffset); }
-    void LightingColour(float out[4]) override { out[0] = out[1] = out[2] = out[3] = 1.0f; }
+    // DoLightingChanged i386 0x00248b50: SL::spLightingManager vslot 0x28 GetGlobalLight (the sun's colour through the day).
+    void LightingColour(float out[4]) override {
+        cS3DVector3 light{1.0f, 1.0f, 1.0f};
+        if (sc4::cSC4LightingManager* lighting = LightingManager()) lighting->GetGlobalLight(&light);
+        out[0] = light.x; out[1] = light.y; out[2] = light.z; out[3] = 1.0f;
+    }
     int TerrainSizeX() override { sc4::cSTETerrain* t = native::Terrain(); return t ? static_cast<int>(t->CellCountX()) : 64; }
     int TerrainSizeZ() override { sc4::cSTETerrain* t = native::Terrain(); return t ? static_cast<int>(t->CellCountZ()) : 64; }
     // The terrain's cell flags (which triangles of a cell are hidden under roads, lot textures and foundations): the saved

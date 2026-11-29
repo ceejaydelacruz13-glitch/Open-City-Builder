@@ -1494,8 +1494,18 @@ int main() {
         host.lighting[0] = 1.0f;
         host.lighting[1] = 0.5f;
         host.lighting[2] = 0.25f;
+        host.dynamicTint = 0;
         maker->DoLightingChanged();
+        // the five dynamic textures are tinted by ColorToColorARGB8 of the light (i386 0x0067fedc): round(256 f), 256 -> 255
+        CHECK(host.dynamicTint == 0xffff8040u);
+        host.dynamicTint = 0;
         maker->DoLightingChanged();   // same value: no work
+        CHECK(host.dynamicTint == 0);
+        host.lighting[0] = 0.75f;
+        host.lighting[1] = 0.0f;
+        host.lighting[2] = 1.0f;
+        maker->DoLightingChanged();
+        CHECK(host.dynamicTint == 0xffc000ffu);
         // the unload path (plenty of memory in the fake platform) keeps the models
         maker->DoViewTranslationChange();
         maker->UnloadUnnecessaryModels();

@@ -1556,12 +1556,16 @@ void cSC4ModelMaker::ApplyLotStateEffect(cISC4Occupant* occupant, std::uint32_t 
 }
 
 // i386 0x002471e4 (model-maker.md 11.2): dynamic texture `slot` is the texture 0x294ecdd0 (slots 0..3) or 0x894fd650 (slot 4)
-// at the view's zoom, tinted by the light colour (each channel round(256 f), 256 giving 255).
+// at the view's zoom, tinted by the light colour. ColorToColorARGB8 (i386 0x0067fedc): each channel is round(256 f), read from
+// the bits of f + 49152 (the float's last mantissa step there is 1/256), 256 giving 255.
 void cSC4ModelMaker::RebuildDynamicTexture(int slot) {
     if (slot < 0 || slot > 4 || !g_host) return;
     const auto channel = [](float value) -> std::uint32_t {
-        const std::uint32_t raw = static_cast<std::uint32_t>(static_cast<int>(value + 49152.0f) - 49152);
-        return (raw - (raw >> 8)) & 0xff;
+        const float shifted = value + 49152.0f;
+        std::int32_t bits = 0;
+        std::memcpy(&bits, &shifted, sizeof bits);
+        const std::int32_t n = bits - 0x47400000;
+        return static_cast<std::uint8_t>(n - (n >> 8));
     };
     const std::uint32_t tint = 0xff000000u | (channel(lighting_[0]) << 16) | (channel(lighting_[1]) << 8) | channel(lighting_[2]);
     const std::uint32_t instance = (slot < 4 ? 0x294ecdd0u : 0x894fd650u) + static_cast<std::uint32_t>(g_host->ViewZoom());
@@ -1859,20 +1863,8 @@ void cSC4ModelMaker::DoLightingChanged() {
     lighting_[1] = colour[1];
     lighting_[2] = colour[2];
     for (int slot = 0; slot < 5; ++slot) RebuildDynamicTexture(slot);
-    if (!occupantManager_) return;
-    // props whose models use the building style are rebuilt with a one-type filter (0x278128a0 in the original,
-    // which is the model filter's first type).
-    OccupantList list;
-    occupantManager_->GetOccupantsByOccupantManagerCells(list, nullptr, nullptr, modelFilter_, 0xffffffff);
-    for (cISC4Occupant* occupant : list) {
-        if (occupant->GetType() != kModelOccupantTypeProp) continue;
-        if (cISC43DPlaceableObject* placeable = occupant->GetPlaceableObject()) {
-            placeable->AddRef();
-            if (placeable->GetModelCount() != 0) ChangeModels(occupant, kModelOccupantTypeProp, 2);
-            placeable->Release();
-        }
-    }
-    occupantManager_->ReleaseOccupantList(list);
+    // The original then lists the buildings (a one-type filter, 0x278128a0) and only takes and drops a reference on each
+    // one's placeable object (i386 0x00248b50): nothing is rebuilt, so the port stops here.
 }
 
 void cSC4ModelMaker::DoBuildingCompletionChanged(cISC4BuildingOccupant* building) {
