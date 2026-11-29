@@ -5,8 +5,8 @@
 // call lands in the base object, and the base's virtuals (the ones the controller manager calls) land in the generator.
 // The city's answers (population, schools and hospitals, lots, networks, terrain, the automata managers) come from the
 // loaded city.
-//   PARTIAL: the network manager's own position test (its vslot 0x158) is not recovered; a spawn point on a network cell of
-//   the wanted kind is accepted. The watercraft manager is not asked for a group (NativeAutomataManagerForGroup).
+// A spawn point is snapped onto the network by the traffic network map's ConstrainPointToNetworkTile (vslot 0x158), and the
+// group's manager is the first of the vehicle, pedestrian, aircraft and watercraft managers that takes it.
 #include <cstdint>
 #include "platform/Unwired.h"
 #include "sc4/TrafficNetworkMap.h"

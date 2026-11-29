@@ -2,8 +2,9 @@
 // the network model, the roads / mass transit departments, history and the simulator agents. Also what the lots ask of the
 // traffic simulator (travel strategy shares, freight scaling, their job capacities).
 //
-// PARTIAL: a missing department line item (the mass transit department's line item 3) is not created, and the simulator models
-// no ferries (sc4/TrafficSimulator.cpp DoLotActivated). The neighbour connections, transit switches and tunnels are answered.
+// The roads and mass transit departments are made as cSC4TrafficSimulator::Init (i386 0x00058684): lines 1-3 only with a new
+// department, lines 4-6 refitted to a loaded one that lacks them (a loaded department without line 3 keeps lacking it, as in
+// the original). The neighbor connections, transit switches and tunnels are answered.
 #include "app/NativeTraffic.h"
 #include "platform/Unwired.h"
 
