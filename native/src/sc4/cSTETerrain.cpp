@@ -1532,8 +1532,10 @@ void cSTETerrain::DoAnimationTick(std::uint32_t elapsedMs) {
             ITerrainHost* host = TerrainHost();
             if (host && !host->PreferencesFlag4ec()) {
                 PostMessageA(0xca63d517, 0, 0, 0, 0);        // kRegionalCityMessageCityChanged
+            } else if (host) {
+                // i386 0x004ebdec: the edge check (DoMessage 0x2a612643 -> ReconcileEdgesWithNeighboringCities(0, 1, 1))
+                if (cIGZMessageTarget2* target = host->TerrainMessageTarget()) PostMessageToTarget(0x2a612643, target);
             }
-            // else: re-post 0x2a612643 to the terrain itself (the message-target adapter, TERRAIN-1).
         }
     }
     if (floodActive_) DoFloodFlowStep();                          // +0xf4

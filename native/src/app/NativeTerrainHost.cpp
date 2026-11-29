@@ -30,6 +30,10 @@
 #include "sc4/cSC4City.h"
 #include "sc4/cSTETerrainView3D.h"
 #include "sc4/WeatherSimulator.h"
+#include "sc4/EdgeReconcileDialogs.h"
+#include "sc4/WinSC4App.h"
+#include "sc4/App.h"
+#include "gz/RZServices.h"
 #include "app/NativeCity.h"
 #include "app/NativeRegion.h"
 #include "app/NativeWinMgr.h"
@@ -305,7 +309,12 @@ struct NativeTerrainHost final : ITerrainHost {
         return weather;
     }
     bool WorldManagerBusy() override { return {}; }
-    bool PreferencesFlag4ec() override { return {}; }
+    // SL::spPreferences +0x4ec: the player's "check the city edges" option (on by default; the mismatch dialog's box).
+    bool PreferencesFlag4ec() override {
+        cSC4App* app = BootApplication();
+        const std::uint8_t* preferences = app ? app->GetPreferences() : nullptr;
+        return preferences && preferences[sc4::cSTEEdgeReconcileDialog::kPreferenceCheckEdges] != 0;
+    }
     std::uint32_t ViewZoomLevel() override { return {}; }
     void VisibleEdges(std::int32_t& horizontal, std::int32_t& vertical) override {}
     ITerrainView* CreateTerrainView() override { return {}; }
@@ -509,7 +518,16 @@ struct NativeTerrainHost final : ITerrainHost {
     void CloseSaveGame(cIGZPersistDBSegment* segment) override { if (segment) sc4::SC4CloseSaveGame(segment); }
     // SC4GetPopupModalDialogsEnabled
     bool PopupDialogsEnabled() override { return ActiveWinMgr() && ActiveWinMgr()->modalDialogs; }
-    bool ShowEdgeReconcileDialog(std::int32_t kind) override { return {}; }
+    // cSTEEdgeReconcileInformNoMismatch / Mismatch / Damage::DoDialog (sc4/EdgeReconcileDialogs.cpp) under the app window.
+    bool ShowEdgeReconcileDialog(std::int32_t kind) override {
+        if (kind < 0 || kind > 2) return false;
+        cIGZWinMgr* windows = RZ::WM();
+        cIGZWin* root = windows ? windows->GetMainWindow() : nullptr;
+        cIGZWin* appWindow = root ? root->GetChildWindowFromID(sc4::kWinSC4AppId) : nullptr;
+        cSC4App* app = BootApplication();
+        auto* dialog = new sc4::cSTEEdgeReconcileDialog(static_cast<sc4::EdgeReconcileDialog>(kind));
+        return dialog->DoDialog(appWindow, app ? app->GetPreferences() : nullptr, [] { if (cSC4App* a = BootApplication()) a->SavePreferences(); });
+    }
     // The city file's view (cSTETerrain::Read +0x110): kept for the city view, which draws with it when it opens (AttachTerrainView
     // links it to the terrain and Inits it, DoPostCityInit's part). The terrain holds no link before then.
     ITerrainView* AdoptLoadedTerrainView(void* loadedObject) override {
