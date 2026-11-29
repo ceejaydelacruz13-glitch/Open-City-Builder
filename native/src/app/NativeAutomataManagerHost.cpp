@@ -40,6 +40,11 @@
 #include "sc4/TrafficAutomataManager.h"
 #include "sc4/TrafficNetworkMap.h"
 #include "sc4/VehicleManager.h"
+#include "sc4/PedestrianManager.h"
+#include "sc4/Pedestrian.h"
+#include "sc4/RenderProperties.h"
+#include "rz/cRZMessage2Standard.h"
+namespace sc4 { extern IPedestrianHost* g_loadPedestrianHost; }   // tools/city_probe_hostglobals.cpp (the native pedestrian host)
 #include "sc4/ZoneDeveloper.h"
 #include "sc4/Lot.h"
 #include "sc4/cSC424HourClock.h"
@@ -203,7 +208,44 @@ public:
     void ShowAllIndicators(int type, bool show) override { NativeDispatchViewShowAllIndicators(type, show); }
 };
 
-class Host final : public IVehicleManagerHost {
+// The automata options of the player's graphic settings (SL::spRenderProperties): kMaxVehiclePct / kMaxPedPct (floats 12 / 13)
+// scale the managers' max counts, kMinVehicleZoom / kMinPedZoom (ints 13 / 14) their minimum zoom (HandleRenderPropertiesChanged,
+// vehicles i386 0x000d2b2e area, pedestrians 0x000b2b3c area).
+cSC4RenderProperties* RenderProperties() { return dynamic_cast<cSC4RenderProperties*>(SL::spRenderProperties); }
+constexpr std::uint32_t kFloatMaxVehiclePct = 12, kFloatMaxPedPct = 13, kIntMinVehicleZoom = 13, kIntMinPedZoom = 14;
+
+// The vehicle manager's three option answers (one name in both manager interfaces, so each side gets its own part).
+struct VehicleOptions : IVehicleManagerHost {
+    bool HasRenderProperties() const override { return RenderProperties() != nullptr; }
+    float AutomataDensityFactor() override { cSC4RenderProperties* p = RenderProperties(); return p ? p->FloatValue(kFloatMaxVehiclePct) : 1.0f; }
+    int AutomataMinZoom() override { cSC4RenderProperties* p = RenderProperties(); return p ? p->IntValue(kIntMinVehicleZoom) : 1; }
+};
+// The pedestrian manager's host (cSC4PedestrianManager reaches it by a cross cast of the shared automata host).
+struct PedestrianOptions : IPedestrianManagerHost {
+    bool HasRenderProperties() const override { return RenderProperties() != nullptr; }
+    float AutomataDensityFactor() override { cSC4RenderProperties* p = RenderProperties(); return p ? p->FloatValue(kFloatMaxPedPct) : 1.0f; }
+    int AutomataMinZoom() override { cSC4RenderProperties* p = RenderProperties(); return p ? p->IntValue(kIntMinPedZoom) : 1; }
+    // HandleCrowdReactionEvent (i386 cSC4PedestrianManager, after the radius test): cSC4Pedestrian::HandleCrowdReactionEvent
+    bool PedestrianCrowdReaction(IAutomataAutomaton* automaton, const cS3DVector3& position, std::uint32_t event) override {
+        auto* pedestrian = dynamic_cast<cSC4Pedestrian*>(AutomatonOf(automaton));
+        return pedestrian && pedestrian->HandleCrowdReactionEvent(position, event);
+    }
+    // then message 0xa9e3b6e3 posted: the occupant (SetIGZUnknown), the event (data1) and the count of reacting pedestrians (data2)
+    void PostCrowdReactionMessage(cISC4Occupant* occupant, std::uint32_t event, std::uint32_t count) override {
+        if (!SL::spMS2) return;
+        auto* message = new cRZMessage2Standard();
+        message->AddRef();
+        message->SetType(0xa9e3b6e3u);
+        message->SetIGZUnknown(occupant);
+        message->SetData1(event);
+        message->SetData2(count);
+        SL::spMS2->MessagePost(message, false);
+        message->Release();
+    }
+    IAutomataAutomaton* CreatePedestrianAutomaton() override { return AutomatonView(new cSC4Pedestrian(g_loadPedestrianHost)); }
+};
+
+class Host final : public VehicleOptions, public PedestrianOptions {
 public:
     // ---- framework
     cIGZMessageServer2* MessageServer() override { return SL::spMS2; }
@@ -383,7 +425,7 @@ public:
         auto* landfill = Concrete<cSC4LandfillDeveloper>(CityComponent::LandfillDeveloper);
         return landfill ? static_cast<int>(landfill->GetLandfillTileCount()) : 0;
     }
-    bool GetTuningProperties(cISCPropertyHolder** out) override {
+    bool GetTuningProperties(sc4::cISCPropertyHolder** out) override {
         *out = nullptr;
         cISCResExemplar* exemplar = nullptr;
         if (!GetExemplar(cGZPersistResourceKey{0x6534284a, 0xa998d30b, 1}, &exemplar) || !exemplar) return false;
@@ -481,9 +523,6 @@ public:
         return found;
     }
     // ---- IVehicleManagerHost
-    bool HasRenderProperties() const override { return false; }
-    float AutomataDensityFactor() override { return 1.0f; }
-    int AutomataMinZoom() override { return 1; }
     // SL::sp24HourClock i386 vslot 0x18 GetVisualTimeMode (0 real time, 1 noon, 2 midnight): a forced midnight turns the headlights
     // on at the day/night message, a forced noon off.
     int TimeOfDay() override { return g_clock.VisualTimeMode(); }
@@ -507,7 +546,7 @@ public:
         auto* scripts = dynamic_cast<sc4::cSC4AutomataScriptSystem*>(city->GetComponent(sc4::CityComponent::AutomataScriptSystem));
         const auto funded = [budget](sc4::IResidentialOccupant* building, std::uint32_t department, std::uint32_t item) {
             sc4::cSC4DepartmentBudget* d = budget->GetDepartmentBudget(department);   // vslot 0x6c
-            cISCPropertyHolder* holder = building->PropertyHolder();
+            sc4::cISCPropertyHolder* holder = building->PropertyHolder();
             return d && holder && d->IsLocallyFundedObjectInDepartment(holder, item) && 0.0f < d->GetLocalFundingPercent(holder, item);
         };
         const auto occupantOf = [](sc4::IResidentialOccupant* building) -> sc4::cISC4Occupant* {
@@ -540,7 +579,7 @@ Host g_host;
 
 }  // namespace
 
-void InstallAutomataManagerHost() { sc4::SetAutomataManagerHost(&g_host); }
+void InstallAutomataManagerHost() { sc4::SetAutomataManagerHost(static_cast<IVehicleManagerHost*>(&g_host)); }
 
 // The view utilities for hosts that cannot include the renderer's header next to their own.
 // IAutomatonHost::FindAutomataGroup: the script system's automata group (its slot 0x38), as the automaton sees it.

@@ -1,5 +1,7 @@
 // cSC4PedestrianManager — see PedestrianManager.h for the layout, the messages, the seams and the quirks. Every function
 // here is a hand port of the exported decompile.
+#include <cstdlib>
+#include <cstdio>
 #include "sc4/PedestrianManager.h"
 #include "sc4/SCPropertyHelp.h"
 
@@ -130,6 +132,7 @@ bool cSC4PedestrianManager::HandleRenderPropertiesChanged() {
             const float value = host->AutomataDensityFactor() * static_cast<float>(AutomataTuning().f21894);
             SetMaxCount(RoundToInt(value));
             SetMinZoom(host->AutomataMinZoom() - 1);
+            if (std::getenv("SC4_DEBUG")) std::printf("automata: pedestrian options density %g -> max %d, min zoom %d\n", static_cast<double>(host->AutomataDensityFactor()), RoundToInt(value), host->AutomataMinZoom() - 1);
             int zoom = 0, rotation = 0;
             if (IAutomataViewUtilities* view = host->ViewUtilities()) view->GetZoomAndRotation(zoom, rotation);
             HandleViewZoomChanged(zoom, 0xffffffff);
