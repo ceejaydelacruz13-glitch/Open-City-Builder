@@ -372,7 +372,9 @@ public:
     }
     int CityWidth() override { sc4::cSTETerrain* t = Terrain(); return t ? static_cast<int>(t->CellCountX()) : 0; }
     int CityHeight() override { sc4::cSTETerrain* t = Terrain(); return t ? static_cast<int>(t->CellCountZ()) : 0; }
-    cIGZUnknown* AcquireOccupantManager() override { return nullptr; }
+    // SL::spOccupantManager (the tool counts it). The pipe and subway tools insert their preview and placed pieces into it;
+    // without it a pipe drag built its preview pieces but nothing drew them until the release.
+    cIGZUnknown* AcquireOccupantManager() override { return Occupants(); }
     cIGZUnknown* AcquireCityViewModel() override { return nullptr; }
     // SL::spRenderer vslot 0x100 / 0x108 (layer 5, priority 1000).
     void AddRenderLayer(sc4::INetworkPreview* layer, std::uint32_t list, std::int32_t priority) override {

@@ -1,6 +1,9 @@
 // cSC4UndergroundNetworkTool — see UndergroundNetworkTool.h for the object layout, the two pure virtuals that
 // make the class abstract (the pipe/subway tools fill them) and the quirks kept with their addresses.
 #include "sc4/UndergroundNetworkTool.h"
+
+#include <cstdio>
+#include <cstdlib>
 #include "platform/Unwired.h"
 
 #include <algorithm>
@@ -317,11 +320,13 @@ void cSC4UndergroundNetworkTool::AddCellPreview(cSC4NetworkCellInfo& cell, const
         copy.vertexHeights[v] = height - networkDepth_;
     }
     cSC4UndergroundOccupant* occupant = nullptr;
+    int traceExisting = -1;
     if (FindUndergroundOccupant(static_cast<int>(cell.x), static_cast<int>(cell.z), occupant, NetworkGZIID())) {
         highlightList_.push_back(occupant);   // the cell already had one: highlight it, do not build again
     } else {
         bool existing = false;
         if (CreateNewUndergroundOccupant(&copy, solved, occupant, existing)) {
+            traceExisting = existing ? 1 : 0;
             cISC4Occupant* occupantInterface = static_cast<cISC4Occupant*>(occupant);   // AsOccupant (+0x180)
             occupantInterface->ClearFlag(1);                                           // [31] +0xf8
             occupant->CreateHighlight(true);                                           // vslot 0x370
@@ -333,6 +338,10 @@ void cSC4UndergroundNetworkTool::AddCellPreview(cSC4NetworkCellInfo& cell, const
         }
     }
     if (occupant != nullptr) occupant->SetHighlight(1, false);   // vslot 0x288
+    if (std::getenv("SC4_PIPEDEBUG"))
+        std::fprintf(stderr, "pipe preview: cell %u,%u occupant %p previews %zu highlights %zu manager id %u existing %d manager %d host %d\n",
+                     cell.x, cell.z, static_cast<void*>(occupant), previewList_.size(), highlightList_.size(), cell.occupantId, traceExisting,
+                     occupantManager_ != nullptr, host != nullptr);
     if (held != nullptr) held->Release();
 }
 
