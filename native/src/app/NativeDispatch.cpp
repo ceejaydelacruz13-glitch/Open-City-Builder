@@ -547,8 +547,8 @@ bool CityCellCount(int& width, int& height) {
     return true;
 }
 
-// The fire engines' host: the fire counts come from the fire disaster, the crew is a cSC4SimFireCrew (app/NativeFireCrew.cpp).
-// PARTIAL: the toxic spill counts (the spill manager has no native host yet) and the player-driven hose aim.
+// The fire engines' host: the fire counts come from the fire disaster, the spill counts from the toxic disaster manager, the
+// crew is a cSC4SimFireCrew (app/NativeFireCrew.cpp) and the player's hose aims at the ground the renderer picks.
 class FireTruckHost final : public IFireTruckHost {
 public:
     cIGZUnknown* NewFireFilter() override { return NativeNewFireFilter(); }
