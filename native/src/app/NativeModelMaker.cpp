@@ -695,6 +695,21 @@ bool TerrainHidingTrace() {   // SC4_TERRAINHIDEDEBUG=1: the cells whose hidden-
     return on;
 }
 
+// The render properties the model maker reads (SL::spRenderProperties, the Graphic Options and the video card rules write them).
+constexpr std::uint32_t kModelLODOffset = 22;          // ints
+constexpr std::uint32_t kShadowModelThreshold = 7;     // floats
+constexpr std::uint32_t kRenderModelThreshold = 9;
+std::int32_t RenderInt(std::uint32_t index) {
+    auto* properties = dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties);
+    if (properties && properties->NumIntProperties() > static_cast<std::int32_t>(index)) return properties->IntValue(index);
+    return sc4::DefaultRenderProperties().ints[index].value;
+}
+float RenderFloat(std::uint32_t index) {
+    auto* properties = dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties);
+    if (properties && properties->NumFloatProperties() > static_cast<std::int32_t>(index)) return properties->FloatValue(index);
+    return sc4::DefaultRenderProperties().floats[index].value;
+}
+
 class ModelMakerHost final : public sc4::IModelMakerHost {
 public:
     cIGZUnknown* Renderer() override { return static_cast<cIGZUnknown*>(static_cast<cISC43DRender*>(g_render)); }
@@ -719,8 +734,10 @@ public:
     cIGZUnknown* BuildingDevelopmentSim() override { return CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::BuildingDevelopmentSimulator) : nullptr; }
     cIGZUnknown* Terrain() override { return CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::Terrain) : nullptr; }
     int ShadowRenderQuality() override { const char* q = std::getenv("SC4_SHADOWQ"); return q ? std::atoi(q) : 5; }
-    float ShadowMinimumHeight() override { return 0.0f; }
-    float ShadowViewScale() override { return 1.0f; }
+    // CreateOccupantShadow i386 0x0024696c: a model casts its shadow when its height times the view's viewport units per world
+    // unit (view utilities +0x154) reaches the render property kShadowModelThreshold (float 7).
+    float ShadowMinimumHeight() override { return RenderFloat(kShadowModelThreshold); }
+    float ShadowViewScale() override { return ViewportUnitsPerWorldUnit(); }
     sc4::IShadowOverlay* ShadowOverlay(int) override { return native::TheShadowOverlay(); }
     sc4::cISC4OccupantFilter* CurrentViewFilter() override {
         // The view's current filter (cSC4View3DWin +0x58, set by the data views: the pipe view's keeps the pipes), or
@@ -756,7 +773,9 @@ public:
         rect[0] = 0; rect[1] = 0; rect[2] = sizeX; rect[3] = sizeZ;
         return true;
     }
-    float ModelSizeThreshold() override { return 0.0f; }
+    // AddModel i386 0x00248ce4: a model whose largest extent covers fewer viewport units than kRenderModelThreshold (float 9)
+    // is not made.
+    float ModelSizeThreshold() override { return RenderFloat(kRenderModelThreshold); }
     float TextureTintAlpha() override { return 0.5f; }
     std::uint64_t SwappedTexture(std::uint64_t binding, std::uint32_t delta) override {
         const auto* base = reinterpret_cast<const TextureBinding*>(binding);
@@ -772,7 +791,8 @@ public:
         auto* properties = dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties);
         return properties ? properties->FloatValue(1) : 50.0f;
     }
-    int RenderDetailLevel() override { return 0; }
+    // Init i386 0x00248750 and DoMessage 0x0024ce30: nModelLODOffset = the render property kModelLODOffset (int 22), 0..2.
+    int RenderDetailLevel() override { return RenderInt(kModelLODOffset); }
     void LightingColour(float out[4]) override { out[0] = out[1] = out[2] = out[3] = 1.0f; }
     int TerrainSizeX() override { sc4::cSTETerrain* t = native::Terrain(); return t ? static_cast<int>(t->CellCountX()) : 64; }
     int TerrainSizeZ() override { sc4::cSTETerrain* t = native::Terrain(); return t ? static_cast<int>(t->CellCountZ()) : 64; }

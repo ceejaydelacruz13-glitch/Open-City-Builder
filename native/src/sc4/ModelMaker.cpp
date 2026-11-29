@@ -2136,6 +2136,13 @@ s3d::cIS3DModelInstance* cSC4ModelMaker::AddModel(cISC4Occupant* occupant, const
         float largest = extentX > extentZ ? extentX : extentZ;
         if (largest < extentY) largest = extentY;
         if (g_host && largest * g_host->ViewportUnitsPerWorldUnit() < g_host->ModelSizeThreshold()) {
+            static const bool modelDebug = std::getenv("SC4_MODELDEBUG") != nullptr;   // dev: the models too small to make
+            static int culled[8] = {};   // per view zoom: the first 8, then every power of two
+            const int viewZoom = g_host->ViewZoom();
+            int& n = culled[viewZoom & 7];
+            if (modelDebug && (++n <= 8 || (n & (n - 1)) == 0))
+                std::fprintf(stderr, "ModelMaker: size cull #%d extent %.2f x %.4f < %.2f (view zoom %d)\n", n, largest,
+                             g_host->ViewportUnitsPerWorldUnit(), g_host->ModelSizeThreshold(), viewZoom);
             static_cast<cIGZUnknown*>(raw)->Release();
             return nullptr;
         }
