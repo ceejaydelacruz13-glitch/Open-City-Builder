@@ -539,6 +539,12 @@ int main() {
         helicopter->SetState(kStatePlayerDrive, nullptr, 0.0f, false, 0, 0, nullptr);
         helicopter->SetHelicopterState(4);
         CHECK(f.aircraftHost.audioPlayed.size() > before);
+        // Engine off while player driving (i386 0x004aaacc): events 9, 8 and 10 end, then 10 starts.
+        f.aircraftHost.audioPlayed.clear();
+        f.aircraftHost.audioStopped.clear();
+        helicopter->SetHelicopterState(0);
+        CHECK((f.aircraftHost.audioStopped == std::vector<std::uint32_t>{9, 8, 10}));
+        CHECK((f.aircraftHost.audioPlayed == std::vector<std::uint32_t>{10}));
         CHECK(helicopter->Shutdown());
         CHECK(helicopter->Release() == 0);
     }

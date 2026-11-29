@@ -749,10 +749,10 @@ void cSC4Helicopter::SetHelicopterState(std::uint32_t state) {
             physics_->velX = physics_->velY = physics_->velZ = 0.0f;
             physics_->pitchRate = physics_->yawRate = physics_->rollRate = 0.0f;
             if (IsPlayerDriving()) {
-                if (IAircraftHost* host = HostFor(*this)) {
-                    host->PlayAudioEvent(9);
-                    host->PlayAudioEvent(8);
-                    host->PlayAudioEvent(10);
+                if (IAircraftHost* host = HostFor(*this)) {   // i386 0x004aaacc: end 9, 8 and 10, then start 10
+                    host->StopAudioEvent(9);
+                    host->StopAudioEvent(8);
+                    host->StopAudioEvent(10);
                     host->PlayAudioEvent(10);
                 }
             }

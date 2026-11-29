@@ -4,6 +4,7 @@
 // the pull-over / plummet / collision state entry, the damage thresholds, the persistence round trip and the off-road
 // lot crossing. The host seams of Vehicle.h are faked; the traffic network map, the path info and the occupants are the
 // recovered classes / traffic-test style fakes.
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -349,8 +350,10 @@ struct FakeTrafficHost final : ITrafficAutomatonHost {
     ITrafficAutomataManager* TrafficAutomataManager() override { return manager; }
     cISC4PathFinder* PathFinder() override { return nullptr; }
     void NeighborConnectionCells(std::vector<std::int32_t>&) override {}
-    void StartAudioEvent(std::uint32_t event) override { ++audioStarts; lastEvent = event; }
-    void StopAudioEvent(std::uint32_t event) override { ++audioStops; lastEvent = event; }
+    void StartAudioEvent(std::uint32_t event) override { ++audioStarts; lastEvent = event; started.push_back(event); }
+    void StopAudioEvent(std::uint32_t event) override { ++audioStops; lastEvent = event; stopped.push_back(event); }
+    std::vector<std::uint32_t> started, stopped;
+    static bool Has(const std::vector<std::uint32_t>& v, std::uint32_t e) { return std::find(v.begin(), v.end(), e) != v.end(); }
     ITrafficParticleSystem* CreateParticleSystem() override { return nullptr; }
     ITrafficAutomatonOccupant* ReadNetworkOccupant(cIGZIStream&) override { return nullptr; }
     const TrafficAutomatonTuning* Tuning() override { return &tuning; }
@@ -1365,15 +1368,19 @@ void TestPaths() {
     vehicle->RecalculatePathOffset();
     CHECK_NEAR(vehicle->GetPathOffset(), 1.5f);
 
-    // A transition to a tunnel occupant restarts the tunnel audio event (only with the driving state active).
+    // Entering a tunnel occupant starts the tunnel audio event, leaving it ends it (i386 0x000a3a36; only with the
+    // driving state active).
     CHECK(vehicle->PushState(kTrafficStateDrive, nullptr, 0.0f, true, 0, 0, nullptr));
     const int startsBefore = world.host.audioStarts;
+    const int stopsBefore = world.host.audioStops;
     FakeOccupant* tunnel = MakeOccupant(info);
     tunnel->networkFlags |= kVehicleNetworkFlagTunnelInterface;
     vehicle->SetPath(tunnel, key, nullptr, true);
-    CHECK(world.host.audioStarts == startsBefore);   // the old occupant is not a tunnel: the vehicle stops the event
+    CHECK(world.host.audioStarts == startsBefore + 1 && world.host.audioStops == stopsBefore);
+    CHECK(world.host.lastEvent == kVehicleAudioEventTunnel);
     vehicle->SetPath(occupant, key, nullptr, true);
-    CHECK(world.host.audioStarts == startsBefore + 1);
+    CHECK(world.host.audioStarts == startsBefore + 1 && world.host.audioStops == stopsBefore + 1);
+    CHECK(world.host.lastEvent == kVehicleAudioEventTunnel);
 
     vehicle->ClearStateStack();
     vehicle->SetPath(nullptr, 0, nullptr, false);
@@ -1663,9 +1670,22 @@ void TestPlayerDriveTickAndOffRoad() {
     vehicle->HandleEnterState(vehicle->GetState());
     // No occupant in the cell: the off-road branch runs, keeps the vehicle alive and sets the ignore-paths flag.
     world.vehicleHost.cellOccupants.clear();
+    auto& audio = world.host;
+    audio.started.clear();
+    audio.stopped.clear();
     CHECK(vehicle->DoPlayerDriveTick(50.0f));
     CHECK(vehicle->CheckAutomataFlag(kAutomataFlagIgnorePaths));
     CHECK(vehicle->GetState() != nullptr);
+    // Audio (i386 0x000a5884 / 0x000a5b26): driving forward ends the reverse event and never starts it; off the network
+    // 0x10 either starts together with 0x05 (moving) or ends.
+    std::printf("sc4_vehicle: off-network tick: started");
+    for (std::uint32_t e : audio.started) std::printf(" %#x", e);
+    std::printf(", ended");
+    for (std::uint32_t e : audio.stopped) std::printf(" %#x", e);
+    std::printf("\n");
+    CHECK(!audio.Has(audio.started, kVehicleAudioEventReverse) && audio.Has(audio.stopped, kVehicleAudioEventReverse));
+    CHECK(audio.Has(audio.started, kVehicleAudioEventDrive) != audio.Has(audio.stopped, kVehicleAudioEventDrive));
+    CHECK(audio.Has(audio.started, kVehicleAudioEventDrive) == audio.Has(audio.started, kVehicleAudioEventOffRoad));
 
     // With a drivable occupant the network branch runs and the callback reports the on-road state.
     FakeOccupant* other = MakeOccupant(info);
@@ -1674,8 +1694,13 @@ void TestPlayerDriveTickAndOffRoad() {
     other->cellZ = 0;
     world.vehicleHost.cellOccupants.push_back(other);
     vehicle->SetPathPos(Vec(4, 0, 4));
+    audio.started.clear();
+    audio.stopped.clear();
     CHECK(vehicle->DoPlayerDriveTick(33.0f));
     CHECK(vehicle->GetState() != nullptr);
+    // Back on the network both off-network events end (i386 0x000a5cb3) and neither starts.
+    CHECK(audio.Has(audio.stopped, kVehicleAudioEventOffRoad) && audio.Has(audio.stopped, kVehicleAudioEventDrive));
+    CHECK(!audio.Has(audio.started, kVehicleAudioEventOffRoad) && !audio.Has(audio.started, kVehicleAudioEventDrive));
 
     // The off-road tick moves the state's driving position.
     tAutomataStatePlayerDrive* drive = static_cast<tAutomataStatePlayerDrive*>(vehicle->GetState());

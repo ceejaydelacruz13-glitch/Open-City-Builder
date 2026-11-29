@@ -683,12 +683,14 @@ void cSC4Vehicle::SetPath(ITrafficAutomatonOccupant* occupant, std::uint32_t pat
         if (networkOccupant_ && networkOccupant_->HasNetworkFlag(kVehicleNetworkFlagTunnelInterface))
             networkOccupant_->QueryInterface(0x8a4bd52b, &newTunnel);
         if (old && old->HasNetworkFlag(kVehicleNetworkFlagTunnelInterface)) old->QueryInterface(0x8a4bd52b, &oldTunnel);
-        const bool startTunnel = oldTunnel != nullptr;
-        const bool stopTunnel = !startTunnel && newTunnel != nullptr;
-        if (startTunnel || stopTunnel) {
-            SetOpacity(startTunnel ? 1.0f : 0.0f, startTunnel ? 0.1f : 0.8f);
+        // i386 0x000a3a36: entering (a new tunnel, no old one) fades out and starts the tunnel sound; leaving (an old
+        // tunnel) fades back in and ends it.
+        const bool leaving = oldTunnel != nullptr;
+        const bool entering = !leaving && newTunnel != nullptr;
+        if (leaving || entering) {
+            SetOpacity(leaving ? 1.0f : 0.0f, leaving ? 0.1f : 0.8f);
             if (FindState(kTrafficStateDrive) && trafficHost_) {
-                if (startTunnel) {
+                if (entering) {
                     trafficHost_->StartAudioEvent(kVehicleAudioEventTunnel);
                 } else {
                     trafficHost_->StopAudioEvent(kVehicleAudioEventTunnel);
@@ -1697,7 +1699,7 @@ float cSC4Vehicle::GetSpeedModifier() const {
 
 // 0x1000de6c0: the player-drive frame. PARTIAL (see below). The parameter block of the first automata group with
 // player-drive parameters gates everything (a damaged vehicle above the +0x5c threshold does nothing and answers true).
-// The crash audio event follows the sign of the eased speed, the base player-drive tick runs, the network occupant is
+// The reverse audio event follows the sign of the eased speed, the base player-drive tick runs, the network occupant is
 // looked up and the on/off-road callback fires when its state changed. The speed is then updated
 // (PlayerDriveUpdateSpeed), and the frame is split into ceil(milliseconds / 33) sub-steps of `subStep` distance.
 //   * Off the network: ignore-paths is set, the path is dropped, the off-road audio / "haze" effect pair follows whether
@@ -1722,11 +1724,11 @@ bool cSC4Vehicle::DoPlayerDriveTick(float milliseconds) {
     if (damage > params->F(0x5c)) return true;
     const float reverseBefore = state->history[1];
     const float easedSpeed = EasedTween(speedTween_);
-    if (trafficHost_) {
-        if (easedSpeed >= 0.0f) {
-            trafficHost_->StartAudioEvent(kVehicleAudioEventCrash);
+    if (trafficHost_) {   // i386 0x000a5884: reversing starts 0x12, anything else ends it
+        if (easedSpeed < 0.0f) {
+            trafficHost_->StartAudioEvent(kVehicleAudioEventReverse);
         } else {
-            trafficHost_->StopAudioEvent(kVehicleAudioEventCrash);
+            trafficHost_->StopAudioEvent(kVehicleAudioEventReverse);
         }
     }
     if (!cSC4Automaton::DoPlayerDriveTick(milliseconds)) return false;
@@ -1751,23 +1753,17 @@ bool cSC4Vehicle::DoPlayerDriveTick(float milliseconds) {
             SetPath(occupant, 0, nullptr, true);
             occupant = networkOccupant_;
         }
-        if (occupant && state->onRoad254 && trafficHost_) {
-            trafficHost_->StopAudioEvent(kVehicleAudioEventOffRoad);
-            occupant = networkOccupant_;
-        }
-        if (!occupant) {
-            if (tweenSpeed == 0.0f) {
-                if (trafficHost_) trafficHost_->StartAudioEvent(kVehicleAudioEventDrive);
-                StopNamedEffects(kVehicleHazeEffect, 0);
-            } else {
-                if (trafficHost_) {
-                    trafficHost_->StopAudioEvent(kVehicleAudioEventDrive);
-                    trafficHost_->StopAudioEvent(kVehicleAudioEventOffRoad);
-                }
-                StartNamedEffects(kVehicleHazeEffect, 0, true);
+        // i386 0x000a5b26: on a network occupant flagged off the network the off-road event starts; moving with no
+        // occupant starts 0x10 and 0x05 with the haze, anything else ends 0x10 and stops the haze.
+        if (occupant && state->onRoad254 && trafficHost_) trafficHost_->StartAudioEvent(kVehicleAudioEventOffRoad);
+        if (!occupant && tweenSpeed != 0.0f) {
+            if (trafficHost_) {
+                trafficHost_->StartAudioEvent(kVehicleAudioEventDrive);
+                trafficHost_->StartAudioEvent(kVehicleAudioEventOffRoad);
             }
+            StartNamedEffects(kVehicleHazeEffect, 0, true);
         } else {
-            if (trafficHost_) trafficHost_->StartAudioEvent(kVehicleAudioEventDrive);
+            if (trafficHost_) trafficHost_->StopAudioEvent(kVehicleAudioEventDrive);
             StopNamedEffects(kVehicleHazeEffect, 0);
         }
         for (int i = 0; i < steps; ++i) {
@@ -1780,9 +1776,9 @@ bool cSC4Vehicle::DoPlayerDriveTick(float milliseconds) {
             }
         }
     } else {
-        if (trafficHost_) {
-            trafficHost_->StartAudioEvent(kVehicleAudioEventOffRoad);
-            trafficHost_->StartAudioEvent(kVehicleAudioEventDrive);
+        if (trafficHost_) {   // i386 0x000a5cb3: back on the network both end
+            trafficHost_->StopAudioEvent(kVehicleAudioEventOffRoad);
+            trafficHost_->StopAudioEvent(kVehicleAudioEventDrive);
         }
         StopNamedEffects(kVehicleHazeEffect, 0);
         if (CheckAutomataFlag(kAutomataFlagIgnorePaths) || IsUnsetVector(pathPos_)) {
