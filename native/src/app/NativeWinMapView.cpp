@@ -1,8 +1,8 @@
 // The data-view map window's services on the native application (sc4::IWinMapViewHost). The generated stub this replaces
 // answered every call neutrally: no message server (so cSC4WinMapView::Init failed) and FilterUICommand false (so every
 // button of the Data Views panel was vetoed before the view saw it).
-//   PARTIAL: CollectHighlights views 6 and 9 (see there) and the pothole decal answer "nothing"; the tutorial command
-//   filter always passes (tutorials run natively, app/NativeTutorial.cpp, but their filter is not asked here).
+// Every highlight view of UpdateHighlights is collected, the pothole decal is the game's icon and the data view's button
+// commands pass through the running tutorial's filter.
 #include <cstddef>
 #include <chrono>
 #include "platform/Unwired.h"
@@ -179,8 +179,7 @@ public:
         if (cSC4AnimationTickManager* atm = AnimationTickManager()) atm->SetNewPriority(target, flags);
     }
     // UpdateHighlights' simulator switch (i386 0x0027bb0a). Coverage radii come from each simulator's GetOccupantCoverage at level
-    // 0.5 (its second output). PARTIAL: view 6 (garbage buildings + landfill-zone occupants) and view 9 (the traffic simulator's
-    // transit switches, not recovered) collect nothing.
+    // 0.5 (its second output).
     void CollectHighlights(std::uint32_t view, std::vector<WinMapHighlight>& out) override {
         switch (view) {
             case 1:
