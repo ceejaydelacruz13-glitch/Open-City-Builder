@@ -283,7 +283,8 @@ public:
         m->Release();
     }
     void AddHistory(std::uint32_t historyId, std::int64_t value) override { AddHistoryValue(historyId, value); }
-    float RecyclingCapacitySlots() override { return 0.0f; }
+    // the city's residential population (CalculateRecyclingCenterEffect, i386 0x0006b57a: +0x2c = city vslot 0x110, vslot 0x40)
+    float RecyclingCapacitySlots() override { return static_cast<float>(NativeResidentialPopulation()); }
     void AddAgent(cIGZMessageTarget2* target, int interval, const char* name, std::uint32_t flags) override { AddCitySimulatorAgent(target, interval, name, flags); }
     void RemoveAgent(cIGZMessageTarget2* target) override { RemoveCitySimulatorAgent(target); }
     void AddNotification(cIGZMessageTarget2* target, std::uint32_t message) override { if (SL::spMS2) SL::spMS2->AddNotification(target, message); }
@@ -445,6 +446,14 @@ bool SetStationFundingFraction(cISCPropertyHolder* holder, std::uint32_t purpose
 }
 
 // A city occupant as the fire simulator's station list keeps it.
+// SL::spLotManager GetOccupantLot(station) -> HasRoadAccess (lot vslot 0x70); a station without a lot passes
+// (cSC4ProtectionSimulator::DispatchFromNearestStation, i386 0x0007c1be; the fire simulator's no-road efficiency factor).
+bool StationLotHasRoadAccess(cISC4Occupant* occupant) {
+    auto* lots = Component<cSC4ZoneDeveloper>(CityComponent::ZoneDeveloper, cSC4ZoneDeveloper::kZoneDeveloperClassId);
+    cSC4Lot* lot = lots && occupant ? lots->GetOccupantLot(occupant) : nullptr;
+    return !lot || lot->HasRoadAccess();
+}
+
 class FireOccupant final : public IFireOccupant {
 public:
     explicit FireOccupant(cISC4Occupant* occupant) : occupant_(occupant) {}
@@ -499,7 +508,10 @@ public:
     std::vector<std::uint32_t> ActiveDispatches(std::uint32_t purpose) override { return NativeDispatchIds(purpose); }
     bool GetDispatch(std::uint32_t id, ProtectionDispatchInfo& info) override { return NativeDispatchRecord(id, info); }
     void RegisterDispatchSource(bool add) override { NativeRegisterDispatchSource(1, add); }
-    bool LotAllowsDispatch(IProtectionStation*) override { return true; }
+    bool LotAllowsDispatch(IProtectionStation* station) override {
+        auto* adapter = dynamic_cast<class FireOccupant*>(station);
+        return !adapter || StationLotHasRoadAccess(adapter->Occupant());
+    }
     bool IsAboveWater(float x, float z) override { cSTETerrain* t = Terrain(); return !t || t->GetAltitude(x, z) > t->GetSeaLevel(); }
     bool IsZonedAt(int x, int z) override { cSC4ZoneManager* m = Zones(); return m && m->GetZoneType(x, z) != 0; }
     void TakeStationDispatch(IProtectionStation*) override {}
@@ -584,7 +596,10 @@ public:
     std::vector<std::uint32_t> ActiveDispatches(std::uint32_t purpose) override { return NativeDispatchIds(purpose); }
     bool GetDispatch(std::uint32_t id, ProtectionDispatchInfo& info) override { return NativeDispatchRecord(id, info); }
     void RegisterDispatchSource(bool add) override { NativeRegisterDispatchSource(0, add); }
-    bool LotAllowsDispatch(IProtectionStation*) override { return true; }
+    bool LotAllowsDispatch(IProtectionStation* station) override {
+        auto* adapter = dynamic_cast<class PoliceOccupant*>(station);
+        return !adapter || StationLotHasRoadAccess(adapter->Occupant());
+    }
     bool IsAboveWater(float x, float z) override { cSTETerrain* t = Terrain(); return !t || t->GetAltitude(x, z) > t->GetSeaLevel(); }
     bool IsZonedAt(int x, int z) override { cSC4ZoneManager* m = Zones(); return m && m->GetZoneType(x, z) != 0; }
     void TakeStationDispatch(IProtectionStation*) override {}
