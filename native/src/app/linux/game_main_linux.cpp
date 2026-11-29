@@ -1426,6 +1426,13 @@ int RunScenario(const std::string& path) {
             native::NativeCityViewReport();
         } else if (command == "registry") {   // registry: the game-data registry's entry tree
             native::NativeRegistryReport();
+        } else if (command == "daynight") {   // daynight HEXID: the city view's day / night menu button (ca35cb74 cycle, ca35cb76 day, ca35cb78 night), in process
+            std::string id;
+            words >> id;
+            sc4::cSC4View3DWin* view = gAppWindow ? gAppWindow->View3D() : nullptr;
+            if (!view) { std::printf("daynight: no city view\n"); continue; }
+            view->DoDayNightMenu(static_cast<std::uint32_t>(std::strtoul(id.c_str(), nullptr, 16)));
+            std::printf("daynight %s -> visual time mode %d\n", id.c_str(), native::NativeVisualTimeMode());
         } else if (command == "clock") {   // clock: the city clock's game time and whether it is paused or hidden-paused
             native::NativeClockReport();
         } else if (command == "hour") {   // hour N: the city clock jumps to hour N (its hour, minute and day/night messages)

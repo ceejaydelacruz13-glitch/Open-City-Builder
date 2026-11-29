@@ -667,6 +667,7 @@ struct StubView3DWin final : IView3DWinHost {
     void PreCityInit() override { native::PrepareCityRenderStack(native::BootApplication() ? native::BootApplication()->GetCity() : nullptr); }
     void PostCityInit() override {
         native::FinishCityRenderStack(native::BootApplication() ? native::BootApplication()->GetCity() : nullptr);
+        native::ApplyDayNightPreference();
         native::ShowTipOfTheDayOnce();   // DoPostCityInit's end: the tip of the day, once per run
     }
     cSC4ViewInputControl* CreateSignTool() override { return new cSC4ViewInputControlSignTool(); }

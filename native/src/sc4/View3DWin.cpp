@@ -3768,6 +3768,7 @@ void cSC4View3DWin::DoPostCityInit() {
         if (simulatorToPause_) simulatorToPause_->AddRef();
     }
     if (host_) host_->PostCityInit();
+    UpdateDayNightButtons();   // i386 0x0052bac8, after the clock took the preferred visual time mode
     // i386 0x0052c100: the city situations tool joins the persistent tools (vslot 0x70 AddPersistentViewInputControl).
     auto* situations = new cSC4ViewInputControlCitySituations();
     situations->AddRef();

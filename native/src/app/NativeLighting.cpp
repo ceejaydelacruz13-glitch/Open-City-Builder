@@ -8,7 +8,9 @@
 #include <memory>
 #include <vector>
 
+#include "app/NativeBoot.h"
 #include "app/NativeCity.h"
+#include "sc4/App.h"
 #include "app/NativeUi.h"
 #include "rz/cRZMessage2Standard.h"
 #include "gz/Buffer.h"
@@ -198,12 +200,30 @@ IS4LightingManager* CreateNativeLightingManager() {
     return CreateLightingManagerView(g_manager);
 }
 
-// SL::sp24HourClock vslot 0xe8(1) EnableDayNightTransitionNotifications, vslot 0x28 SetVisualTimeMode; the original also stores
-// GetVisualTimeMode (vslot 0x30) in the preference byte SL::spSC4 vslot 0x130 returns (the native preferences are not kept).
+namespace {
+// Byte 0 of the application's preferences (cISC4App::GetPreferences, i386 vslot 0x98) holds the visual time mode.
+std::uint8_t* DayNightPreference() {
+    cSC4App* app = native::BootApplication();
+    return app ? app->GetPreferences() : nullptr;
+}
+}  // namespace
+
+// DoDayNightMenu (i386 0x0051e298): SL::sp24HourClock EnableDayNightTransitionNotifications(1), the button's SetVisualTimeMode, then
+// GetVisualTimeMode goes into preference byte 0 (also when the button was none of the three).
 void SetCityDayNightMode(int mode) {
     if (!g_clock) return;
     g_clock->EnableDayNightTransitionNotifications(true);
     if (mode >= 0) g_clock->SetVisualTimeMode(static_cast<sc4::cSC424HourClock::VisualTimeMode>(mode));
+    if (std::uint8_t* preference = DayNightPreference()) *preference = static_cast<std::uint8_t>(g_clock->GetVisualTimeMode());
+}
+
+// DoPostCityInit (i386 0x0052bac8): the clock takes the visual time mode kept in preference byte 0.
+void ApplyDayNightPreference() {
+    if (!g_clock) return;
+    const std::uint8_t* preference = DayNightPreference();
+    g_clock->EnableDayNightTransitionNotifications(true);
+    g_clock->SetVisualTimeMode(static_cast<sc4::cSC424HourClock::VisualTimeMode>(preference ? *preference : 0));
+    if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "clock: visual time mode %d from the preferences\n", int(g_clock->GetVisualTimeMode()));
 }
 
 int NativeVisualTimeMode() { return g_clock ? static_cast<int>(g_clock->GetVisualTimeMode()) : 0; }
