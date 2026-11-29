@@ -31,6 +31,8 @@
 #include "sc4/cSTETerrainView3D.h"
 #include "sc4/WeatherSimulator.h"
 #include "sc4/EdgeReconcileDialogs.h"
+#include "sc4/ViewUtilities.h"
+#include "app/NativeKeyboard.h"
 #include "sc4/WinSC4App.h"
 #include "sc4/App.h"
 #include "gz/RZServices.h"
@@ -270,7 +272,8 @@ struct NativeTerrainHost final : ITerrainHost {
     void RemoveFromAutomataManager(cSTETerrain*) override {
         if (sc4::cSC4AnimationTickManager* atm = native::AnimationTickManager()) atm->RemoveTickableObject(&g_terrainTarget, 0xffffffffu);
     }
-    cIGZCommandServer* CommandServer() override { return {}; }
+    // RZGetFramework()->GetSystemService(0xeb903a32, 0xcb90253a): the terrain registers its seven script commands there.
+    cIGZCommandServer* CommandServer() override { return native::GameCommandServer(); }
     // The terrain's message-server subscriptions (Init / Shutdown), through the target adapter. 0x26d31ec1 (city up ->
     // DoPostCityInit) stays out: the native city view does DoPostCityInit's hook-up itself (NativeTerrainView), and a
     // second view Init would follow.
@@ -315,8 +318,17 @@ struct NativeTerrainHost final : ITerrainHost {
         const std::uint8_t* preferences = app ? app->GetPreferences() : nullptr;
         return preferences && preferences[sc4::cSTEEdgeReconcileDialog::kPreferenceCheckEdges] != 0;
     }
-    std::uint32_t ViewZoomLevel() override { return {}; }
-    void VisibleEdges(std::int32_t& horizontal, std::int32_t& vertical) override {}
+    // SL::spViewUtilities +0x14 (the terrain's zoom until the first zoom message) and cSC4ViewUtilities::GetVisibleEdges.
+    std::uint32_t ViewZoomLevel() override {
+        const SC4ViewUtilities* view = SL::ViewUtilities();
+        return view ? static_cast<std::uint32_t>(view->Zoom()) : 0u;
+    }
+    void VisibleEdges(std::int32_t& horizontal, std::int32_t& vertical) override {
+        int a = 0, b = 0;
+        if (const SC4ViewUtilities* view = SL::ViewUtilities()) view->GetVisibleEdges(a, b);
+        horizontal = a;
+        vertical = b;
+    }
     ITerrainView* CreateTerrainView() override { return {}; }
     void RegisterStaticShutdown() override {}
     void UnregisterStaticShutdown() override {}
