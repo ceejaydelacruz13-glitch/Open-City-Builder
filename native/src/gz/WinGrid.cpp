@@ -2871,61 +2871,62 @@ int cGZWinGrid::CalculateCellHeight(int column, int row, CellData* cell) {   // 
     return height + cellGutterTop_ + cellGutterBottom_;
 }
 
-void cGZWinGrid::DrawCellBackground(OwnerDrawInfo& info) {   // @ 0x100254376
-    if (!info.cellRect || !info.context) return;
+namespace {
+// The cell rectangle clipped as DrawCell / DrawCellBackground do (Mac i386 0x001b812a): no overlap gives (0,0,0,0).
+cRZRect ClipCellRect(const cRZRect& rect, const cRZRect* clip) {
+    if (!clip) return rect;
+    if (rect.right < clip->left || clip->right < rect.left || rect.bottom < clip->top || clip->bottom < rect.top)
+        return cRZRect{0, 0, 0, 0};
+    return cRZRect{std::max(rect.left, clip->left), std::max(rect.top, clip->top), std::min(rect.right, clip->right),
+                   std::min(rect.bottom, clip->bottom)};
+}
+}  // namespace
+
+// Mac i386 0x001ba12e: the cell's background colour (1, or 5 when selected and the grid does not skip it) filled into
+// the draw buffer over the cell rectangle past the grid lines, clipped.
+void cGZWinGrid::DrawCellBackground(OwnerDrawInfo& info) {
+    if (!info.cellRect || !info.format) return;
     cRZRect rect = *info.cellRect;
     if ((flags_ & kGridColumnLines) != 0 && FormatColorSet(columnLineColor_)) rect.left += lineOffsetX_;
     if ((flags_ & kGridRowLines) != 0 && FormatColorSet(rowLineColor_)) rect.top += lineOffsetY_;
-    if (info.clipRect) {
-        if (rect.left > info.clipRect->right || rect.top > info.clipRect->bottom || rect.right < info.clipRect->left ||
-            rect.bottom < info.clipRect->top) {
-            rect = cRZRect{0, 0, 0, 0};
-        } else {
-            rect.left = std::max(rect.left, info.clipRect->left);
-            rect.top = std::max(rect.top, info.clipRect->top);
-            rect.right = std::min(rect.right, info.clipRect->right);
-            rect.bottom = std::min(rect.bottom, info.clipRect->bottom);
-        }
-    }
-    const CellFormat* format = info.format ? info.format : &defaultFormat_;
+    const cRZRect clipped = ClipCellRect(rect, info.clipRect);
     std::uint32_t color;
     if (!info.selected) {
-        color = format->colors[1];
+        color = info.format->colors[1];
         if (!FormatColorSet(color)) return;
     } else {
-        if ((flags_ & kGridNoCellBackground) != 0) return;
-        color = format->colors[5];
+        color = info.format->colors[5];
         if (!FormatColorSet(color)) return;
+        if ((flags_ & kGridNoCellBackground) != 0) return;
     }
-    info.context->SetColor(color);
-    info.context->Fill(rect);
+    if (!info.drawBuffer || !info.drawBuffer->Lock(0x8001)) return;
+    info.drawBuffer->Fill(color, clipped);
+    info.drawBuffer->Unlock(0x8001);
 }
 
+// Mac i386 0x001b5868. Quirk kept: the "top" test reads the HORIZONTAL alignment byte (+0x1d == 5, never true for a
+// horizontal value), so everything but a middle-aligned line sits on the bottom of the rectangle.
 void cGZWinGrid::CalcCellDrawingParams(const cIGZString& text, const OwnerDrawInfo& info, cRZRect& rect,
-                                       std::uint32_t& style, std::uint32_t& color, std::uint32_t& color2) {   // @ 0x1002544dc
+                                       std::uint32_t& style, std::uint32_t& color, std::uint32_t& color2) {
     (void)text;
     const CellFormat* format = info.format ? info.format : &defaultFormat_;
-    int lineHeight = 0;
-    if (format->font) lineHeight = format->font->LineHeight(0, 0);
+    const int lineHeight = format->font ? format->font->LineHeight(0, 0) : 0;
     if (format->halign == 3) style = 1;
-    else if (format->halign == 4) style = 2;
-    else style = 0;
+    else style = format->halign == 4 ? 2u : 0u;
     if (format->valign == 6) {
-        const int middle = (rect.bottom + rect.top) / 2 - lineHeight / 2;
+        const int middle = (rect.top + rect.bottom) / 2 - lineHeight / 2;
         rect.top = middle;
-        rect.bottom = middle + lineHeight;
-    } else if (format->valign != 5) {
+        rect.bottom = lineHeight + middle;
+    } else if (format->halign != 5) {
         rect.top = rect.bottom - lineHeight;
     }
     if (!info.selected) {
-        // an enabled grid draws with pair 0 / 1 (the pair DrawCellBackground fills with), a disabled one with 2 / 3
-        // (Mac i386 0x001b5868: the info's +0x29 is the window's enabled flag, GZPaint 0x001babfe)
-        if (info.enabled) {
-            color = format->colors[0];
-            color2 = format->colors[1];
-        } else {
+        if (!info.enabled) {
             color = format->colors[2];
             color2 = format->colors[3];
+        } else {
+            color = format->colors[0];
+            color2 = format->colors[1];
         }
     } else {
         color = format->colors[4];
@@ -2933,215 +2934,363 @@ void cGZWinGrid::CalcCellDrawingParams(const cIGZString& text, const OwnerDrawIn
     }
 }
 
-void cGZWinGrid::DrawCell(OwnerDrawInfo& info) {   // @ 0x100254676 (text and bitmap paths; cell windows are placed, not drawn)
-    if (!info.cellRect || !info.context) return;
+// Mac i386 0x001b812a: the background (unless the grid paints backgrounds in their own pass), then the text (type 2)
+// or the picture (type 4) inside the cell gutters, clipped to the clip rectangle.
+void cGZWinGrid::DrawCell(OwnerDrawInfo& info) {
+    if (!info.cellRect || !info.format) return;
     cRZRect rect = *info.cellRect;
     if ((flags_ & kGridColumnLines) != 0 && FormatColorSet(columnLineColor_)) rect.left += lineOffsetX_;
     if ((flags_ & kGridRowLines) != 0 && FormatColorSet(rowLineColor_)) rect.top += lineOffsetY_;
-    if (info.clipRect) {
-        if (rect.left > info.clipRect->right || rect.top > info.clipRect->bottom || rect.right < info.clipRect->left ||
-            rect.bottom < info.clipRect->top) {
-            rect = cRZRect{0, 0, 0, 0};
-        } else {
-            rect.left = std::max(rect.left, info.clipRect->left);
-            rect.top = std::max(rect.top, info.clipRect->top);
-            rect.right = std::min(rect.right, info.clipRect->right);
-            rect.bottom = std::min(rect.bottom, info.clipRect->bottom);
+    cRZRect clip = ClipCellRect(rect, info.clipRect);
+    if ((flags_ & kGridOwnerDrawCells) == 0) {
+        const std::uint32_t color = info.selected ? info.format->colors[5] : info.format->colors[1];
+        if (FormatColorSet(color) && info.drawBuffer && info.drawBuffer->Lock(0x8001)) {
+            info.drawBuffer->Fill(color, clip);
+            info.drawBuffer->Unlock(0x8001);
         }
     }
-    if ((flags_ & kGridOwnerDrawCells) == 0) DrawCellBackground(info);
-    cRZRect content{rect.left + cellGutterLeft_, rect.top + cellGutterTop_, rect.right - cellGutterRight_,
-                    rect.bottom - cellGutterBottom_};
-    const CellData* cell = info.value ? info.value : info.cell;
+    rect.left += cellGutterLeft_;
+    rect.top += cellGutterTop_;
+    rect.right -= cellGutterRight_;
+    rect.bottom -= cellGutterBottom_;
+    CellData* cell = info.cell;
     if (!cell) return;
-    if (cell->type == kCellTypeBuffer && cell->value) {
-        IWinBuffer* image = static_cast<IWinBuffer*>(cell->value);
-        const cRZRect* bounds = image->GetBounds();
-        if (!bounds || !image->AsDrawSource()) return;
-        const int imageWidth = bounds->right - bounds->left;
-        const int imageHeight = bounds->bottom - bounds->top;
-        const CellFormat* format = info.format ? info.format : &defaultFormat_;
-        int left = content.left;
-        if (format->halign == 4) left = content.right - imageWidth;
-        else if (format->halign == 3) left = (content.right - content.left) / 2 - imageWidth / 2 + content.left;
-        int top = content.top;
-        if (format->valign == 7) top = content.bottom - imageHeight;
-        else if (format->valign == 6) top = (content.bottom - content.top) / 2 - imageHeight / 2 + content.top;
-        const cRZRect source{bounds->left, bounds->top, bounds->left + imageWidth, bounds->top + imageHeight};
-        const cRZRect destination{left, top, left + imageWidth, top + imageHeight};
-        info.context->Blt(image->AsDrawSource(), source, destination);
+    if (cell->type == kCellTypeText) {
+        const cRZString* text = static_cast<const cRZString*>(cell->value);
+        if (!text) return;
+        IWinFont* font = info.format->font;
+        std::uint32_t style = 0, color = 0, color2 = 0;
+        CalcCellDrawingParams(*text, info, rect, style, color, color2);
+        if ((flags_ & kGridOwnerDrawCells) != 0 && info.drawArea) {
+            rect.right = info.drawArea->right;
+            clip.right = info.drawArea->right;
+        }
+        if (!font) return;
+        if (color2 != 0x40000000u && (flags_ & kGridNoCellBackground) != 0) {
+            const char* data = text->Data();
+            const std::uint32_t length = text->Strlen();
+            std::uint32_t at = 0;
+            while (at < length) {
+                std::uint32_t width = 0;
+                const std::uint32_t used = font->WordsToFitInWidth(data + at, length - at, rect.right - rect.left, &width, 2);
+                const cRZRect line{rect.left, rect.top, rect.left + static_cast<int>(width), rect.bottom};
+                if (cIGZDrawContext* context = info.context) {
+                    context->SetColor(ConvertNativeToPackedRGB(color2));
+                    context->Fill(line);
+                }
+                if (used == 0) break;   // the original advances by the fitted count; a zero fit would never end
+                at += used;
+            }
+        }
+        font->DrawTextBox(info.drawBuffer, rect, text->Data(), text->Strlen(), style, color, color2, &clip, 0);
         return;
     }
-    if (cell->type == kCellTypeText && cell->value) {
-        const cRZString& text = *static_cast<const cRZString*>(cell->value);
-        if (text.Strlen() == 0) return;
-        const CellFormat* format = info.format ? info.format : &defaultFormat_;
-        IWinFont* font = format->font ? format->font : defaultFormat_.font;
-        if (!font) return;
-        std::uint32_t style = 0, color = 0, color2 = 0;
-        cRZRect textRect = content;
-        CalcCellDrawingParams(text, info, textRect, style, color, color2);
-        font->DrawTextBox(drawBuffer_, textRect, text.Data(), text.Strlen(), style, color, color2, info.clipRect, 0);
+    if (cell->type == kCellTypeBuffer) {
+        IWinBuffer* image = static_cast<IWinBuffer*>(cell->value);
+        if (!image) return;
+        const cRZRect* bounds = image->GetBounds();
+        if (!bounds) return;
+        const cRZRect source = *bounds;
+        const int width = source.right - source.left;
+        const int height = source.bottom - source.top;
+        cRZRect destination{rect.left, rect.top, width + rect.left, height + rect.top};
+        if (info.format->halign == 3) {
+            destination.left = rect.left + ((rect.right - rect.left) / 2 - width / 2);
+            destination.right = destination.left + width;
+        } else if (info.format->halign == 4) {
+            destination.right = rect.right;
+            destination.left = rect.right - width;
+        }
+        if (info.format->valign == 6) {
+            destination.top = rect.top + ((rect.bottom - rect.top) / 2 - height / 2);
+            destination.bottom = destination.top + height;
+        } else if (info.format->valign == 7) {
+            destination.bottom = rect.bottom;
+            destination.top = rect.bottom - height;
+        }
+        if ((flags_ & kGridOwnerDrawCells) != 0 && info.drawArea) clip.right = info.drawArea->right;
+        if (info.drawBuffer && info.drawBuffer->Lock(0x8010)) {
+            info.drawBuffer->BltClipped(image, source, destination, clip);
+            info.drawBuffer->Unlock(0x8010);
+        }
     }
 }
 
-bool cGZWinGrid::GZPaint() {   // @ 0x100252f70 (simplified painter, see the PARTIAL note in the ledger)
+namespace {
+// GZPaint's visible count: ceilf of the float count, negative to 0, then the compiler's float -> uint32 conversion.
+std::uint32_t VisibleCount(float count) {
+    float value = std::ceil(count);
+    if (value <= 0.0f) value = 0.0f;
+    if (value >= 4294967296.0f) return 0xffffffffu;
+    return static_cast<std::uint32_t>(value);
+}
+}  // namespace
+
+// Mac i386 0x001babfe. Column / row indices and their ends compare unsigned (JC / JA), header loops and the clip
+// tests signed, as the original.
+bool cGZWinGrid::GZPaint() {
     if (recalculatePending_) RecalculateAll();
     invalidatePending_ = false;
-    if (!drawContext_) return true;
     cIGZDrawContext* context = static_cast<cIGZDrawContext*>(drawContext_);
+    if (!context) return true;
     cRZRect area;
     GetCellArea(area);
     area.left += drawArea_.left;
-    area.top += drawArea_.top;
     area.right += drawArea_.left;
+    area.top += drawArea_.top;
     area.bottom += drawArea_.top;
-    cRZRect visible;
-    GetCellVisibleRange(visible);
+    cRZRect used{0, 0, 0, 0};
+    GetCellUsedRange(used);
+    const std::uint32_t firstColumn = static_cast<std::uint32_t>(firstVisibleColumn_);
+    const std::uint32_t firstRow = static_cast<std::uint32_t>(firstVisibleRow_);
+    const std::uint32_t endColumn = firstColumn + VisibleCount(visibleColumns_);
+    const std::uint32_t endRow = firstRow + VisibleCount(visibleRows_);
+    std::uint32_t columnEnd = endColumn;
+    if ((flags_ & kGridUnboundedColumns) == 0) {
+        columnEnd = endColumn < static_cast<std::uint32_t>(used.right) ? endColumn : static_cast<std::uint32_t>(used.right) + 1;
+    }
+    std::uint32_t rowEnd = endRow;
+    if ((flags_ & kGridUnboundedRows) == 0) {
+        rowEnd = endRow < static_cast<std::uint32_t>(used.bottom) ? endRow : static_cast<std::uint32_t>(used.bottom) + 1;
+    }
+    const bool enabled = GetFlag(2);
     if ((flags_ & kGridBackground) != 0) {
         if (!background_) {
             context->SetColor(GetFillColorRGB());
-            context->Fill(area);
-        } else if (background_->GetBounds() && background_->AsDrawSource()) {
-            context->Blt(background_->AsDrawSource(), *background_->GetBounds(), area);
+            context->Fill(drawArea_);
+        } else if (const cRZRect* bounds = background_->GetBounds()) {
+            if (background_->AsDrawSource()) context->BltTiled(background_->AsDrawSource(), *bounds, drawArea_, 0, 0);
         }
     }
-    if ((flags_ & kGridColumnLines) != 0 && FormatColorSet(columnLineColor_)) {
-        int x = area.left;
-        for (int column = firstVisibleColumn_; column <= static_cast<int>(visible.right); ++column) {
-            x += GetColumnWidthInternal(column);
-            context->SetColor(columnLineColor_);
-            context->Fill(cRZRect{x, area.top, x + lineOffsetX_, area.bottom});
+
+    // Grid lines: a column line right of every column but the last, a row line under every row but the last, drawn
+    // while walking the first column; an owner-draw target answering false skips the line.
+    const bool columnLines = (flags_ & kGridColumnLines) != 0 && FormatColorSet(columnLineColor_);
+    const bool rowLines = (flags_ & kGridRowLines) != 0 && FormatColorSet(rowLineColor_);
+    if (columnLines || rowLines) {
+        int lineBottom = area.bottom - 1;
+        int lineRight = area.right - 1;
+        if (columnLines && !(rowLimit_ == -1 && (flags_ & kGridUnboundedRows) != 0)) {
+            const int last = (flags_ & kGridUnboundedRows) == 0 ? used.bottom + 1 : rowLimit_;
+            const int height = GetRowHeight(static_cast<int>(firstRow), last - static_cast<int>(firstRow));
+            if (area.top + height < lineBottom) lineBottom = area.top + height - 1;
         }
-    }
-    if ((flags_ & kGridRowLines) != 0 && FormatColorSet(rowLineColor_)) {
-        int y = area.top;
-        for (int row = firstVisibleRow_; row <= static_cast<int>(visible.bottom); ++row) {
-            y += GetRowHeightInternal(row);
-            context->SetColor(rowLineColor_);
-            context->Fill(cRZRect{area.left, y, area.right, y + lineOffsetY_});
+        if (rowLines && !(columnLimit_ == -1 && (flags_ & kGridUnboundedColumns) != 0)) {
+            const int last = (flags_ & kGridUnboundedColumns) == 0 ? used.right + 1 : columnLimit_;
+            const int width = GetColumnWidth(static_cast<int>(firstColumn), last - static_cast<int>(firstColumn));
+            if (width + area.left < lineRight) lineRight = width + area.left - 1;
         }
-    }
-    if ((flags_ & kGridColumnHeaders) != 0) {
-        for (int column = firstVisibleColumn_; column <= static_cast<int>(visible.right); ++column) {
-            cRZRect rect;
-            if (!GetColumnHeaderArea(column, rect)) break;
-            rect.left += drawArea_.left;
-            rect.right += drawArea_.left;
-            rect.top += drawArea_.top;
-            rect.bottom += drawArea_.top;
-            CellFormatExtra heading;
-            static_cast<CellFormat&>(heading) = headingFormat_;
-            const CellFormat* format = &heading;
+        auto lineMessage = [&](std::uint32_t type, std::uint32_t column, const cRZRect& lineRect) {
             OwnerDrawInfo info;
-            info.cellRect = &rect;
-            info.context = context;
             info.grid = this;
-            info.format = &heading;
-            if (ownerDrawTarget_) {
-                cGZMessage message;
-                message.type = kGZMsgGridDrawColumnHeader;
-                message.param1 = reinterpret_cast<std::uint64_t>(static_cast<cIGZWinGrid*>(this));
-                message.param2 = reinterpret_cast<std::uint64_t>(&info);
-                if (ownerDrawTarget_->DoMessage(message)) continue;
+            info.column = static_cast<std::int32_t>(column);
+            info.row = 0;
+            info.cellRect = &lineRect;
+            info.clipRect = &lineRect;
+            info.drawArea = &area;
+            info.drawBuffer = drawBuffer_;
+            info.context = context;
+            info.enabled = enabled;
+            cGZMessage message;
+            message.type = type;
+            message.param1 = reinterpret_cast<std::uint64_t>(static_cast<cIGZWinGrid*>(this));
+            message.param2 = reinterpret_cast<std::uint64_t>(&info);
+            return ownerDrawTarget_->DoMessage(message);
+        };
+        int right = area.left + GetColumnWidthInternal(static_cast<int>(firstColumn));
+        for (std::uint32_t column = firstColumn; column < columnEnd - 1; ++column) {
+            if ((flags_ & kGridColumnLines) != 0 && FormatColorSet(columnLineColor_)) {
+                const cRZRect lineRect{right, area.top, right, area.bottom};
+                bool draw = true;
+                if (ownerDrawTarget_) {
+                    draw = lineMessage(kGZMsgGridDrawColumnLine, column, lineRect) &&
+                           (flags_ & kGridColumnLines) != 0 && FormatColorSet(columnLineColor_);
+                }
+                if (draw) {
+                    context->SetColor(columnLineColor_);
+                    context->SetLineThickness(static_cast<float>(static_cast<std::uint32_t>(lineOffsetX_)));
+                    context->Line(right, area.top, right, lineBottom);
+                    context->SetLineThickness(1.0f);
+                }
             }
-            DrawCellBackground(info);
-            cRZString text = columnHeadings_[column];
+            if (column == firstColumn) {
+                int bottom = area.top + GetRowHeightInternal(static_cast<int>(firstRow));
+                for (std::uint32_t row = firstRow; row < rowEnd - 1; ++row) {
+                    if ((flags_ & kGridRowLines) != 0 && FormatColorSet(rowLineColor_)) {
+                        // Quirk kept: the row line's message carries the first column's line rectangle.
+                        const cRZRect lineRect{right, area.top, right, area.bottom};
+                        bool draw = true;
+                        if (ownerDrawTarget_) {
+                            draw = lineMessage(kGZMsgGridDrawRowLine, firstColumn, lineRect) &&
+                                   (flags_ & kGridRowLines) != 0 && FormatColorSet(rowLineColor_);
+                        }
+                        if (draw) {
+                            context->SetColor(rowLineColor_);
+                            context->SetLineThickness(static_cast<float>(static_cast<std::uint32_t>(lineOffsetY_)));
+                            context->Line(area.left, bottom, lineRight, bottom);
+                            context->SetLineThickness(1.0f);
+                        }
+                    }
+                    bottom += GetRowHeightInternal(static_cast<int>(row + 1));
+                }
+            }
+            right += GetColumnWidthInternal(static_cast<int>(column + 1));
+        }
+    }
+
+    // Headers: every column / row of the visible range, the heading format, no owner draw.
+    auto drawHeader = [&](cRZString& text, cRZRect rect, std::int32_t column, std::int32_t row) {
+        rect.left += drawArea_.left;
+        rect.right += drawArea_.left;
+        rect.top += drawArea_.top;
+        rect.bottom += drawArea_.top;
+        std::uint32_t style = 1, color = 0, color2 = 0;
+        OwnerDrawInfo info;
+        info.grid = this;
+        info.column = column;
+        info.row = row;
+        info.cellRect = &rect;
+        info.clipRect = &rect;
+        info.drawArea = &area;
+        info.drawBuffer = drawBuffer_;
+        info.context = context;
+        info.format = &headingFormat_;
+        info.enabled = enabled;
+        DrawCellBackground(info);
+        const cRZRect clip = rect;
+        CalcCellDrawingParams(text, info, rect, style, color, color2);
+        if (headingFormat_.font)
+            headingFormat_.font->DrawTextBox(drawBuffer_, rect, text.Data(), text.Strlen(), style, color, color2, &clip, 0);
+    };
+    if ((flags_ & kGridColumnHeaders) != 0) {
+        cRZRect visible;
+        GetCellVisibleRange(visible);
+        for (int column = visible.left; column <= visible.right; ++column) {
+            cRZString& text = columnHeadings_[column];
             if (text.Strlen() == 0 && (flags_ & kGridNumberHeaders) != 0) {
                 char buffer[32];
                 std::snprintf(buffer, sizeof(buffer), "Column #%d", column);
                 text = cRZString(buffer);
             }
-            if (text.Strlen() != 0 && format->font) {
-                std::uint32_t style = 0, color = 0, color2 = 0;
-                cRZRect textRect = rect;
-                CalcCellDrawingParams(text, info, textRect, style, color, color2);
-                format->font->DrawTextBox(drawBuffer_, textRect, text.Data(), text.Strlen(), style, color, color2,
-                                          nullptr, 0);
-            }
+            cRZRect rect{0, 0, 0, 0};
+            GetColumnHeaderArea(column, rect);
+            drawHeader(text, rect, column, -1);
         }
     }
     if ((flags_ & kGridRowHeaders) != 0) {
-        for (int row = firstVisibleRow_; row <= static_cast<int>(visible.bottom); ++row) {
-            cRZRect rect;
-            if (!GetRowHeaderArea(row, rect)) break;
-            rect.left += drawArea_.left;
-            rect.right += drawArea_.left;
-            rect.top += drawArea_.top;
-            rect.bottom += drawArea_.top;
-            CellFormatExtra heading;
-            static_cast<CellFormat&>(heading) = headingFormat_;
-            const CellFormat* format = &heading;
-            OwnerDrawInfo info;
-            info.cellRect = &rect;
-            info.context = context;
-            info.grid = this;
-            info.format = &heading;
-            if (ownerDrawTarget_) {
-                cGZMessage message;
-                message.type = kGZMsgGridDrawRowHeader;
-                message.param1 = reinterpret_cast<std::uint64_t>(static_cast<cIGZWinGrid*>(this));
-                message.param2 = reinterpret_cast<std::uint64_t>(&info);
-                if (ownerDrawTarget_->DoMessage(message)) continue;
-            }
-            DrawCellBackground(info);
-            cRZString text = rowHeadings_[row];
+        cRZRect visible;
+        GetCellVisibleRange(visible);
+        for (int row = visible.top; row <= visible.bottom; ++row) {
+            cRZString& text = rowHeadings_[row];
             if (text.Strlen() == 0 && (flags_ & kGridNumberHeaders) != 0) {
                 char buffer[32];
                 std::snprintf(buffer, sizeof(buffer), "Row #%d", row);
                 text = cRZString(buffer);
             }
-            if (text.Strlen() != 0 && format->font) {
-                std::uint32_t style = 0, color = 0, color2 = 0;
-                cRZRect textRect = rect;
-                CalcCellDrawingParams(text, info, textRect, style, color, color2);
-                format->font->DrawTextBox(drawBuffer_, textRect, text.Data(), text.Strlen(), style, color, color2,
-                                          nullptr, 0);
-            }
+            cRZRect rect{0, 0, 0, 0};
+            GetRowHeaderArea(row, rect);
+            drawHeader(text, rect, -1, row);
         }
     }
-    for (int column = firstVisibleColumn_; column <= static_cast<int>(visible.right); ++column) {
-        for (int row = firstVisibleRow_; row <= static_cast<int>(visible.bottom); ++row) {
-            if (!IsCellVisible(column, row)) continue;
-            CellData* cell = FindCell(column, row);
-            if (!cell) continue;
-            cRZRect rect;
-            GetCellRect(column, row, rect);
-            rect.left += drawArea_.left;
-            rect.right += drawArea_.left;
-            rect.top += drawArea_.top;
-            rect.bottom += drawArea_.top;
-            CellFormat format;
-            GetCellFormat(column, row, format);
-            CellFormatExtra extra;
-            static_cast<CellFormat&>(extra) = format;
-            OwnerDrawInfo info;
-            info.cellRect = &rect;
-            info.clipRect = &area;
-            info.cell = cell;
-            info.context = context;
-            info.grid = this;
-            info.format = &extra;
-            info.value = cell;
-            info.selected = GetCellIsSelected(column, row);
-            info.enabled = IsEnabled();
-            if (ownerDrawTarget_) {
-                cGZMessage message;
-                message.type = kGZMsgGridDrawCell;
-                message.param1 = reinterpret_cast<std::uint64_t>(static_cast<cIGZWinGrid*>(this));
-                message.param2 = reinterpret_cast<std::uint64_t>(&info);
-                if (ownerDrawTarget_->DoMessage(message)) continue;
+
+    // One cell's rectangles: the cell and its overlap with the cell area ((0,0,0,0) when none).
+    auto cellInfo = [&](OwnerDrawInfo& info, std::uint32_t column, std::uint32_t row, const cRZRect& cellRect,
+                        cRZRect& clip, CellFormat& format) {
+        GetCellFormat(static_cast<int>(column), static_cast<int>(row), format);
+        if (cellRect.right < area.left || area.right < cellRect.left || cellRect.bottom < area.top ||
+            area.bottom < cellRect.top) {
+            clip = cRZRect{0, 0, 0, 0};
+        } else {
+            clip = cRZRect{std::max(area.left, cellRect.left), std::max(area.top, cellRect.top),
+                           cellRect.right < area.right ? cellRect.right : area.right,
+                           area.bottom < cellRect.bottom ? area.bottom : cellRect.bottom};
+        }
+        info.grid = this;
+        info.column = static_cast<std::int32_t>(column);
+        info.row = static_cast<std::int32_t>(row);
+        info.cellRect = &cellRect;
+        info.clipRect = &clip;
+        info.drawArea = &area;
+        info.drawBuffer = drawBuffer_;
+        info.context = context;
+        info.format = &format;
+        info.selected = GetCellIsSelected(static_cast<int>(column), static_cast<int>(row));
+        info.enabled = enabled;
+    };
+    if ((flags_ & kGridOwnerDrawCells) != 0) {
+        int left = area.left;
+        int right = area.left + GetColumnWidthInternal(static_cast<int>(firstColumn));
+        for (std::uint32_t column = firstColumn; column < columnEnd; ++column) {
+            int top = area.top;
+            int bottom = area.top + GetRowHeightInternal(static_cast<int>(firstRow));
+            for (std::uint32_t row = firstRow; row < rowEnd; ++row) {
+                const cRZRect cellRect{left, top, right, bottom};
+                cRZRect clip;
+                CellFormat format;
+                OwnerDrawInfo info;
+                cellInfo(info, column, row, cellRect, clip, format);
+                DrawCellBackground(info);
+                top = bottom;
+                bottom += GetRowHeightInternal(static_cast<int>(row + 1));
             }
-            if ((flags_ & kGridOwnerDrawCells) != 0) DrawCellBackground(info);
-            DrawCell(info);
+            left = right;
+            right += GetColumnWidthInternal(static_cast<int>(column + 1));
         }
     }
-    if ((flags_ & kGridOutline) != 0) {
-        RZDrawRectangleOutline(context, cRZRect{0, 0, GetW(), GetH()}, outlineColor_, 1);
+    {
+        int left = area.left;
+        int right = area.left + GetColumnWidthInternal(static_cast<int>(firstColumn));
+        for (std::uint32_t column = firstColumn; column < columnEnd; ++column) {
+            int top = area.top;
+            int bottom = area.top + GetRowHeightInternal(static_cast<int>(firstRow));
+            for (std::uint32_t row = firstRow; row < rowEnd; ++row) {
+                const cRZRect cellRect{left, top, right, bottom};
+                cRZRect clip;
+                CellFormat format;
+                OwnerDrawInfo info;
+                cellInfo(info, column, row, cellRect, clip, format);
+                info.cell = FindCell(static_cast<int>(column), static_cast<int>(row));
+                bool draw = true;
+                if (ownerDrawTarget_) {
+                    cGZMessage message;
+                    message.type = kGZMsgGridDrawCell;
+                    message.param1 = reinterpret_cast<std::uint64_t>(static_cast<cIGZWinGrid*>(this));
+                    message.param2 = reinterpret_cast<std::uint64_t>(&info);
+                    draw = ownerDrawTarget_->DoMessage(message);
+                }
+                if (draw) DrawCell(info);
+                top = bottom;
+                bottom += GetRowHeightInternal(static_cast<int>(row + 1));
+            }
+            left = right;
+            right += GetColumnWidthInternal(static_cast<int>(column + 1));
+        }
     }
-    if ((flags_ & kGridCellAreaOutline) != 0) {
-        RZDrawRectangleOutline(context, area, outlineColor_, 1);
+
+    // The corner between the two scrollbars gets the background.
+    if (verticalScrollBar_ && horizontalScrollBar_ && (flags_ & kGridBackground) != 0) {
+        cIGZWin* vertical = verticalScrollBar_->AsIGZWin();
+        cIGZWin* horizontal = horizontalScrollBar_->AsIGZWin();
+        cRZRect corner{drawArea_.right - (vertical ? vertical->GetW() : 0),
+                       drawArea_.bottom - (horizontal ? horizontal->GetH() : 0), drawArea_.right, drawArea_.bottom};
+        if ((flags_ & kGridOutline) != 0) {
+            corner.right -= 1;
+            corner.bottom -= 1;
+        }
+        if (!background_) {
+            context->SetColor(GetFillColorRGB());
+            context->Fill(corner);
+        } else {
+            context->PushState();
+            context->Clip(corner);
+            const cRZRect* bounds = background_->GetBounds();
+            if (bounds && background_->AsDrawSource())
+                context->BltTiled(background_->AsDrawSource(), *bounds, drawArea_, 0, 0);
+            context->PopState();
+        }
     }
+    if ((flags_ & kGridCellAreaOutline) != 0) RZDrawRectangleOutline(context, area, outlineColor_, 1);
+    if ((flags_ & kGridOutline) != 0) RZDrawRectangleOutline(context, drawArea_, outlineColor_, 1);
     return true;
 }
 

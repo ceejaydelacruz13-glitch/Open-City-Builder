@@ -76,7 +76,27 @@ struct Sink final : cIGZMessageTarget {
     bool QueryInterface(std::uint32_t, void**) override { return false; }
     std::uint32_t AddRef() override { return static_cast<std::uint32_t>(++refs); }
     std::uint32_t Release() override { return static_cast<std::uint32_t>(--refs); }
-    bool DoMessage(cGZMessage& message) override { got.push_back(message); return false; }
+    bool answer = false;
+    bool DoMessage(cGZMessage& message) override { got.push_back(message); return answer; }
+};
+
+// A draw buffer that records its fills (DrawCell / DrawCellBackground fill through the buffer, Mac i386 0x001b812a).
+struct RecordingBuffer final : IWinBuffer {
+    int refs = 1, locks = 0;
+    cRZRect bounds{0, 0, 120, 80};
+    std::vector<std::pair<std::uint32_t, cRZRect>> fills;
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return static_cast<std::uint32_t>(++refs); }
+    std::uint32_t Release() override { return static_cast<std::uint32_t>(--refs); }
+    const cRZRect* GetBounds() const override { return &bounds; }
+    std::uint32_t MakeNativeColor(std::uint8_t r, std::uint8_t g, std::uint8_t b) override {
+        return 0xff000000u | (r << 16) | (g << 8) | b;
+    }
+    void NativeToRGB(std::uint32_t, std::uint8_t&, std::uint8_t&, std::uint8_t&) override {}
+    void* GetDrawContext() override { return nullptr; }
+    bool SetFadeAlpha(std::uint8_t) override { return false; }
+    bool Lock(std::uint32_t) override { ++locks; return true; }
+    bool Fill(std::uint32_t color, const cRZRect& rect) override { fills.push_back({color, rect}); return true; }
 };
 
 struct Host final : IWinGridHost {
@@ -107,6 +127,7 @@ struct Host final : IWinGridHost {
 struct Grid final : cGZWinGrid {
     using cGZWinGrid::cGZWinGrid;
     void SetContext(cIGZDrawContext* context) { drawContext_ = context; }
+    void SetBuffer(IWinBuffer* buffer) { drawBuffer_ = buffer; }
     void FitDrawArea() { drawArea_ = cRZRect{0, 0, GetW(), GetH()}; }
     CellFormat& Default() { return defaultFormat_; }
     CellFormat& Heading() { return headingFormat_; }
@@ -438,8 +459,45 @@ int main() {
     painted->SetRowHeading(0, cRZString("R0"));
     painted->SetCellColors(0, 0, 2, 0xff00ff00u);
     SetText(painted, 0, 0, "cell");
+    SetText(painted, 2, 1, "far");   // three used columns: lines go between columns only
+    painted->SetDefaultColumnWidth(20);   // three 20 px columns visible in the 80 px cell area
+    RecordingBuffer target;
+    painted->SetBuffer(&target);
     CHECK(painted->GZPaint());
     CHECK(!context.log.empty());
+    {
+        // GZPaint, Mac i386 0x001babfe: the background fills the window's draw area (not the cell area); grid lines
+        // are drawn with Line (vertical: x0 == x1), never as filled strips; the cell's text is drawn and its
+        // background goes through the draw buffer.
+        bool background = false, verticalLine = false;
+        for (const std::string& entry : context.log) {
+            if (entry == "fill 0,0,120,80") background = true;
+            int a = 0, b = 0, c = 0, d = 0;
+            if (std::sscanf(entry.c_str(), "line %d,%d,%d,%d", &a, &b, &c, &d) == 4 && a == c) verticalLine = true;
+        }
+        CHECK(background);
+        CHECK(verticalLine);
+        bool cellDrawn = false;
+        for (const std::string& text : group.fonts.font.drawn) if (text == "cell") cellDrawn = true;
+        CHECK(cellDrawn);
+        CHECK(target.locks > 0);
+        // An owner-draw target answering false keeps the default cell from being drawn; true lets it draw.
+        Sink owner;
+        CHECK(painted->SetOwnerDrawNotification(&owner));
+        group.fonts.font.drawn.clear();
+        CHECK(painted->GZPaint());
+        bool sawCell = false, sawCellMessage = false;
+        for (const std::string& text : group.fonts.font.drawn) if (text == "cell") sawCell = true;
+        for (const cGZMessage& message : owner.got) if (message.type == kGZMsgGridDrawCell) sawCellMessage = true;
+        CHECK(sawCellMessage);
+        CHECK(!sawCell);
+        owner.answer = true;
+        group.fonts.font.drawn.clear();
+        CHECK(painted->GZPaint());
+        for (const std::string& text : group.fonts.font.drawn) if (text == "cell") sawCell = true;
+        CHECK(sawCell);
+        CHECK(painted->SetOwnerDrawNotification(nullptr));
+    }
     CHECK(painted->GetDefaultFont() != nullptr);
 
     // --- interface / reference counting ---

@@ -82,9 +82,11 @@ enum WinGridFlag : std::uint32_t {
     kGridFixedRows = 0x4000,
     kGridUnboundedColumns = 0x8000,     // columns scroll freely (else the visible range clamps them)
     kGridUnboundedRows = 0x10000,       // rows scroll freely
-    kGridOwnerDrawCells = 0x20000,      // cells draw their own background (owner draw)
+    kGridOwnerDrawCells = 0x20000,      // backgrounds in their own pass over every visible cell; text runs to the
+                                        // cell area's right edge (GZPaint / DrawCell, Mac i386 0x001babfe / 0x001b812a)
     kGridCapture = 0x40000,             // the grid takes the mouse capture
-    kGridNoCellBackground = 0x80000,    // skip the selected cell background
+    kGridNoCellBackground = 0x80000,    // the background pass skips the selected colour; DrawCell then fills each
+                                        // text line's width with it instead
 };
 
 // cIGZMessageTarget ([3] DoMessage at +0x18; the grid posts owner-draw notifications to it).
@@ -135,18 +137,17 @@ public:
     };
     // Passed to owner-draw notification messages 0xfa785cb0 / b1 / b2 (column header / row header / cell). The
     // pointer members are borrowed for the duration of the message.
-    struct OwnerDrawInfo {
-        std::int32_t reserved0 = 0;         // +0x00
-        std::int32_t reserved1 = 0;         // +0x04
-        std::int32_t reserved2 = 0;         // +0x08
-        std::int32_t reserved3 = 0;         // +0x0c
+    struct OwnerDrawInfo {                  // i386 0x2c bytes: the same fields in the same order
+        void* grid = nullptr;               // +0x00 (the cGZWinGrid)
+        std::int32_t column = 0;            // +0x08 (-1 for a row header)
+        std::int32_t row = 0;               // +0x0c (-1 for a column header)
         const cRZRect* cellRect = nullptr;  // +0x10
         const cRZRect* clipRect = nullptr;  // +0x18
-        CellData* cell = nullptr;           // +0x20
-        cIGZDrawContext* context = nullptr; // +0x28
-        void* grid = nullptr;               // +0x30 (the cGZWinGrid)
-        CellFormatExtra* format = nullptr;  // +0x38 (the merged format of the row / column / cell)
-        CellData* value = nullptr;          // +0x40
+        const cRZRect* drawArea = nullptr;  // +0x20 (the cell area in window coordinates)
+        IWinBuffer* drawBuffer = nullptr;   // +0x28
+        cIGZDrawContext* context = nullptr; // +0x30
+        const CellFormat* format = nullptr; // +0x38 (the merged format of the row / column / cell)
+        CellData* cell = nullptr;           // +0x40
         bool selected = false;              // +0x48
         bool enabled = false;               // +0x49
     };
@@ -311,9 +312,10 @@ public:
 IWinGridHost* WinGridHost();
 void SetWinGridHost(IWinGridHost* host);
 
-// Owner-draw notification ids (cGZMessage.type, p1 = the grid as cIGZWinGrid, p2 = OwnerDrawInfo*).
-constexpr std::uint32_t kGZMsgGridDrawColumnHeader = 0xfa785cb0;
-constexpr std::uint32_t kGZMsgGridDrawRowHeader = 0xfa785cb1;
+// Owner-draw notification ids (cGZMessage.type, p1 = the grid as cIGZWinGrid, p2 = OwnerDrawInfo*). GZPaint draws
+// the default line / cell only when the target answers true (Mac i386 0x001babfe).
+constexpr std::uint32_t kGZMsgGridDrawColumnLine = 0xfa785cb0;
+constexpr std::uint32_t kGZMsgGridDrawRowLine = 0xfa785cb1;
 constexpr std::uint32_t kGZMsgGridDrawCell = 0xfa785cb2;
 // Selection / mouse notifications sent to the notification target (p1 = the grid, p2..).
 constexpr std::uint32_t kGZMsgGridSelectionChanged = 0x9a1552d2;

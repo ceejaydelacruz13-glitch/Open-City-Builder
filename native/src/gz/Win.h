@@ -49,6 +49,16 @@ public:
     virtual bool GetTransparentColor(std::uint32_t& color) { (void)color; return false; }   // vslot 0xe0
     virtual void RemoveTransparency() {}                             // vslot 0xe8
     virtual bool Blt(IWinBuffer* source, const cRZRect& sourceRect, const cRZRect& destRect) { (void)source; (void)sourceRect; (void)destRect; return true; }   // vslot 0xf8 (no clip)
+    // The clipped blit (cIGZBuffer i386 vslot 0x74): the destination cut to `clip`, the source cut by the same amounts.
+    virtual bool BltClipped(IWinBuffer* source, const cRZRect& sourceRect, const cRZRect& destRect, const cRZRect& clip) {
+        cRZRect from = sourceRect, to = destRect;
+        if (to.left < clip.left) { from.left += clip.left - to.left; to.left = clip.left; }
+        if (to.top < clip.top) { from.top += clip.top - to.top; to.top = clip.top; }
+        if (to.right > clip.right) { from.right -= to.right - clip.right; to.right = clip.right; }
+        if (to.bottom > clip.bottom) { from.bottom -= to.bottom - clip.bottom; to.bottom = clip.bottom; }
+        if (to.right <= to.left || to.bottom <= to.top) return true;
+        return Blt(source, from, to);
+    }
     virtual bool GetShadeColor(std::uint8_t& r, std::uint8_t& g, std::uint8_t& b, std::uint8_t& a) { (void)r; (void)g; (void)b; (void)a; return false; }   // QueryInterface(0x86d72b57) vslot 0x20
     virtual cIGZBufferDrawTarget* QueryDrawTarget() { return nullptr; }      // QueryInterface(0xab300b2b)
     // The buffer itself as the font renderers draw into it (cIGZFont::DrawTextLine's target); null when there is none.
