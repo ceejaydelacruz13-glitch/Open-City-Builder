@@ -738,7 +738,7 @@ void cSC4BuildingDevelopmentSimulator::DoIdle() {
             [[fallthrough]];
         }
         case 3:
-            stage_ = 4;   // PlanGrowth only when +0x1c8 (planned growth) is set
+            stage_ = 4;   // PlanGrowth only when +0x1c8 is set: the constructor clears it (i386 +0x124) and nothing sets or saves it
             return;
         case 4:
             PlanDecline();
