@@ -475,12 +475,12 @@ bool cSC4WinRegionScreen::Init() {   // @ 0x100237bf2 (PARTIAL)
         }
         LoadGUI();
         hideCountdown_ = 2;
-        SC4_UNWIRED("cSC4WinRegionScreen::Init: the \"region_global\" effect (cSC4EffectsManager vslot 0x30) is not started");
-        // PARTIAL: the "region_global" effect at +0x280 (0x1002386ec..0x1002387e9): the original asks the
-        // cSC4EffectsManager (vslot 0x30) for the effect named "region_global", gives it a transform built from
-        // SL::spTerrainMap (vslots 0x30 / 0x38 / 0x40 -> cell size and cell counts) and starts it (effect vslot
-        // 0x18, transition 0). The effects-manager seam here only covers Init / Shutdown, and cISC4VisualEffect is
-        // not wired into it, so the +0x280 window stays null for now.
+        // The "region_global" effect at +0x280 (i386 0x001a66de): the original asks its own cSC4EffectsManager (vslot 0x18
+        // CreateEffect) for the effect named "region_global", gives it a transform at the middle of SL::spTerrainMap (cell
+        // size x half the cell counts) and starts it (effect vslot 0xc, transition 0). The shipped effects library defines
+        // "region_global" with no records and no events (SC4_EFFECTDUMP), so in retail data it draws and plays nothing; the
+        // port's region screen has no effects manager of its own (IEffectsManager covers Init / Shutdown), which only a mod
+        // that fills the effect would need (phase 11).
     }
     PostRegionScreenMessage(kRegionScreenMsgEnteredApp);
     return true;
