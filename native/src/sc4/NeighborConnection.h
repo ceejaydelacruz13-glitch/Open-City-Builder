@@ -3,17 +3,21 @@
 // Layout: +0 interface, +8 serializable view, +0x10 cSCPropertyHolder, +0x38 traffic source view,
 // +0x40 refcount, +0x44 type, +0x48 connection cell (in the city's own cells, may be just outside),
 // +0x50 region cell on the other side, +0x58 flags (bit0 visited this cycle, bit1 INACTIVE),
-// +0x60 trip data list. UpdateTrafficVolume (0x100074cb2) and GetSourceCells are not recovered.
+// +0x60 trip data list. As a traffic source (i386 layout: +0x3c trips, +0x44 volume dirty) its trips are the commuters the
+// connection on the other side sent last cycle (UpdateTrafficVolume i386 0x0004d3b2).
 #pragma once
 #include <cstdint>
 #include <list>
 
 #include "gz/cIGZSerializable.h"
 #include "sc4/SCProperty.h"
+#include "sc4/Lot.h"
 
 namespace sc4 {
 
 constexpr std::uint32_t kGZCLSID_cSC4NeighborConnection = 0x0a134f24, kGZIID_cISC4NeighborConnection = 0x0773fef2;
+
+class cISC4NeighborConnection;
 
 // What the connection needs from the city / region simulators.
 class INeighborConnectionHost {
@@ -24,6 +28,8 @@ public:
     virtual bool CityEntryAtCell(int x, int z, void*& city) = 0;  // regional manager vslot 0x58
     // cSC4NeighborsSimulator::ConvertConnectionCellToNeighboringRegionCell
     virtual void ConvertConnectionCell(int x, int z, int& outX, int& outZ, void* regionalCity) = 0;
+    // SL::spNeighborsSim vslot 0x38 FindConnectionOnOtherSide(connection) -> its property holder (vslot 0xc); null when none.
+    virtual cISCPropertyHolder* OtherSideProperties(cISC4NeighborConnection* connection) { (void)connection; return nullptr; }
 };
 INeighborConnectionHost* NeighborConnectionHost();
 void SetNeighborConnectionHost(INeighborConnectionHost* host);
@@ -62,7 +68,13 @@ public:
     void SetVisitedThisCycle(bool visited) override { flags_ = visited ? (flags_ | 1) : (flags_ & 0xfe); }
     bool GetIsActive() const override { return !((flags_ >> 1) & 1); }
     void SetIsActive(bool active) override { flags_ = active ? (flags_ & 0xfd) : (flags_ | 2); }
-    std::list<int>& GetTripDataList() { return tripData_; }   // std::list<cSC4TripData> in the game
+    std::list<cSC4TripData>& GetTripDataList() { return tripData_; }   // traffic source vslot 0x18 (i386 0x00606eea)
+    // i386 0x0004d3b2: once per connection (the constructor marks it), the trips become the other side's last-cycle volumes
+    // (properties 0xaa9ea81d + wealth, nine purposes each): missing counts are added to a kind-5 trip of that wealth and purpose
+    // (or a new trip: flags 4, kind 0), surplus counts taken from kind-5 trips first, then from any of that wealth and purpose.
+    void UpdateTrafficVolume();
+    // i386 0x00606f00: the connection cell, as a one-cell rectangle.
+    void GetSourceCells(int rect[4]) const { rect[0] = rect[2] = cellX_; rect[1] = rect[3] = cellZ_; }
     // The record fields cSC4NeighborsSimulator::CreateConnection writes directly in the original (+0x44..+0x54).
     void Initialize(std::uint32_t type, int cellX, int cellZ, int otherX, int otherZ) {
         type_ = type;
@@ -82,7 +94,8 @@ private:
     int cellX_ = 0, cellZ_ = 0;       // +0x48
     int otherX_ = 0, otherZ_ = 0;     // +0x50
     std::uint8_t flags_ = 0;          // +0x58
-    std::list<int> tripData_;         // +0x60
+    std::list<cSC4TripData> tripData_;   // +0x60 (i386 +0x3c)
+    bool trafficVolumeDirty_ = true;     // i386 +0x44
 };
 
 }  // namespace sc4

@@ -730,6 +730,12 @@ public:
     void ConvertConnectionCell(int x, int z, int& outX, int& outZ, void* regionalCity) override {
         sc4::cSC4NeighborsSimulator::ConvertConnectionCellToNeighboringRegionCell(x, z, outX, outZ, static_cast<cISC4RegionalCity*>(regionalCity));
     }
+    sc4::cISCPropertyHolder* OtherSideProperties(sc4::cISC4NeighborConnection* connection) override {
+        auto* neighbors = CityPart<sc4::cSC4NeighborsSimulator>(HostCity(), sc4::CityComponent::NeighborsSimulator);
+        sc4::cISC4NeighborConnection* other = neighbors ? neighbors->FindConnectionOnOtherSide(connection) : nullptr;
+        auto* concrete = other ? dynamic_cast<sc4::cSC4NeighborConnection*>(other) : nullptr;
+        return concrete ? static_cast<sc4::cISCPropertyHolder*>(static_cast<sc4::cSCPropertyHolder*>(concrete)) : nullptr;
+    }
 } g_connectionHost;
 
 // cSC4NeighborDeal's services: which city a region cell holds (a deal finds the city on each side of it this way; a clone whose cells

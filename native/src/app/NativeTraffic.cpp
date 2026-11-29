@@ -162,6 +162,29 @@ public:
     void RemoveNotification(cIGZMessageTarget2* target, std::uint32_t message) override { if (SL::spMS2) SL::spMS2->RemoveNotification(target, message); }
 };
 
+// A neighbor connection as a traffic source (its cISC4TrafficSource view, i386 cSC4NeighborConnection +0x1c): its trips come
+// from the connection on the other side (UpdateTrafficVolume), its start cells are the connection cell (GetSourceCells).
+class ConnectionSourceView final : public ITrafficLot {
+public:
+    explicit ConnectionSourceView(cSC4NeighborConnection* connection) : connection_(connection) { connection_->AddRef(); }
+    ~ConnectionSourceView() override { connection_->Release(); }
+    sc4::cISCPropertyHolder* Properties() override { return static_cast<cSCPropertyHolder*>(connection_); }
+    void OccupiedRect(SC4RectInt32& rect) override {
+        int r[4];
+        connection_->GetSourceCells(r);
+        rect.x0 = r[0]; rect.z0 = r[1]; rect.x1 = r[2]; rect.z1 = r[3];
+    }
+    void* TrafficSource() override { return connection_; }
+    std::list<cSC4TripData>* TripList(void*) override { return &connection_->GetTripDataList(); }
+    void RefreshTrafficSource(void*) override { connection_->UpdateTrafficVolume(); }
+    bool IsSameLot(ITrafficLot* other) override {
+        auto* view = dynamic_cast<ConnectionSourceView*>(other);
+        return view && view->connection_ == connection_;
+    }
+private:
+    cSC4NeighborConnection* connection_;
+};
+
 // A lot as the traffic simulator sees it; holds a reference while it lives.
 class LotView final : public ITrafficLot {
 public:
@@ -372,6 +395,30 @@ public:
         if (!developer) return;
         for (cSC4Lot* lot : developer->Lots())
             if (lot) out.push_back(std::make_unique<LotView>(lot));
+    }
+    // cSC4TrafficSimulator::TrafficSourceIterator::Reset (i386 0x00053fb2): the lot manager's lots (vslot 0x3c), then the
+    // neighbors simulator's connections (vslot 0x40 GetAllConnections).
+    void AllTrafficSources(std::vector<std::unique_ptr<ITrafficLot>>& out) override {
+        AllLots(out);
+        cSC4NeighborsSimulator* n = Neighbors();
+        if (!n) return;
+        ConnectionList all;
+        n->GetAllConnections(all);
+        for (auto& ref : all)
+            if (auto* connection = dynamic_cast<cSC4NeighborConnection*>(ref.get())) out.push_back(std::make_unique<ConnectionSourceView>(connection));
+    }
+    // CompleteTripSourceCalculations (i386 0x0005397e), a source off the map: the first connection of types 0..12 at its cell
+    // (neighbors vslot 0x2c FindConnection) keeps the average trip cost (property 0xca947077).
+    void SetOffMapSourceCost(int x, int z, float cost) override {
+        cSC4NeighborsSimulator* n = Neighbors();
+        if (!n) return;
+        for (std::uint32_t type = 0; type < 13; ++type) {
+            auto* connection = dynamic_cast<cSC4NeighborConnection*>(n->FindConnection(type, x, z));
+            if (!connection) continue;
+            cSCPropertyHelp::SetPropertyValue(static_cast<cSCPropertyHolder*>(connection), 0xca947077u, cost);
+            if (std::getenv("SC4_TRAFFICDEBUG")) std::fprintf(stderr, "traffic: neighbor connection at %d,%d: average trip cost %g\n", x, z, cost);
+            return;
+        }
     }
     ITrafficLot* LotFromMessage(cIGZUnknown* object) override {
         void* raw = nullptr;

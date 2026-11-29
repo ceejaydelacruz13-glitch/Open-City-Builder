@@ -247,6 +247,10 @@ public:
     virtual std::uint32_t SimDateNumber() { return 0; }
     // Every lot in the lot manager's list order (slot 15), as views the simulator owns.
     virtual void AllLots(std::vector<std::unique_ptr<ITrafficLot>>& out) { (void)out; }
+    // The work cycle's sources: the lots, then the neighbor connections as traffic sources (TrafficSourceIterator).
+    virtual void AllTrafficSources(std::vector<std::unique_ptr<ITrafficLot>>& out) { AllLots(out); }
+    // A source off the map finished its trips: the connection at that cell keeps their average cost (property 0xca947077).
+    virtual void SetOffMapSourceCost(int x, int z, float cost) { (void)x; (void)z; (void)cost; }
     // The real lot behind a lot-state message's object (a copy of the lot): the lot at its corner, or null.
     virtual ITrafficLot* LotFromMessage(cIGZUnknown* object) { (void)object; return nullptr; }
     // The network pieces (occupant type 0xc772bf98) over an inclusive cell rect, one reference each.

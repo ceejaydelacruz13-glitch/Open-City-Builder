@@ -1,9 +1,7 @@
 // The query tool's services on the native application (sc4::IQueryHost): every answer goes through the simulator method the
 // original calls (slots resolved from the Mac i386 vtables; the header names the x64 slot = twice the i386 one).
-//   PARTIAL: the occupant filters accept any occupant with a model (the original builds one cSC4OccupantFilter subclass per
-//   query kind); the coverage ring, the path view, following an automaton, stoplight props, the legend window proc, the
-//   residential tract tracking (a debug toggle), the landfill and port developers (not asked: their rows read nothing). The
-//   mouse tips go to the view's cursor text.
+//   PARTIAL: the residential tract tracking (ToggleTractTracking, a debug trace) only. The mouse tips go to the view's cursor
+//   text.
 #include <cstdint>
 #include "platform/Unwired.h"
 #include <cstdio>
@@ -48,6 +46,7 @@
 #include "sc4/CrimeSimulator.h"
 #include "sc4/FireProtectionSimulator.h"
 #include "sc4/LandValueSimulator.h"
+#include "sc4/NeighborConnection.h"
 #include "sc4/NeighborsSimulator.h"
 #include "sc4/PlumbingSimulator.h"
 #include "sc4/PoliceSimulator.h"
@@ -760,9 +759,8 @@ template <class T> T* Serializable(CityComponent component, std::uint32_t clsid)
 // The route query's data (sc4::IQueryRoutes).
 class QueryRoutes final : public IQueryRoutes {
 public:
-    // lot manager vslot 0x3c: every lot, its trips (cISC4TrafficSource vslot 0xc) and cell rect (vslot 0x14). The neighbours
-    // simulator's connections follow in the original; their trip lists are not kept natively (cSC4NeighborConnection's list is a
-    // placeholder), so the route query shows the lots' trips.
+    // lot manager vslot 0x3c: every lot, its trips (cISC4TrafficSource vslot 0xc) and cell rect (vslot 0x14); then the neighbors
+    // simulator's connections as traffic sources (their trips: the commuters from the city on the other side).
     void Sources(std::vector<QueryRouteSource>& lots, std::vector<QueryRouteSource>& neighbors) override {
         neighbors.clear();
         lots.clear();
@@ -775,7 +773,20 @@ public:
             lot->GetBoundingRect(source.rect);
             lots.push_back(source);
         }
-        SC4_UNWIRED("cSC4ViewInputControlQuery: the neighbor connections' trips are not kept natively (the route query shows the lots' routes)");
+        auto* neighborsSim = CityAs<cSC4NeighborsSimulator>(CityComponent::NeighborsSimulator);
+        if (!neighborsSim) return;
+        ConnectionList all;
+        neighborsSim->GetAllConnections(all);
+        for (auto& ref : all) {
+            auto* connection = dynamic_cast<cSC4NeighborConnection*>(ref.get());
+            if (!connection) continue;
+            QueryRouteSource source;
+            source.trips = &connection->GetTripDataList();
+            int cells[4] = {0, 0, 0, 0};
+            connection->GetSourceCells(cells);
+            for (int i = 0; i < 4; ++i) source.rect[i] = cells[i];
+            neighbors.push_back(source);
+        }
     }
     void CellCenter(int x, int z, float& worldX, float& worldZ) override {
         if (cSC4City* city = HostCity()) city->CellCenterToPosition(x, z, worldX, worldZ);

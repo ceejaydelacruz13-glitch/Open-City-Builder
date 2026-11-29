@@ -1109,7 +1109,7 @@ void cSC4TrafficSimulator::ResumeLoadedCycle() {
 
 void cSC4TrafficSimulator::ResetSources() {
     sources_.clear();
-    host_->AllLots(sources_);
+    host_->AllTrafficSources(sources_);
     sourceIndex_ = 0;
 }
 
@@ -1545,6 +1545,10 @@ void cSC4TrafficSimulator::CompleteTripSourceCalculations(ITrafficLot& source) {
     const float average = acc / float(std::int32_t(n));
     SC4RectInt32 rect;
     source.OccupiedRect(rect);
+    if (rect.x0 < 0 || rect.z0 < 0 || lastX_ < rect.x0 || lastZ_ < rect.z0) {   // i386 0x0005397e: a neighbor connection
+        host_->SetOffMapSourceCost(rect.x0, rect.z0, average);
+        return;
+    }
     if (!(unsigned(rect.x0) < unsigned(cellsX_) && unsigned(rect.z0) < unsigned(cellsZ_))) return;
     std::uint8_t v = 0;
     if (!failed) {
