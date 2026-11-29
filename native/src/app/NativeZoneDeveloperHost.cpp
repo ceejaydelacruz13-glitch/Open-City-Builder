@@ -737,6 +737,11 @@ sc4::cSC4Lot* NativeLotAtCell(int x, int z, bool exactCell) {
     return developer ? developer->GetLot(x, z, exactCell) : nullptr;
 }
 
+bool NativeForceEmptyLotBaseTextures() {
+    cSC4LotDeveloper* developer = LotDeveloper();
+    return developer && developer->GetForceEmptyLotBaseTextures();
+}
+
 float NativeAreaSlope(const std::int32_t rect[4], bool includeWater) {
     cSC4LotDeveloper* developer = LotDeveloper();
     return developer ? developer->GetAreaSlope(LotCellRect{rect[0], rect[1], rect[2], rect[3]}, includeWater) : 0.0f;

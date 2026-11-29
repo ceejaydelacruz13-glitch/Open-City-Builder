@@ -136,6 +136,13 @@ void cSC4CellTextureModel::SetupVertexPositions() {
     float altitude = 0;
     float corners[4] = {0, 0, 0, 0};
     onLockedLot_ = g_host && g_host->LockedLotAltitude(cellX, cellZ, altitude);
+    static const bool modelDebug = std::getenv("SC4_MODELDEBUG") != nullptr;   // dev: cell textures laid at a locked lot's altitude
+    static int locked = 0, cells = 0;
+    if (modelDebug) {
+        ++cells;
+        if (onLockedLot_) ++locked;
+        if ((cells & (cells - 1)) == 0) std::fprintf(stderr, "cell texture: %d cells, %d on locked lots\n", cells, locked);
+    }
     if (onLockedLot_) {
         std::fill(corners, corners + 4, altitude);
     } else if (g_host) {

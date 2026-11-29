@@ -49,6 +49,8 @@
 #include "sc4/cSTETerrain.h"
 #include "sc4/UndergroundConnectionOccupant.h"
 #include "app/NativeNetworkManager.h"
+#include "app/NativeZoneDeveloperHost.h"
+#include "sc4/Lot.h"
 
 namespace native {
 bool NativeAddRetainingWallModels(sc4::cISC4Occupant* occupant, bool create, bool addToRenderer);   // app/NativeLotWalls.cpp
@@ -629,7 +631,15 @@ std::uint8_t TerrainShade(int x, int z) {
 
 class CellTextureHost final : public sc4::ICellTextureModelHost {
 public:
-    bool LockedLotAltitude(int, int, float&) override { return false; }   // no lot manager in the native city yet
+    // SetupVertices i386 0x00083458: unless the lot developer forces empty base textures, a cell of a locked lot (spLotManager
+    // GetLot(x, z, false), flag 1) lies flat at the lot's altitude.
+    bool LockedLotAltitude(int x, int z, float& altitude) override {
+        if (native::NativeForceEmptyLotBaseTextures()) return false;
+        sc4::cSC4Lot* lot = native::NativeLotAtCell(x, z, false);
+        if (!lot || (lot->GetFlags() & sc4::kLotFlagLocked) == 0) return false;
+        altitude = lot->GetAltitude();
+        return true;
+    }
     void CellCornerAltitudes(int x, int z, float out[4]) override {
         sc4::cSTETerrain* terrain = native::Terrain();
         if (!terrain) { out[0] = out[1] = out[2] = out[3] = 0; return; }
@@ -662,7 +672,8 @@ public:
         std::uint32_t FrameCount() const override { return frames; }
         void Release() override { delete this; }
     };
-    sc4::cSC4Lot* LotAtCell(int, int) override { return nullptr; }
+    // CalculateBoundingBox i386 0x00083856: spLotManager vslot 0x14 GetLot(x, z, false).
+    sc4::cSC4Lot* LotAtCell(int x, int z) override { return native::NativeLotAtCell(x, z, false); }
     float TerrainAltitudeAtVertex(int x, int z) override { sc4::cSTETerrain* t = native::Terrain(); return t ? t->GetAltitudeAtVertex(x, z) : 0.0f; }
     sc4::ILotBaseTextureBinding* CreateTextureBinding(std::uint32_t instance) override {
         const sc4::CellTextureBinding* binding = LotTextureBinding(instance);
