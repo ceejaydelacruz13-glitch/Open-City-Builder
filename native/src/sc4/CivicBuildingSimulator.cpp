@@ -1,5 +1,8 @@
 #include "sc4/CivicBuildingSimulator.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include "rz/cRZMessage2Standard.h"
 #include "rz/cRZRandom.h"
 #include "rz/cRZVariant.h"
@@ -415,6 +418,10 @@ void cSC4CivicBuildingSimulator::DoLotActivated(ICivicLot* lot) {
             // second reference and a second list entry.
             building->AddRef();                        // 0x1000ea166
             landmarks_.push_back(occupant);
+            if (std::getenv("SC4_CIVICDEBUG"))
+                std::fprintf(stderr, "civic: landmark booked: building type %08x, department %08x line %08x cost %.2f, landmarks %zu\n",
+                             building->GetBuildingType(), static_cast<std::uint32_t>(item.departmentId), static_cast<std::uint32_t>(item.lineItemId),
+                             static_cast<double>(item.cost), landmarks_.size());
         }
         BudgetItem incomeItem;
         incomeItem.localFunding = 0.0f;
@@ -459,6 +466,9 @@ void cSC4CivicBuildingSimulator::DoMonthlySimulation() {
             }
         }
     }
+    if (std::getenv("SC4_CIVICDEBUG"))
+        std::fprintf(stderr, "civic: month: %zu landmarks, %zu zoos, Lua landmark count %u\n", landmarks_.size(), zoos_.size(),
+                     GetLandmarkCount());
     if (!landmarks_.empty()) {
         cSC4BudgetSimulator* budget = Budget();
         // The original walks the list from its last node backwards (0x1000ea4fe/0x1000ea442).
