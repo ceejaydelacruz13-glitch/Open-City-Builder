@@ -65,7 +65,7 @@ namespace SC4Audio {
 //   _SNDfxinitbus(int bus, int volume, int flags, int, int)          -> int (<0 = failure)
 //   _SNDmastervol(int volume)                                        -> void
 //   _SNDSYS_entercritical() / _SNDSYS_leavecritical() / _SNDSYS_restore()
-//   _SNDAEMS_addsystem(void* data) / _SNDAEMS_removesystem()
+//   _SNDAEMS_addsystem(void* data) / _SNDAEMS_removesystem()   (the port passes the data size too)
 //   _SNDAEMS_addmodulebank(void* data, int, int, void* (*malloc)(void*, int, int))
 //   _SNDAEMS_removemodulebank(int handle)
 //   _SNDAEMS_beginevent(int* event) -> int handle (<0 = failure)
@@ -83,9 +83,9 @@ public:
     virtual void SndSysEnterCritical() = 0;
     virtual void SndSysLeaveCritical() = 0;
     virtual void SndSysRestore() = 0;
-    virtual int SndAemsAddSystem(void* data) = 0;
+    virtual int SndAemsAddSystem(void* data, std::size_t size) = 0;   // size: a port addition (the engine copies the blob)
     virtual void SndAemsRemoveSystem() = 0;
-    virtual int SndAemsAddModuleBank(void* data, std::int32_t a, std::int32_t b,
+    virtual int SndAemsAddModuleBank(void* data, std::size_t size, std::int32_t a, std::int32_t b,
                                      void* (*alloc)(void*, int, int)) = 0;
     virtual void SndAemsRemoveModuleBank(std::int32_t handle) = 0;
     virtual int SndAemsBeginEvent(const std::int32_t* event) = 0;

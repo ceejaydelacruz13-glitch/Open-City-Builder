@@ -31,11 +31,28 @@
 #include "sc4/ToolTipManager.h"
 #include "sc4/WinCalloutBox.h"
 #include "sc4audio/AudioAEMSEventSystem.h"
+#include "sndsys/SndEngineHost.h"
 #include "sc4/WinLocationSaver.h"
 #include "gz/Buffer.h"
 
+#if defined(__linux__)
+namespace linuxapp {   // linux/GameAudioSDL.cpp
+void AemsPcmSink(const std::int16_t* samples, std::size_t frames, std::uint32_t channels, std::uint32_t rate);
+}  // namespace linuxapp
+#endif
+
 namespace native {
 namespace {
+
+// Where the AEMS engine's mixed PCM goes: the SDL playback device on Linux; elsewhere nothing yet (the queue still runs
+// the DirectSound clock).
+sndsys::QueueSink NativeAemsPcmSink() {
+#if defined(__linux__)
+    return &linuxapp::AemsPcmSink;
+#else
+    return nullptr;
+#endif
+}
 
 // cSC4FeatureManager::StaticInit's resources: {type 0, group 0x8a5971c5, instance 0x2b563701 + pack index} opened as a file
 // (SC4GetResourceAsFile) and enumerated as an ini file's "Features" section (cRZIniFile::EnumEntries).
@@ -100,6 +117,10 @@ void InstallAppServices(cSC4App& app) {
     // cSC4App::AddSystemServices (i386 0x0000ae9f): new cSC4AudioAEMSEventSystem, added to the framework as a service (its Init
     // runs with the post-app services and needs the AEMS engine, SC4Audio::SetAemsEngineHost).
     app.SetServiceFactory("cSC4AudioAEMSEventSystem", []() -> cIGZUnknown* {
+        // The engine underneath is the ported SNDSYS/AEMS library; its DirectSound plays through the audio queue, which
+        // hands the mixed PCM to the platform's output.
+        sndsys::InstallAudioQueue(NativeAemsPcmSink());
+        SC4Audio::SetAemsEngineHost(sndsys::AemsEngine());
         return static_cast<cIGZSndEventHandler*>(new cSC4AudioAEMSEventSystem());   // the +0 base (the original AddRefs that view)
     });
     app.SetServiceFactory("cSC4FeatureManager", []() -> cIGZUnknown* { return static_cast<sc4::cISC4FeatureManager*>(new sc4::cSC4FeatureManager()); });

@@ -373,6 +373,8 @@ std::int32_t CallFilterProcess(std::uint32_t fn, Addr state, std::int32_t frames
     case code::SFILTER_unpackxaf: return SFILTER_unpackxaf(state, frames, in, out, channel);
     case code::SFILTER_unpackxalf: return SFILTER_unpackxalf(state, frames, in, out, channel);
     case code::SFILTER_unpackf: return SFILTER_unpackf(state, frames, in, out, channel);
+    case code::SFILTER_rsf: return SFILTER_rsf(state, frames, in, out, channel);
+    case code::SFILTER_ft16: return SFILTER_ft16(state, frames, in, out, channel);
     default:
         std::fprintf(stderr, "sndsys: filter process %08x not ported\n", fn);
         return -1;

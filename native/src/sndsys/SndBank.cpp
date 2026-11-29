@@ -285,10 +285,7 @@ std::int32_t _SNDbankremove(std::int32_t bank) {
     const Addr b = rd32(entry);
     for (std::int32_t v = 0; v < rds16(g_sndgs + 0x170); ++v) {
         const Addr voice = static_cast<Addr>(v) * 0x80 + rd32(g_sndgs + 0x1d4);
-        if (bank == rds16(voice + 0xe)) {
-            static platform::UnwiredSite site{"sndsys: _SNDbankremove -> _SNDstop (voices not ported yet)", __FILE__, __LINE__};
-            platform::ReportUnwired(site);
-        }
+        if (bank == rds16(voice + 0xe)) _SNDstop(rds32(voice));
     }
     Frame frame(0xa0 + 4);
     const Addr header = frame.at();

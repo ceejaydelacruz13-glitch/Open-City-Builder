@@ -1,0 +1,327 @@
+// The AEMS interpreter, the bank player and the software mixer over the shipped data, through the engine host the game
+// uses (SndEngineHost): SNDSYS is set up as cSC4AudioAEMSEventSystem::Init does (getopts / setopts, SNDSYSI_init on a
+// 200,000-byte block, effect bus 0, master volume), the system blob {0, 0x8a5971c5, 0x6b955c37} and a vehicle engine
+// bank (0x4c16c7bb; the U-Drive-It vehicles load theirs from exemplar property 0xcbbba52f) are added, then events are begun and the mixer (SNDDRV_mixaudio: the 100 Hz server plus MIX) renders
+// 16-bit stereo PCM.
+//
+// Checks: before any event the output is silent; event 0 creates the engine module's instance (its idle state is
+// silent) and event 8 (the blob's trigger for the module's first running state) makes voices and audible PCM;
+// raising the throttle global changes the output; ending the event stops the voices; a second run after
+// SNDSYS_restore and a fresh init renders the same samples (checksum); nothing left the arena. Control: the same render
+// with the sound bank left out must be silent, so the audibility check can see a fault.
+//
+// The DirectSound layer runs over a test audio queue that accepts buffers and never plays them (silent; no device), and
+// the service thread is off (SetManualServe): the test drives the mixer itself. With SC4_TEST_OUT set the engine render
+// is written there as a WAV.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <vector>
+
+#include "audio/DirectSoundMac.h"
+#include "dbpf/DBPFReader.h"
+#include "sndsys/SndEngineHost.h"
+#include "sndsys/SndSys.h"
+
+using namespace sndsys;
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+
+// The original's leaks, kept by the port: SNDDX_caps never releases its primary probe buffer (orphaned when SNDDX_start
+// creates the next device, which clears the slot table), and every new IDirectSound_Mac clears DirectSound's static
+// buffer-byte stores without freeing them. The buffers still in the table are released after each run (PlayEngine).
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:IDirectSound_Mac::CreateSoundBuffer\nleak:IDirectSoundBuffer_Mac::AllocateBytes\n";
+}
+
+namespace {
+
+std::filesystem::path GameDir() {
+    if (const char* env = std::getenv("SC4_TEST_GAME_DIR")) return env;
+    return std::filesystem::path(__FILE__).parent_path() / "../../../scratch/testbed/game";
+}
+
+// Accepts every queue call; nothing ever plays.
+class SilentQueue final : public IAudioQueueApi {
+public:
+    ~SilentQueue() override {
+        for (AudioQueueBuffer* b : headers_) delete b;
+    }
+    void* NewOutput(const AudioStreamBasicDescription&, IDirectSoundBuffer_Mac*) override { return &token_; }
+    void EnableTimePitchBypass(void*) override {}
+    bool Start(void*) override { return true; }
+    bool AllocateBuffer(void*, std::uint32_t bytes, AudioQueueBuffer** out) override {
+        buffers_.emplace_back(bytes);
+        auto* b = new AudioQueueBuffer();
+        b->capacity = bytes;
+        b->data = buffers_.back().data();
+        headers_.push_back(b);
+        *out = b;
+        return true;
+    }
+    bool Enqueue(void*, AudioQueueBuffer*) override { return true; }
+    void SetParameter(void*, std::uint32_t, float) override {}
+    void Dispose(void*) override {}
+
+private:
+    int token_ = 0;
+    std::vector<std::vector<std::uint8_t>> buffers_;
+    std::vector<AudioQueueBuffer*> headers_;
+};
+
+void WriteWav(const std::filesystem::path& path, const std::vector<std::int16_t>& pcm, int channels, int rate) {
+    std::FILE* f = std::fopen(path.string().c_str(), "wb");
+    if (!f) return;
+    const std::uint32_t data = static_cast<std::uint32_t>(pcm.size() * 2);
+    auto u32 = [&](std::uint32_t v) { std::fwrite(&v, 4, 1, f); };
+    auto u16 = [&](std::uint16_t v) { std::fwrite(&v, 2, 1, f); };
+    std::fwrite("RIFF", 1, 4, f); u32(36 + data); std::fwrite("WAVEfmt ", 1, 8, f);
+    u32(16); u16(1); u16(static_cast<std::uint16_t>(channels)); u32(static_cast<std::uint32_t>(rate));
+    u32(static_cast<std::uint32_t>(rate * channels * 2)); u16(static_cast<std::uint16_t>(channels * 2)); u16(16);
+    std::fwrite("data", 1, 4, f); u32(data);
+    std::fwrite(pcm.data(), 2, pcm.size(), f);
+    std::fclose(f);
+}
+
+struct Pcm {
+    std::vector<std::int16_t> samples;
+    std::uint64_t nonZero = 0;
+    std::int32_t peak = 0;
+    std::uint32_t checksum = 0;
+};
+
+// `frames` frames of the mixer's interleaved stereo output, rendered in the 1024-frame pieces SNDDX_serve hands it.
+Pcm Render(std::int32_t frames) {
+    Pcm out;
+    const Addr block = MapBlock(0x1000 * 4);
+    Frame outputs(0x10);
+    for (std::int32_t done = 0; done < frames; done += 0x400) {
+        const std::int32_t n = frames - done < 0x400 ? frames - done : 0x400;
+        wr32(outputs, block);
+        _SNDSYS_entercritical();
+        SNDDRV_mixaudio(outputs, n);
+        _SNDSYS_leavecritical();
+        const auto* s = reinterpret_cast<const std::int16_t*>(Host(block, static_cast<std::uint32_t>(n) * 4));
+        if (s) out.samples.insert(out.samples.end(), s, s + n * 2);
+    }
+    UnmapBlock(block);
+    for (std::int16_t s : out.samples) {
+        if (s != 0) ++out.nonZero;
+        const std::int32_t a = s < 0 ? -s : s;
+        if (a > out.peak) out.peak = a;
+        out.checksum = out.checksum * 31u + static_cast<std::uint16_t>(s);
+    }
+    return out;
+}
+
+std::int32_t PlayingVoices() {
+    std::int32_t n = 0;
+    for (std::int32_t v = 0; v < rds16(g_sndgs + 0x170); ++v) {
+        const Addr p = static_cast<Addr>(v) * 0x80 + rd32(g_sndgs + 0x1d4);
+        if (rd8(p + 0x5d) != 0) ++n;
+    }
+    return n;
+}
+
+struct Run {
+    Pcm before, engine, throttle, after;
+    std::int32_t handle = -1;
+    std::int32_t forward = -1;
+    std::int32_t voices = 0;
+};
+
+// One engine lifetime: init as the event system does, add the data, play event 0 with the globals the U-Drive-It code
+// sets, end it, tear down.
+Run PlayEngine(SC4Audio::IAemsEngineHost* host, std::vector<std::uint8_t>& system, std::vector<std::uint8_t>* bank) {
+    Run run;
+    std::uint8_t options[0x100] = {};
+    CHECK(host->SndSysGetOpts(options) >= 0);
+    CHECK(host->SndSysSetOpts(options) >= 0);
+    CHECK(host->SndSysInit(nullptr, 200000, 0x72b00) >= 0);
+    CHECK(host->SndFxInitBus(0, 1, 0x25, 0, 0) >= 0);
+    host->SndMasterVol(127);
+    host->SndSysEnterCritical();
+    CHECK(host->SndAemsAddSystem(system.data(), system.size()) == 0);
+    host->SndSysLeaveCritical();
+    if (bank) CHECK(host->SndAemsAddModuleBank(bank->data(), bank->size(), 0, 0, nullptr) == 0);
+    for (std::int32_t g = 0; g < 3; ++g) host->SndAemsSetGlobal(g, 0);
+    run.before = Render(22050);
+    const std::int32_t event = 0;
+    host->SndSysEnterCritical();
+    run.handle = host->SndAemsBeginEvent(&event);
+    host->SndSysLeaveCritical();
+    host->SndAemsSetGlobal(0, 20);   // velocity
+    host->SndAemsSetGlobal(1, 20);   // throttle
+    // Event 8: the system blob's trigger for the engine module's first state input (comp 1 -> state generator 41).
+    const std::int32_t forward = 8;
+    host->SndSysEnterCritical();
+    run.forward = host->SndAemsBeginEvent(&forward);
+    host->SndSysLeaveCritical();
+    run.engine = Render(44100);
+    run.voices = PlayingVoices();
+    if (std::getenv("SC4_TEST_VOICES") && rd32(rd32(g_sndaems + 0xc)) != 0) {
+        const Addr sys = rd32(g_sndaems + 8);
+        for (std::int32_t e = 0; e < rds16(sys + 0xc); ++e) {
+            const Addr ev = rd32(sys + 0x18) + static_cast<Addr>(e) * 0x20;
+            std::printf("event %d params %d", e, rds16(ev));
+            for (Addr kind = 8; kind <= 0x18; kind += 8) {
+                std::printf(" [%u:", kind);
+                for (std::int32_t i = 0; i < rds16(ev + kind + 4); ++i) {
+                    const Addr t = rd32(sys + 0x14) + rd32(rd32(ev + kind) + static_cast<Addr>(i) * 4) * 0x10;
+                    if (rds16(t + 8) != -1) std::printf(" b%d m%d k%d -> b%d m%u c%u", rds16(t), rds16(t + 2), rds32(t + 4), rds16(t + 8), rd16(t + 0xc), rd16(t + 0xe));
+                }
+                std::printf("]");
+            }
+            std::printf("\n");
+        }
+        for (std::int32_t g = 0; g < rds16(sys + 0xe); ++g) {
+            const Addr list = rd32(sys + 0x1c) + static_cast<Addr>(g) * 8;
+            std::printf("global %d:", g);
+            for (std::int32_t i = 0; i < rds16(list + 4); ++i) {
+                const Addr q = rd32(sys + 0x10) + rd32(rd32(list) + static_cast<Addr>(i) * 4) * 0x18;
+                std::printf(" [%d..%d b%d m%d k%d -> b%d m%u c%u]", rds32(q), rds32(q + 4), rds16(q + 8), rds16(q + 10), rds32(q + 0xc), rds16(q + 0x10),
+                            rd16(q + 0x14), rd16(q + 0x16));
+            }
+            std::printf("\n");
+        }
+        const Addr bankRec = rd32(rd32(g_sndaems + 0xc));
+        const Addr module = rd32(bankRec + 0x10);
+        const Addr instance = rd32(rd32(rd32(module + 0x10)));
+        std::printf("module id %d slots %d comps %d group %d event %d; 100 Hz clients %d (%08x), tick %d, ticks %u\n", rds16(module), rds16(module + 2),
+                    rds16(module + 4), rds16(module + 6), rds32(module + 8), rds8(g_sndgs + 0x16c), rd32(g_sndgs + 0x178), rds32(g_sndaems + 4),
+                    rd32(g_sndgs + 0x174));
+        if (instance) {
+            Addr d = rd32(instance + 8);
+            for (std::int32_t c = 0; c < rds16(module + 4); ++c) {
+                const Addr st = rd32(d);
+                const std::uint32_t type = rd8(st + 4);
+                std::printf("comp %d key %d type %u inputs %u value %d in:", c, rds32(st), type, rd8(st + 5), rds32(d + 0x10));
+                for (std::uint32_t i = 0; i < rd8(st + 5) && i < 12; ++i) std::printf(" %d", rds32(rd32(d + 0xc) + i * 4));
+                std::printf(" | out");
+                for (std::uint32_t l = 0; l < rd8(st + 6); ++l) {
+                    const Addr list = rd32(st + 8) + l * 8;
+                    for (std::int32_t k = 0; k < rds16(list + 4); ++k) {
+                        const Addr link = rd32(list) + static_cast<Addr>(k) * 4;
+                        std::printf(" %u:%u->%u.%u", c, l, rd16(link), rd16(link + 2));
+                    }
+                }
+                std::printf(" | static %d %d %d %d\n", rds32(st + 0xc), rds32(st + 0x10), rds32(st + 0x14), rds32(st + 0x18));
+                d += rd8(g_aemscompinfo + 5 + type * 8);
+            }
+        }
+        for (std::int32_t v = 0; v < rds16(g_sndgs + 0x170); ++v) {
+            const Addr p = static_cast<Addr>(v) * 0x80 + rd32(g_sndgs + 0x1d4);
+            if (rd8(p + 0x5d) == 0) continue;
+            const Addr m = static_cast<Addr>(v) * 0x50 + rd32(g_sndmix + 0x1f8);
+            std::printf("voice %d: handle %08x mode %#x codec %u ch %u rate %u samples %d loop %d..%d vol %d/%d dry %d pitch %#x env %d "
+                        "| mix state %u gains %g %g cur %g %g chain %08x\n",
+                        v, rd32(p), rd16(p + 0x20), rd8(p + 0x1e), rd8(p + 0x1f), rd16(p + 0x1c), rds32(p + 0x10), rds32(p + 0x14),
+                        rds32(p + 0x14), rds8(p + 0x44), rds8(p + 0x45), rds8(p + 0x53), rd16(p + 0x7e), rds32(p + 0x3c), rd8(m),
+                        rdf(m + 0x14), rdf(m + 0x18), rdf(m + 4), rdf(m + 8), rd32(m + 0x30));
+        }
+    }
+    host->SndAemsSetGlobal(0, 120);
+    host->SndAemsSetGlobal(1, 127);
+    run.throttle = Render(44100);
+    host->SndSysEnterCritical();
+    host->SndAemsEndEvent(run.forward, &forward);
+    host->SndAemsEndEvent(run.handle, &event);
+    host->SndSysLeaveCritical();
+    Render(44100);   // the release
+    run.after = Render(22050);
+    host->SndSysEnterCritical();
+    host->SndAemsRemoveSystem();
+    host->SndSysLeaveCritical();
+    host->SndSysRestore();
+    // Quirk of the original kept by the port: SNDDX_stop releases only the device, so the primary and streaming buffers
+    // stay in DirectSound's slot table (the next device clears the table). The test releases them so the leak checker
+    // sees only its own allocations.
+    for (int i = 0; i < IDirectSound_Mac::MacGetSoundBufferMaxCount(); ++i) {
+        if (IDirectSoundBuffer_Mac* buffer = IDirectSound_Mac::MacGetSoundBuffer(i)) buffer->Release();
+    }
+    return run;
+}
+
+}  // namespace
+
+int main() {
+    const std::filesystem::path dat = GameDir() / "SimCity_1.dat";
+    if (!std::filesystem::exists(dat)) {
+        std::printf("PASS sndsys_aems (skipped: no %s)\n", dat.string().c_str());
+        return 0;
+    }
+    dbpf::Package package;
+    CHECK(package.Open(dat.string()));
+    std::vector<std::uint8_t> system, bank;
+    const dbpf::Entry* s = package.Find(0, 0x8a5971c5, 0x6b955c37);
+    const dbpf::Entry* b = package.Find(0, 0x8a5971c5, 0x4c16c7bb);   // a vehicle engine bank (one module, event 0)
+    CHECK(s && package.Read(*s, system));
+    CHECK(b && package.Read(*b, bank));
+    if (!s || !b) return 1;
+    std::printf("sndsys_aems: system blob %zu bytes, bank %zu bytes\n", system.size(), bank.size());
+    CHECK(system.size() > 0x20 && system[0] == 'A' && system[1] == 'E');
+
+    // Census of the module banks: instance, size, id, version, modules and the events their modules answer.
+    if (std::getenv("SC4_TEST_CENSUS")) {
+        for (const dbpf::Entry& e : package.Entries()) {
+            if (e.id.type != 0 || e.id.group != 0x8a5971c5) continue;
+            std::vector<std::uint8_t> d;
+            if (!package.Read(e, d) || d.size() < 0x38) continue;
+            std::int16_t id = 0;
+            std::int32_t modules = 0, offset = 0;
+            std::memcpy(&id, &d[0x14], 2);
+            std::memcpy(&modules, &d[0xc], 4);
+            std::memcpy(&offset, &d[0x10], 4);
+            std::printf("census %08x %6zu bytes %c%c v%d id %d modules %d events", e.id.instance, d.size(), d[0], d[1], d[2], id, modules);
+            for (std::int32_t m = 0; m < modules && m < 64; ++m) {
+                const std::size_t at = static_cast<std::size_t>(offset) + static_cast<std::size_t>(m) * (d[2] < 8 ? 0x14 : 0x1c);
+                if (at + 0xc > d.size()) break;
+                std::int32_t ev = 0;
+                std::memcpy(&ev, &d[at + 8], 4);
+                std::printf(" %d", ev);
+            }
+            std::printf("\n");
+        }
+    }
+    SetManualServe(true);
+    SilentQueue queue;
+    SetAudioQueueApi(&queue);
+    SC4Audio::IAemsEngineHost* host = AemsEngine();
+
+    const Run first = PlayEngine(host, system, &bank);
+    std::printf("sndsys_aems: handle %d, %d voices; before %llu non-zero; engine %llu non-zero, peak %d, checksum %08x; throttle peak %d, "
+                "checksum %08x; after %llu non-zero\n",
+                first.handle, first.voices, static_cast<unsigned long long>(first.before.nonZero),
+                static_cast<unsigned long long>(first.engine.nonZero), first.engine.peak, first.engine.checksum, first.throttle.peak,
+                first.throttle.checksum, static_cast<unsigned long long>(first.after.nonZero));
+    CHECK(first.handle >= 0);
+    CHECK(first.before.nonZero == 0);
+    CHECK(first.voices > 0);
+    CHECK(first.engine.nonZero > 44100);   // most of two seconds of stereo samples are not zero
+    CHECK(first.engine.peak > 200);
+    CHECK(first.throttle.checksum != first.engine.checksum);
+    CHECK(first.after.nonZero == 0);
+    if (const char* outDir = std::getenv("SC4_TEST_OUT")) {
+        std::vector<std::int16_t> all = first.engine.samples;
+        all.insert(all.end(), first.throttle.samples.begin(), first.throttle.samples.end());
+        WriteWav(std::filesystem::path(outDir) / "aems_engine.wav", all, 2, 22050);
+    }
+
+    const Run second = PlayEngine(host, system, &bank);
+    CHECK(second.engine.checksum == first.engine.checksum);
+    CHECK(second.throttle.checksum == first.throttle.checksum);
+
+    // Control: no sound bank, so event 0 finds no module and nothing may play; the audibility check must fail on it.
+    const Run control = PlayEngine(host, system, nullptr);
+    std::printf("sndsys_aems: control (no bank) engine %llu non-zero, peak %d\n", static_cast<unsigned long long>(control.engine.nonZero),
+                control.engine.peak);
+    CHECK(control.engine.nonZero == 0);
+    CHECK(!(control.engine.nonZero > 44100 && control.engine.peak > 200));
+
+    CHECK(Faults() == 0);
+    if (failures == 0) std::printf("PASS sndsys_aems\n");
+    else std::printf("FAIL sndsys_aems (%d)\n", failures);
+    return failures == 0 ? 0 : 1;
+}

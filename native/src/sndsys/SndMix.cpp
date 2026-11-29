@@ -1,0 +1,697 @@
+// The software mixer (MIX, i386 0x00594a0c..0x005959c0, 0x005988fc..0x00599558) and the filters every software voice
+// runs through: the unpacker (SndDecode.cpp), the resampler (SFILTER_rsf) and, per output, the float -> 16-bit filter
+// (SFILTER_ft16).
+//
+// _sndmix (0x220 bytes at 0x00c70980): +0 output rate, +4 u8 voices, +5 u8 outputs, +6 u8 interleaved output, +8 the
+// voice-stopped callback (SNDVOICEI_free), +0xc u16 the output stride per 256-frame slice (bytes), +0xe resample quality,
+// +0xf wet (effect) mixing on, +0x14 the post-mix callback, +0x18.. unpacker init functions and +0x9c.. their state
+// sizes (index 3 * codec class + 0 one-shot / 1 looped / 2 streamed), +0x120 / +0x124 two work blocks and +0x128 / +0x12c
+// their 64-byte aligned buffers, +0x130.. per-output accumulator blocks and +0x140.. their aligned buffers, +0x150 the
+// interleave scratch, +0x154.. per-output click residuals, +0x164 the wet residual, +0x168.. per-output filter chains,
+// +0x178.. per-output master low pass, +0x188.. the ft16 states (0x1c each), +0x1f8 the voices (0x50 each), +0x1fc the
+// mix function (_mixc), +0x200 the 16-bit decoder.
+//
+// Mixer voice (0x50): +0 u8 state (1 set up, 2 playing), +1 u8 gains changed, +4.. the current dry gain per output,
+// +0x14.. the target dry gains, +0x24 / +0x28 current / target wet gain, +0x2c the last sample, +0x30 the filter chain,
+// +0x34 / +0x38 the unpacker's current-frame function and state, +0x3c time stretch, +0x40 resampler, +0x48 low pass,
+// +0x4c high pass.
+//
+// Filters: +0 process(self, frames, scratch, out, channel), +4 restore, +8 the next (upstream) filter, +0x10 the previous
+// one, +0x18 u16 the chain order, +0x1a u8 the channel it feeds.
+#include "sndsys/SndSys.h"
+
+#include <bit>
+#include <cstring>
+
+#include "platform/Unwired.h"
+
+namespace sndsys {
+
+namespace {
+float F(std::uint32_t bits) { return std::bit_cast<float>(bits); }
+std::uint32_t Outputs() { return rd8(g_sndmix + 5); }
+Addr MixVoice(std::int32_t v) { return static_cast<Addr>(v) * 0x50 + rd32(g_sndmix + 0x1f8); }
+void Unwired(const char* what) {
+    (void)what;
+    static platform::UnwiredSite site{"sndsys: a mixer filter the shipped data was not seen to use (low / high pass, time stretch, reverb)", __FILE__, __LINE__};
+    platform::ReportUnwired(site);
+}
+}  // namespace
+
+// _MIX_reset @ 0x0059500e
+void _MIX_reset() {
+    wr32(g_sndmix + 0x1fc, code::mixc);
+    wr32(g_sndmix + 0x200, code::decode16x87);
+    wr16(g_sndmix + 0xc, 0x200);
+    if (rd8(g_sndmix + 6) != 0) wr16(g_sndmix + 0xc, static_cast<std::uint32_t>(rd8(g_sndmix + 5)) << 9);
+}
+
+// _MIXI_initunpack8 / 16 / xa / mt (@ 0x005984c8 / 0x00599094 / 0x00595ac0 / 0x005988c4): the unpacker table.
+void _MIXI_initunpack8() {
+    _inits8toftable();
+    wr32(g_sndmix + 0x18, code::SFILTER_unpackfinit);
+    wr32(g_sndmix + 0x9c, 0x2c);
+    wr32(g_sndmix + 0x1c, code::SFILTER_unpacklfinit);
+    wr32(g_sndmix + 0xa0, 0x30);
+    wr32(g_sndmix + 0x20, code::SFILTER_unpackpfinit);
+    wr32(g_sndmix + 0xa4, 0x34);
+}
+void _MIXI_initunpack16() {
+    wr32(g_sndmix + 0x24, code::SFILTER_unpackfinit);
+    wr32(g_sndmix + 0xa8, 0x2c);
+    wr32(g_sndmix + 0x28, code::SFILTER_unpacklfinit);
+    wr32(g_sndmix + 0xac, 0x30);
+    wr32(g_sndmix + 0x2c, code::SFILTER_unpackpfinit);
+    wr32(g_sndmix + 0xb0, 0x34);
+}
+void _MIXI_initunpackxa() {
+    wr32(g_sndmix + 0x30, code::SFILTER_unpackxafinit);
+    wr32(g_sndmix + 0xb4, 0x2c);
+    wr32(g_sndmix + 0xb8, 0x44);
+    wr32(g_sndmix + 0x34, code::SFILTER_unpackxalfinit);
+    wr32(g_sndmix + 0x38, code::SFILTER_unpackxapfinit);
+    wr32(g_sndmix + 0xbc, 0x38);
+}
+void _MIXI_initunpackmt() {
+    wr32(g_sndmix + 0x3c, code::SFILTER_unpackmtfinit);
+    wr32(g_sndmix + 0xc0, 0xd68);
+    wr32(g_sndmix + 0x44, code::SFILTER_unpackmtpfinit);
+    wr32(g_sndmix + 200, 0xd74);
+}
+
+// _SFILTER_add(SNDLINKLIST*, SNDLINKNODE*) @ 0x00591528: insert by the order key (+0x18), ascending.
+void _SFILTER_add(Addr list, Addr node) {
+    Addr prev = 0;
+    Addr cur = rd32(list);
+    while (cur != 0 && rd16(cur + 0x18) < rd16(node + 0x18)) {
+        prev = cur;
+        cur = rd32(cur + 8);
+    }
+    wr32(node + 8, cur);
+    if (cur != 0) wr32(cur + 0x10, node);
+    if (prev == 0) {
+        wr32(list, node);
+    } else {
+        wr32(prev + 8, node);
+        wr32(node + 0x10, prev);
+    }
+}
+
+// _SFILTER_remove @ 0x00591568
+void _SFILTER_remove(Addr list, Addr node) {
+    Addr cur = rd32(list);
+    if (cur == node) {
+        wr32(list, rd32(node + 8));
+        return;
+    }
+    for (Addr next; (next = rd32(cur + 8)) != 0; cur = next) {
+        if (node == next) {
+            if (rd32(node + 8) != 0) wr32(rd32(node + 8) + 0x10, cur);
+            wr32(cur + 8, rd32(next + 8));
+            return;
+        }
+    }
+}
+
+// _MIX_create(void*) @ 0x00595054: opts = {output rate, u8 voices, u8 outputs, u8 interleaved, stop callback}.
+void _MIX_create(Addr opts) {
+    SND::CODASetNew(code::SNDI_New);
+    SND::CODASetDelete(code::SNDI_Delete);
+    wr8(g_sndmix + 0xf, 0);
+    wr32(g_sndmix, rd32(opts));
+    wr32(g_sndmix + 4, rd32(opts + 4));
+    wr32(g_sndmix + 8, rd32(opts + 8));
+    _SNDSYS_entercritical();
+    for (Addr i = 0; i != 8; i += 4) {
+        const Addr block = _SNDMEMI_allocz(0x20bc);
+        wr32(g_sndmix + 0x120 + i, block);
+        Addr aligned = block + 8;
+        while (aligned & 0x3f) aligned += 4;
+        wr32(g_sndmix + 0x128 + i, aligned);
+    }
+    if (rd8(g_sndmix + 6) != 0) wr32(g_sndmix + 0x150, _SNDMEMI_allocz(0x400));
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        Addr block = _SNDMEMI_allocz(0x440);
+        wr32(g_sndmix + 0x130 + c * 4, block);
+        while (block & 0x3f) block += 4;
+        wr32(g_sndmix + 0x140 + c * 4, block);
+    }
+    if (rd8(g_sndmix + 4) != 0) {
+        const Addr voices = _SNDMEMI_allocz(static_cast<std::int32_t>(rd8(g_sndmix + 4)) * 0x50);
+        wr32(g_sndmix + 0x1f8, voices);
+        Memset(voices, 0, static_cast<std::uint32_t>(rd8(g_sndmix + 4)) * 0x50);
+    }
+    _SNDSYS_leavecritical();
+    _MIXI_initunpack8();
+    _MIXI_initunpack16();
+    _MIXI_initunpackxa();
+    _MIXI_initunpackmt();
+    _MIX_reset();
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        const Addr ft = g_sndmix + 0x188 + c * 0x1c;
+        wr32(g_sndmix + 0x168 + c * 4, 0);
+        SFILTER_ft16init(ft);
+        wr16(ft + 0x18, 0);
+        _SFILTER_add(g_sndmix + 0x168 + c * 4, ft);
+        Memset(rd32(g_sndmix + 0x140 + c * 4), 0, 0x400);
+    }
+}
+
+// _MIX_destroy @ 0x00595236
+void _MIX_destroy() {
+    _SNDSYS_entercritical();
+    if (rd32(g_sndmix + 0x150) != 0) {
+        _SNDMEMI_free(rd32(g_sndmix + 0x150));
+        wr32(g_sndmix + 0x150, 0);
+    }
+    if (rd32(g_sndmix + 0x1f8) != 0) {
+        _SNDMEMI_free(rd32(g_sndmix + 0x1f8));
+        wr32(g_sndmix + 0x1f8, 0);
+    }
+    for (Addr i = 0; i != 8; i += 4) {
+        if (rd32(g_sndmix + 0x120 + i) != 0) {
+            _SNDMEMI_free(rd32(g_sndmix + 0x120 + i));
+            wr32(g_sndmix + 0x120 + i, 0);
+        }
+    }
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        if (rd32(g_sndmix + 0x130 + c * 4) != 0) {
+            _SNDMEMI_free(rd32(g_sndmix + 0x130 + c * 4));
+            wr32(g_sndmix + 0x130 + c * 4, 0);
+        }
+    }
+    _SNDMIX_setmasterlowpass(2.0f);   // 0x40000000: above Nyquist, removes the master low pass
+    _SNDSYS_leavecritical();
+}
+
+// _MIX_setresamplequality(unsigned char) @ 0x00595300
+void _MIX_setresamplequality(std::uint32_t quality) { wr8(g_sndmix + 0xe, quality); }
+
+// _MIX_playinit(int voice, int codec, int whole, void* data, int, uchar* stretch, int channels, int samples, int loopStart,
+// int loopEnd, int, int, uchar channel) @ 0x00595314: the voice's unpacker (by codec class: 8 / 7 8-bit PCM, 9 16-bit PCM,
+// 10 EA-XA, 4 MicroTalk, ...; one-shot, looped when the loop end is positive, or streamed when not whole) and its time
+// stretch.
+void _MIX_playinit(std::int32_t voice, std::int32_t codec, std::int32_t whole, Addr data, Addr extra, Addr stretch,
+                   std::int32_t channels, std::int32_t samples, std::int32_t loopStart, std::int32_t loopEnd, std::int32_t,
+                   std::int32_t, std::int32_t channel) {
+    const Addr v = MixVoice(voice);
+    wr32(v + 0x30, 0);
+    wr32(v + 0x38, 0);
+    wr32(v + 0x40, 0);
+    wr32(v + 0x48, 0);
+    wr32(v + 0x4c, 0);
+    wr32(v + 0x3c, 0);
+    std::uint32_t eight = 1;
+    std::int32_t index;
+    if (codec == 8 || codec == 7) index = 3;
+    else if (codec == 9) {
+        eight = 0;
+        index = 0;
+    } else if (codec == 10) index = 6;
+    else if (codec == 4) index = 9;
+    else if (codec == 0xe) index = 0xc;
+    else if (codec == 0xf) index = 0xf;
+    else if (codec == 0x10) index = 0x12;
+    else if (codec == 0x40) index = 0x15;
+    else index = codec == 0x14 ? 0x18 : 0;
+    if (whole == 1) {
+        if (loopEnd > 0) index += 1;
+    } else if (whole == 0) {
+        index += 2;
+    }
+    const std::uint32_t init = rd32(g_sndmix + 0x18 + static_cast<Addr>(index) * 4);
+    if (init != 0) {
+        const Addr state = _SNDMEMI_allocz(rds32(g_sndmix + 0x9c + static_cast<Addr>(index) * 4));
+        wr32(v + 0x38, state);
+        Frame params(0x28);
+        wr32(params, data);
+        wr32(params + 4, extra);
+        wr32(params + 8, static_cast<std::uint32_t>(channels));
+        wr32(params + 0xc, static_cast<std::uint32_t>(samples));
+        wr32(params + 0x10, static_cast<std::uint32_t>(loopStart));
+        wr32(params + 0x14, static_cast<std::uint32_t>(loopEnd));
+        wr32(params + 0x18, eight);
+        wr32(params + 0x1c, static_cast<std::uint32_t>(voice));
+        wr32(params + 0x20, rd8(g_sndgs + gs::kCpu));
+        wr32(params + 0x24, 0);
+        wr32(state + 4, 0);
+        wr16(state + 0x18, 0xf0);
+        wr8(state + 0x1a, static_cast<std::uint32_t>(channel));
+        CallFilterInit(init, state, params);
+        wr32(v + 0x34, rd32(params + 0x24));
+        _SFILTER_add(v + 0x30, state);
+    }
+    if (stretch != 0) Unwired("_MIX_playinit time stretch (SFILTER_timestretchinit)");
+    wr8(v, 1);
+}
+
+// _MIX_play(int) @ 0x0059551a: start from the target gains.
+void _MIX_play(std::int32_t voice) {
+    const Addr v = MixVoice(voice);
+    wr32(v + 0x2c, 0);
+    wr8(v + 1, 0);
+    wr32(v + 0x24, rd32(v + 0x28));
+    for (std::uint32_t c = 0; c < Outputs(); ++c) wr32(v + 4 + c * 4, rd32(v + 0x14 + c * 4));
+    wr8(v, 2);
+}
+
+// _MIX_stop(int) @ 0x00595568: the last sample times the current gains goes to the click residuals (faded out over the
+// next 16 frames), then the filter chain is restored and freed.
+void _MIX_stop(std::int32_t voice) {
+    const Addr v = MixVoice(voice);
+    wrf(g_sndmix + 0x164, rdf(v + 0x24) * rdf(v + 0x2c) + rdf(g_sndmix + 0x164));
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        const Addr r = g_sndmix + 0x154 + c * 4;
+        wrf(r, rdf(v + 4 + c * 4) * rdf(v + 0x2c) + rdf(r));
+    }
+    Addr f;
+    do {
+        f = rd32(v + 0x30);
+        if (rd32(f + 4) != 0) {
+            CallFilterRestore(rd32(f + 4), f);
+            f = rd32(v + 0x30);
+        }
+        const Addr next = rd32(f + 8);
+        _SNDMEMI_free(f);
+        wr32(v + 0x30, next);
+        f = next;
+    } while (f != 0);
+    wr8(v, 0);
+}
+
+// MIXI_stop(int) @ 0x00595602: _MIX_stop, then the stop callback (_sndmix+8) with the voice.
+void MIXI_stop(std::int32_t voice) {
+    _MIX_stop(voice);
+    if (rd32(g_sndmix + 8) == code::SNDVOICEI_free) SNDVOICEI_free(voice);
+    else Unwired("MIXI_stop callback");
+}
+
+// _SNDMIX_setdrygain(int, int, float) @ 0x0059562c / _SNDMIX_setwetgain @ 0x00595660 (an output in mode 2 gets 1.5x)
+void _SNDMIX_setdrygain(std::int32_t voice, std::int32_t output, float gain) {
+    wrf(static_cast<Addr>(output) * 4 + rd32(g_sndmix + 0x1f8) + 0x14 + static_cast<Addr>(voice) * 0x50, gain);
+    wr8(static_cast<Addr>(voice) * 0x50 + 1 + rd32(g_sndmix + 0x1f8), 1);
+}
+void _SNDMIX_setwetgain(std::int32_t voice, std::int32_t bus, float gain) {
+    if (rd8(g_sndmix + 0xf + static_cast<Addr>(bus)) == 2) gain *= 1.5f;
+    wrf(static_cast<Addr>(bus) * 4 + rd32(g_sndmix + 0x1f8) + 0x28 + static_cast<Addr>(voice) * 0x50, gain);
+    wr8(static_cast<Addr>(voice) * 0x50 + 1 + rd32(g_sndmix + 0x1f8), 1);
+}
+
+// _MIX_getframe(int) @ 0x0059920c: the unpacker's position, -1 without one.
+std::int32_t _MIX_getframe(std::int32_t voice) {
+    const Addr v = MixVoice(voice);
+    if (rd32(v + 0x34) == 0) return -1;
+    return CallGetFrame(rd32(v + 0x34), rd32(v + 0x38));
+}
+
+// _MIX_setpitch(int, int) @ 0x005988fc: the resampler is created on first use (order 0xa0, cubic when the quality is
+// above 0x31), the step capped at 4x.
+void _MIX_setpitch(std::int32_t voice, std::int32_t step) {
+    const Addr v = MixVoice(voice);
+    if (step > 0x40000) step = 0x40000;
+    if (rd32(v + 0x40) == 0) {
+        const Addr rsf = _SNDMEMI_allocz(0x3c);
+        wr32(v + 0x40, rsf);
+        const std::uint8_t quality = rd8(g_sndmix + 0xe);
+        wr32(rsf + 4, 0);
+        wr16(rsf + 0x18, 0xa0);
+        SFILTER_rsfinit(rsf, rd8(g_sndgs + gs::kCpu), quality > 0x31 ? 1 : 0);
+        _SFILTER_add(v + 0x30, rsf);
+    }
+    SFILTER_rsfsetpitch(rd32(v + 0x40), step);
+}
+
+// _MIX_settimemult(int, int) @ 0x00599524
+void _MIX_settimemult(std::int32_t voice, std::int32_t) {
+    if (rd32(MixVoice(voice) + 0x3c) == 0) return;
+    Unwired("SFILTER_timestretchsetratio");
+}
+
+// _MIX_setlowpass(int, float) @ 0x005989b0: a cutoff at or above Nyquist removes the filter.
+void _MIX_setlowpass(std::int32_t voice, float cutoff) {
+    const Addr v = MixVoice(voice);
+    if (!(cutoff < 1.0f)) {
+        if (rd32(v + 0x48) != 0) {
+            _SFILTER_remove(v + 0x30, rd32(v + 0x48));
+            _SNDMEMI_free(rd32(v + 0x48));
+            wr32(v + 0x48, 0);
+        }
+        return;
+    }
+    Unwired("_MIX_setlowpass RC filter (SFILTER_createLPFRC)");
+}
+
+// _MIX_sethighpass(int, int) @ 0x00599244: 0 removes the filter.
+void _MIX_sethighpass(std::int32_t voice, std::int32_t cutoff) {
+    const Addr v = MixVoice(voice);
+    if (cutoff < 1) {
+        if (rd32(v + 0x4c) != 0) {
+            _SFILTER_remove(v + 0x30, rd32(v + 0x4c));
+            _SNDMEMI_free(rd32(v + 0x4c));
+            wr32(v + 0x4c, 0);
+        }
+        return;
+    }
+    Unwired("_MIX_sethighpass FIR filter (SFILTER_createHPFFIR8)");
+}
+
+// _SNDMIX_setmasterlowpass(float) @ 0x00594d74
+void _SNDMIX_setmasterlowpass(float cutoff) {
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        const Addr slot = g_sndmix + 0x178 + c * 4;
+        if (!(cutoff < 1.0f)) {
+            if (rd32(slot) != 0) {
+                _SNDMEMI_free(rd32(slot));
+                wr32(slot, 0);
+            }
+        } else {
+            Unwired("_SNDMIX_setmasterlowpass RC filter");
+        }
+    }
+}
+
+// _mixc(int, float, float*, float*) @ 0x00595b0c: out += gain * in.
+void _mixc(std::int32_t frames, float gain, Addr in, Addr out) {
+    float* src = HostF(in, static_cast<std::uint32_t>(frames));
+    float* dst = HostF(out, static_cast<std::uint32_t>(frames));
+    if (!src || !dst) return;
+    for (std::int32_t i = 0; i < frames; ++i) dst[i] = gain * src[i] + dst[i];
+}
+
+// MIXI_interpolateto0(float*, float*) @ 0x00594a0c: the residual fades out over 16 frames ((16 - i) / 17).
+void MIXI_interpolateto0(Addr residual, Addr out) {
+    static constexpr std::uint32_t k[16] = {0x3f70f0f1, 0x3f61e1e2, 0x3f52d2d3, 0x3f43c3c4, 0x3f34b4b5, 0x3f25a5a6,
+                                            0x3f169697, 0x3f078788, 0x3ef0f0f1, 0x3ed2d2d3, 0x3eb4b4b5, 0x3e969697,
+                                            0x3e70f0f1, 0x3e34b4b5, 0x3df0f0f1, 0x3d70f0f1};
+    const float r = rdf(residual);
+    for (Addr i = 0; i < 16; ++i) wrf(out + i * 4, F(k[i]) * r + rdf(out + i * 4));
+    wrf(residual, 0.0f);
+}
+
+// MIXI_interpolatemix(float from, float to, float* in, float* out) @ 0x00594b80: a 16-frame gain ramp, step (to - from) / 17.
+void MIXI_interpolatemix(float from, float to, Addr in, Addr out) {
+    const float step = (to - from) * F(0x3d70f0f1);
+    // Frame 0 and 1 are written as from + step and step + step + from, the rest as step * k + from (the original's order).
+    wrf(out, (from + step) * rdf(in) + rdf(out));
+    wrf(out + 4, (step + step + from) * rdf(in + 4) + rdf(out + 4));
+    for (Addr i = 2; i < 15; ++i) wrf(out + i * 4, (step * static_cast<float>(i + 1) + from) * rdf(in + i * 4) + rdf(out + i * 4));
+    wrf(out + 0x3c, (from + step * 16.0f) * rdf(in + 0x3c) + rdf(out + 0x3c));
+}
+
+// SNDMIXI_volramp(SNDMIXVOICE*) @ 0x00594e62: the first 16 frames after a gain change ramp from the current to the target
+// gains. Returns the frames done (0 when the chain had nothing).
+std::int32_t SNDMIXI_volramp(Addr v) {
+    const Addr scratch = rd32(g_sndmix + 0x128);
+    const Addr out = rd32(g_sndmix + 0x12c);
+    const Addr head = rd32(v + 0x30);
+    const std::int32_t n = CallFilterProcess(rd32(head), head, 0x10, scratch, out, 0);
+    if (n < 1) {
+        wr32(v + 0x24, rd32(v + 0x28));
+        for (std::uint32_t c = 0; c < Outputs(); ++c) wr32(v + 4 + c * 4, rd32(v + 0x14 + c * 4));
+        return 0;
+    }
+    wr32(v + 0x2c, rd32(out + 0x3c));
+    if (rd8(g_sndmix + 0xf) != 0) {
+        const float wet = rdf(v + 0x28);
+        if (rdf(v + 0x24) == wet) {
+            if (wet != 0.0f) CallMix(rd32(g_sndmix + 0x1fc), 0x10, wet, out, rd32(g_sndfx));
+        } else {
+            MIXI_interpolatemix(rdf(v + 0x24), wet, out, rd32(g_sndfx));
+            wr32(v + 0x24, rd32(v + 0x28));
+        }
+    }
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        const float gain = rdf(v + 0x14 + c * 4);
+        const Addr acc = rd32(g_sndmix + 0x140 + c * 4);
+        if (rdf(v + 4 + c * 4) == gain) {
+            if (gain != 0.0f) CallMix(rd32(g_sndmix + 0x1fc), 0x10, gain, out, acc);
+        } else {
+            MIXI_interpolatemix(rdf(v + 4 + c * 4), gain, out, acc);
+            wr32(v + 4 + c * 4, rd32(v + 0x14 + c * 4));
+        }
+    }
+    return 0x10;
+}
+
+// The mix function at _sndmix+0x1fc.
+void CallMix(std::uint32_t fn, std::int32_t frames, float gain, Addr in, Addr out) {
+    if (fn == code::mixc) {
+        _mixc(frames, gain, in, out);
+        return;
+    }
+    Unwired("mix function");
+}
+
+// _MIX_audioslice(void** out, int frames) @ 0x005956b8: up to 256 frames: clear the accumulators (adding any click
+// residual), run every playing voice's filter chain into the work buffer and mix it into each output with its gain (the
+// first 16 frames after a gain change ramp), run the post-mix callback, then each output's filter chain (the master low
+// pass, then ft16 into the caller's 16-bit buffer).
+void _MIX_audioslice(Addr outputs, std::int32_t frames) {
+    const Addr fx = rd32(g_sndfx);
+    if (rd8(g_sndmix + 0xf) != 0 && rdf(g_sndmix + 0x164) != 0.0f) MIXI_interpolateto0(g_sndmix + 0x164, fx);
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        Memset(rd32(g_sndmix + 0x140 + c * 4), 0, static_cast<std::uint32_t>(frames) << 2);
+        if (rdf(g_sndmix + 0x154 + c * 4) != 0.0f) MIXI_interpolateto0(g_sndmix + 0x154 + c * 4, rd32(g_sndmix + 0x140 + c * 4));
+    }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(rd8(g_sndmix + 4)); ++i) {
+        const Addr v = static_cast<Addr>(i) * 0x50 + rd32(g_sndmix + 0x1f8);
+        if (rd8(v) != 2) continue;
+        std::int32_t ramp;
+        std::int32_t n;
+        if (rd8(v + 1) == 0) {
+            ramp = 0;
+            n = frames;
+        } else {
+            ramp = SNDMIXI_volramp(v);
+            n = frames - ramp;
+            wr8(v + 1, 0);
+        }
+        if (n == 0) continue;
+        const Addr head = rd32(v + 0x30);
+        n = CallFilterProcess(rd32(head), head, n, rd32(g_sndmix + 0x128), rd32(g_sndmix + 0x12c), 0);
+        if (n < 0) {
+            MIXI_stop(i);
+        } else if (n != 0) {
+            const Addr out = rd32(g_sndmix + 0x12c);
+            wr32(v + 0x2c, rd32(out - 4 + static_cast<Addr>(n) * 4));
+            for (std::uint32_t c = 0; c < Outputs(); ++c) {
+                const float gain = rdf(v + 0x14 + c * 4);
+                if (gain != 0.0f) CallMix(rd32(g_sndmix + 0x1fc), n, gain, out, static_cast<Addr>(ramp) * 4 + rd32(g_sndmix + 0x140 + c * 4));
+            }
+            if (rd8(g_sndmix + 0xf) != 0 && rdf(v + 0x28) != 0.0f) {
+                CallMix(rd32(g_sndmix + 0x1fc), n, rdf(v + 0x28), out, fx + static_cast<Addr>(ramp) * 4);
+                wr32(fx + 0xc00, 0);
+            }
+        }
+    }
+    if (rd32(g_sndmix + 0x14) != 0) Unwired("_MIX_audioslice post-mix callback (reverb)");
+    for (std::uint32_t c = 0; c < Outputs(); ++c) {
+        const Addr chain = rd32(g_sndmix + 0x168 + c * 4);
+        const Addr lowpass = rd32(g_sndmix + 0x178 + c * 4);
+        if (lowpass == 0) {
+            CallFilterProcess(rd32(chain), chain, frames, rd32(g_sndmix + 0x140 + c * 4), rd32(outputs + c * 4), 0);
+        } else {
+            CallFilterProcess(rd32(lowpass), lowpass, frames, rd32(g_sndmix + 0x140 + c * 4), rd32(g_sndmix + 0x128), 0);
+            CallFilterProcess(rd32(chain), chain, frames, rd32(g_sndmix + 0x128), rd32(outputs + c * 4), 0);
+        }
+    }
+}
+
+// _MIX_audio(void** out, int frames) @ 0x005959c0: 256-frame slices into the per-output buffers, or (interleaved output)
+// through the scratch buffer into one stereo buffer.
+void _MIX_audio(Addr outputs, std::int32_t frames) {
+    Frame frame(0x18);
+    const Addr cursors = frame.at();       // local_34
+    const Addr scratch = frame.at() + 0x10;  // local_24 / local_20
+    for (std::uint32_t c = 0; c < Outputs(); ++c) wr32(cursors + c * 4, rd32(outputs + c * 4));
+    if (rd8(g_sndmix + 6) == 0) {
+        for (; frames > 0; frames -= 0x100) {
+            _MIX_audioslice(cursors, frames < 0x101 ? frames : 0x100);
+            for (std::uint32_t c = 0; c < Outputs(); ++c) wr32(cursors + c * 4, rd32(cursors + c * 4) + rd16(g_sndmix + 0xc));
+        }
+    } else {
+        wr32(scratch, rd32(g_sndmix + 0x150));
+        for (; frames > 0; frames -= 0x100) {
+            const std::int32_t n = frames < 0x101 ? frames : 0x100;
+            wr32(scratch + 4, rd32(g_sndmix + 0x150) + static_cast<Addr>(n) * 2);
+            _MIX_audioslice(scratch, n);
+            _MIXI_interleave(n, rd32(scratch), rd32(cursors));
+            wr32(cursors, rd32(cursors) + (static_cast<std::uint32_t>(n) << (rd8(g_sndmix + 5) & 0x1f)));
+        }
+    }
+}
+
+// _MIXI_interleave(int, short*, short*) @ 0x00598d90. Quirk kept: the second output's samples come first in each pair.
+void _MIXI_interleave(std::int32_t frames, Addr in, Addr out) {
+    for (std::int32_t i = 0; i < frames; ++i) {
+        wr16(out, rd16(in + static_cast<Addr>(frames) * 2 + static_cast<Addr>(i) * 2));
+        wr16(out + 2, rd16(in + static_cast<Addr>(i) * 2));
+        out += 4;
+    }
+}
+
+// SFILTER_ft16(void*, int, void*, void*, int) @ 0x00593fcc: floats (on the 16-bit scale) -> s16 with the 1.5 * 2^23
+// rounding trick: the low 20 mantissa bits of x + 12582912 hold the rounded value, out-of-range values saturate.
+std::int32_t SFILTER_ft16(Addr self, std::int32_t frames, Addr in, Addr out, std::int32_t) {
+    const Addr next = rd32(self + 8);
+    if (next != 0) {
+        const std::int32_t n = CallFilterProcess(rd32(next), next, frames, out, in, rd8(self + 0x1a));
+        if (n < 1) return n;
+    }
+    const float bias = F(0x4b400000);
+    for (std::int32_t i = 0; i < frames; ++i) {
+        const float x = rdf(in) + bias;
+        wrf(in, x);
+        const std::uint32_t m = std::bit_cast<std::uint32_t>(x) & 0xfffff;
+        in += 4;
+        if (m - 0x8000 < 0xf0000) wr16(out, static_cast<std::uint32_t>(0x8000 - (m < 0x80000 ? 1 : 0)));
+        else wr16(out, m);
+        out += 2;
+    }
+    return frames;
+}
+
+// SFILTER_ft16init(FT16STATE*) @ 0x0059406c
+void SFILTER_ft16init(Addr self) {
+    wr32(self, code::SFILTER_ft16);
+    wr32(self + 4, 0);
+}
+
+// SFILTER_rsfinit(RSFSTATE*, int cpu, int cubic) @ 0x00599012: +0x1c the 16.16 step, +0x20 the phase, +0x24 the
+// interpolator (linear _rsflc, or cubic _rsfcc when the quality asks), +0x28 primed, +0x2a the history offset (1 for
+// cubic), +0x2c.. four history samples.
+void SFILTER_rsfinit(Addr self, std::uint32_t cpu, std::int32_t cubic) {
+    wr32(self, code::SFILTER_rsf);
+    wr32(self + 4, 0);
+    wr32(self + 0x20, 0);
+    wr16(self + 0x28, 0);
+    wr16(self + 0x2a, 0);
+    std::uint32_t interp;
+    if (cubic == 0) {
+        interp = code::rsflc;
+    } else {
+        wr16(self + 0x2a, 1);
+        interp = (cpu & 2) ? code::rsfcsse : ((cpu & 4) ? code::rsfc3dn : code::rsfcc);
+    }
+    wr32(self + 0x24, interp);
+    for (Addr i = 0; i < 0x10; i += 4) wr32(self + 0x2c + i, 0);
+}
+
+// SFILTER_rsfsetpitch(RSFSTATE*, int) @ 0x00598dd6
+void SFILTER_rsfsetpitch(Addr self, std::int32_t step) { wr32(self + 0x1c, static_cast<std::uint32_t>(step)); }
+
+// _rsflc(int, float*, float*, int*, unsigned*, int, unsigned) @ 0x00599558: linear interpolation.
+void _rsflc(std::int32_t frames, Addr in, Addr out, Addr index, Addr fraction, std::int32_t stepHigh, std::uint32_t stepLow) {
+    std::uint32_t f = rd32(fraction) >> 0x10;
+    wr32(fraction, f);
+    const float scale = F(0x377ffc9c);
+    for (std::int32_t i = 0; i < frames; ++i) {
+        const Addr p = in + rd32(index) * 4;
+        const float a = rdf(p);
+        wrf(out + static_cast<Addr>(i) * 4, a + static_cast<float>(f) * scale * (rdf(p + 4) - a));
+        f = ((static_cast<std::uint32_t>(stepHigh) << 0x10) | (stepLow >> 0x10)) + rd32(fraction);
+        wr32(fraction, f);
+        wr32(index, rd32(index) + (f >> 0x10));
+        f = f & 0xffff;
+        wr32(fraction, f);
+    }
+    wr32(fraction, f << 0x10);
+}
+
+// _rsfcc(...) @ 0x005990e0: cubic interpolation over four samples.
+void _rsfcc(std::int32_t frames, Addr in, Addr out, Addr index, Addr fraction, std::int32_t stepHigh, std::uint32_t stepLow) {
+    std::uint32_t f = rd32(fraction) >> 0x10;
+    wr32(fraction, f);
+    for (std::int32_t i = 0; i < frames; ++i) {
+        const float t = static_cast<float>(f) * F(0x377ffc9c);
+        const Addr p = rd32(index) * 4 + in;
+        const float y0 = rdf(p);
+        const float y1 = rdf(p + 4);
+        const float ym = rdf(p - 4);
+        const float y2 = rdf(p + 8);
+        wrf(out + static_cast<Addr>(i) * 4,
+            y0 + (((y0 - y1) * 3.0f - ym) + y2) * 0.5f * t * t * t + (y1 + y1 + ym + (y2 + y0 * 5.0f) * -0.5f) * t * t +
+                (y1 - ym) * 0.5f * t);
+        f = ((static_cast<std::uint32_t>(stepHigh) << 0x10) | (stepLow >> 0x10)) + rd32(fraction);
+        wr32(fraction, f);
+        wr32(index, rd32(index) + (f >> 0x10));
+        f = f & 0xffff;
+        wr32(fraction, f);
+    }
+    wr32(fraction, f << 0x10);
+}
+
+// SFILTER_rsf(void*, int, void*, void*, int) @ 0x00598de4: pull step * frames source frames from upstream (keeping four
+// history frames across calls) and interpolate them to `frames` output frames. A step of exactly 1.0 passes through.
+std::int32_t SFILTER_rsf(Addr self, std::int32_t frames, Addr scratch, Addr out, std::int32_t) {
+    const Addr next = rd32(self + 8);
+    const std::int16_t offset = rds16(self + 0x2a);
+    if (rd32(self + 0x1c) == 0x10000) {
+        Addr o = out;
+        std::int32_t want;
+        if (rds16(self + 0x28) == 0) {
+            want = (frames - offset) + 4;
+        } else {
+            for (std::int32_t i = 0; i < 4 - offset; ++i) {
+                wr32(o, rd32(self + static_cast<Addr>(i + offset) * 4 + 0x2c));
+                o += 4;
+            }
+            want = frames;
+        }
+        std::int32_t n = next == 0 ? frames : CallFilterProcess(rd32(next), next, want, scratch, o, rd8(self + 0x1a));
+        if (n < 1) {
+            if (rds16(self + 0x28) == 0) wr16(self + 0x28, 1);
+            for (Addr i = 0; i < 0x10; i += 4) wr32(self + 0x2c + i, 0);
+            return n;
+        }
+        std::int32_t skip;
+        if (rds16(self + 0x28) == 0) {
+            wr16(self + 0x28, 1);
+            skip = frames - offset;
+        } else {
+            skip = frames - 4;
+        }
+        o += static_cast<Addr>(skip) * 4;
+        for (Addr i = 0; i < 0x10; i += 4) wr32(self + 0x2c + i, rd32(o + i));
+        return n;
+    }
+    std::uint32_t need = (static_cast<std::uint32_t>(frames) * rd32(self + 0x1c) + rd32(self + 0x20)) >> 0x10;
+    Addr s = scratch;
+    if (rds16(self + 0x28) == 0) {
+        need = (need - static_cast<std::uint32_t>(offset)) + 4;
+        for (std::int32_t i = 0; i < rds16(self + 0x2a); ++i) {
+            wr32(s, 0);
+            s += 4;
+        }
+    } else {
+        for (Addr i = 0; i < 0x10; i += 4) wr32(s + i, rd32(self + 0x2c + i));
+        s += 0x10;
+    }
+    if (static_cast<std::int32_t>(need) > 0 && next != 0) {
+        const std::int32_t n = CallFilterProcess(rd32(next), next, static_cast<std::int32_t>(need), out, s, rd8(self + 0x1a));
+        if (n < 1) {
+            if (rds16(self + 0x28) == 0) wr16(self + 0x28, 1);
+            for (Addr i = 0; i < 0x10; i += 4) wr32(self + 0x2c + i, 0);
+            return n;
+        }
+    }
+    if (rds16(self + 0x28) == 0) wr16(self + 0x28, 1);
+    else s -= static_cast<Addr>(4 - rds16(self + 0x2a)) * 4;
+    Frame locals(8);
+    const Addr index = locals.at();
+    const Addr fraction = locals.at() + 4;
+    wr32(fraction, rd32(self + 0x20) << 0x10);
+    wr32(index, 0);
+    const std::uint32_t step = rd32(self + 0x1c);
+    const std::uint32_t interp = rd32(self + 0x24);
+    if (interp == code::rsflc) _rsflc(frames, s, out, index, fraction, static_cast<std::int32_t>(step >> 0x10), step << 0x10);
+    else if (interp == code::rsfcc) _rsfcc(frames, s, out, index, fraction, static_cast<std::int32_t>(step >> 0x10), step << 0x10);
+    else Unwired("SIMD resampler (_rsfcsse / _rsfc3dn are empty in this build)");
+    wr32(self + 0x20, (rd32(index) << 0x10) | (rd32(fraction) >> 0x10));
+    const Addr h = s + ((rd32(index) & 0xffff) - static_cast<Addr>(static_cast<std::int32_t>(rds16(self + 0x2a)))) * 4;
+    for (Addr i = 0; i < 0x10; i += 4) wr32(self + 0x2c + i, rd32(h + i));
+    wr32(self + 0x20, rd32(fraction) >> 0x10);
+    return frames;
+}
+
+}  // namespace sndsys

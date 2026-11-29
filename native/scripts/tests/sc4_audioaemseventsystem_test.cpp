@@ -111,13 +111,13 @@ struct RecordingEngine final : SC4Audio::IAemsEngineHost {
         --criticalDepth;
     }
     void SndSysRestore() override { ++restoreCalls; }
-    int SndAemsAddSystem(void* data) override {
+    int SndAemsAddSystem(void* data, std::size_t) override {
         ++addSystemCalls;
         addSystemData = data;
         return addSystemResult;
     }
     void SndAemsRemoveSystem() override { ++removeSystemCalls; }
-    int SndAemsAddModuleBank(void* data, std::int32_t, std::int32_t, void* (*alloc)(void*, int, int)) override {
+    int SndAemsAddModuleBank(void* data, std::size_t, std::int32_t, std::int32_t, void* (*alloc)(void*, int, int)) override {
         moduleBankData.push_back(data);
         // cSC4AudioAEMSSoundBank::modulebankmalloc returns its first argument.
         if (alloc && alloc(data, 0, 0) != data) return -1;

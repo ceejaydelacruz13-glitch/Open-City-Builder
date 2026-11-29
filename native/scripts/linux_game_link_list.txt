@@ -976,3 +976,10 @@ src/sndsys/SndMem.cpp
 src/sndsys/SndSysCore.cpp
 src/sndsys/SndBank.cpp
 src/sndsys/SndDecode.cpp
+src/sndsys/SndSystem.cpp
+src/sndsys/SndAems.cpp
+src/sndsys/SndAemsComponents.cpp
+src/sndsys/SndPlay.cpp
+src/sndsys/SndMix.cpp
+src/sndsys/SndDirect.cpp
+src/sndsys/SndEngineHost.cpp

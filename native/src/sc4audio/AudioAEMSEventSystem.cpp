@@ -189,7 +189,7 @@ bool cSC4AudioAEMSEventSystem::LoadFromFile(cIGZFile* file) {
     if (!engine) return false;   // no engine: nothing can accept the system
     engine->SndSysEnterCritical();
     engine->SndAemsRemoveSystem();
-    const int added = engine->SndAemsAddSystem(systemData_.data());
+    const int added = engine->SndAemsAddSystem(systemData_.data(), systemData_.size());
     engine->SndSysLeaveCritical();
     return added == 0;
 }
@@ -212,7 +212,7 @@ bool cSC4AudioAEMSEventSystem::AddBank(sc4::cSC4AudioAEMSSoundBank* bank) {
     if (!bank) return false;
     SC4Audio::IAemsEngineHost* engine = SC4Audio::AemsEngineHost();
     if (!engine) return false;
-    const int added = engine->SndAemsAddModuleBank(bank->Data(), 0, 0, &sc4::cSC4AudioAEMSSoundBank::modulebankmalloc);
+    const int added = engine->SndAemsAddModuleBank(bank->Data(), bank->Size(), 0, 0, &sc4::cSC4AudioAEMSSoundBank::modulebankmalloc);
     if (added != 0) return false;
     bank->SetModuleBankHandle(0);
     bank->AddRef();

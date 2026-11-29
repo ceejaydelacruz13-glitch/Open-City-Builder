@@ -216,6 +216,24 @@ public:
 }  // namespace
 
 namespace linuxapp {
+// The AEMS engine's output (called on sndsys's audio queue thread): interleaved 16-bit PCM into one stream on the
+// playback device, opened the first time PCM arrives after the device exists. Without a device the PCM is dropped.
+void AemsPcmSink(const std::int16_t* samples, std::size_t frames, std::uint32_t channels, std::uint32_t rate) {
+    static SDL_AudioStream* stream = nullptr;
+    if (!gDevice) return;
+    if (!stream) {
+        const SDL_AudioSpec spec{SDL_AUDIO_S16, static_cast<int>(channels), static_cast<int>(rate)};
+        stream = SDL_CreateAudioStream(&spec, nullptr);
+        if (!stream || !SDL_BindAudioStream(gDevice, stream)) {
+            std::fprintf(stderr, "audio: AEMS stream: %s\n", SDL_GetError());
+            if (stream) SDL_DestroyAudioStream(stream);
+            stream = nullptr;
+            return;
+        }
+    }
+    SDL_PutAudioStreamData(stream, samples, static_cast<int>(frames * channels * sizeof(std::int16_t)));
+}
+
 // Kit command `audio` with SC4_AUDIODEBUG: one line per live voice of the sound output.
 void AudioVoiceReport() {
     std::printf("audio: %zu voices, device paused %d\n", gVoices.size(), gDevice ? int(SDL_AudioDevicePaused(gDevice)) : -1);

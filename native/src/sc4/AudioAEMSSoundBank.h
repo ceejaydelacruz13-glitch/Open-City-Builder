@@ -37,6 +37,7 @@ public:
     void SetModuleBankHandle(int handle) { moduleBankHandle_ = handle; }   // @ 0x1007b55fc
     int GetModuleBankHandle() const { return moduleBankHandle_; }          // @ 0x1007b5606
     std::uint8_t* Data() { return bytes_.empty() ? nullptr : bytes_.data(); }   // @ 0x1007b561c
+    std::size_t Size() const { return bytes_.size(); }                          // port addition (the engine host copies the bank)
     static void* modulebankmalloc(void* memory, int, int) { return memory; }   // @ 0x1007b5626
 
 private:
