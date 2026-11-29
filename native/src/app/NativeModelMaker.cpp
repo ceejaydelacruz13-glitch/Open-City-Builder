@@ -1,4 +1,5 @@
 #include "app/NativeCitySystems.h"
+#include "app/NativeViewFilterSet.h"
 #include "sc4/View3DWin.h"
 #include "sc4/UndergroundOccupant.h"
 #include "app/NativeModelMaker.h"
@@ -672,7 +673,8 @@ public:
     void RendererRemoveModel(sc4::cIS3DModelInstance* model) override { if (g_render) g_render->RemoveModel(reinterpret_cast<s3d::cIS3DModelInstance*>(model)); }
     void RendererMoveModel(sc4::cIS3DModelInstance* model) override { if (g_render) g_render->MoveModel(reinterpret_cast<s3d::cIS3DModelInstance*>(model)); }
     void RendererChangeModel(sc4::cIS3DModelInstance* model, int reason) override { if (g_render) g_render->ChangeModel(reinterpret_cast<s3d::cIS3DModelInstance*>(model), reason); }
-    sc4::ILotBaseTextureViewSet* AcquireViewSet() override { return nullptr; }
+    // View3D i386 vslot 0x48: the view's filter (without it a lot whose base textures changed unloaded them and never reloaded).
+    sc4::ILotBaseTextureViewSet* AcquireViewSet() override { return native::ViewFilterSet<sc4::ILotBaseTextureViewSet>::Acquire(); }
     void MoveOccupant(sc4::cISC4Occupant*) override {}
     sc4::ILotCellTextureModel* CreateCellTextureModel(const sc4::LotBaseTextureSpecification& spec) override {
         auto* model = new sc4::cSC4CellTextureModel();

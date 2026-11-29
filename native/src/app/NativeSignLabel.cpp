@@ -4,6 +4,7 @@
 // (sc4/TextDecalOccupant.h): the terrain view's overlay managers, the glyph texture manager's string textures, the terrain.
 // All replace the generated stubs.
 #include "app/NativeSignLabel.h"
+#include "app/NativeViewFilterSet.h"
 #include "platform/Unwired.h"
 
 #include "sc4/Render3D.h"   // first: its filter forward declaration must not meet sc4/OccupantManager.h's first
@@ -276,7 +277,7 @@ struct LabelHost final : ITextDecalHost {
     LabelHost() { for (int i = 0; i < 4; ++i) overlays_[i].SetIndex(i); }
     cIGZMessageServer2* Messages() override { return SL::spMS2; }
     cISC4OccupantManager* OccupantManager() override { return signposts_.OccupantManager(); }
-    ITextDecalViewSet* AcquireViewSet() override { return nullptr; }   // PARTIAL: View3D vslot 0x90; the model maker shows them
+    ITextDecalViewSet* AcquireViewSet() override { return native::ViewFilterSet<ITextDecalViewSet>::Acquire(); }   // View3D i386 vslot 0x48
     bool PropDeveloperAllowsDecals() override { return signposts_.PropDeveloperAllowsSigns(); }
     ITextDecalOverlay* OverlayManager(std::uint32_t index) override { return index < 4 ? &overlays_[index] : nullptr; }
     // spGlyphTextureManager slot 5 GetCachedStringTexture with the "Label" font style
