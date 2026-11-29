@@ -2478,6 +2478,16 @@ int main(int argc, char** argv) {
     }
 
     SDL_SetAppMetadata("Open City Builder", nullptr, kAppId);
+    // The Graphic Options' Software renderer (preference +0xf13 = 0, the choice takes effect at the next start, as in the original):
+    // the GL context is made by Mesa's CPU rasterizer and the driver reports itself unaccelerated. If that context cannot be made
+    // (no Mesa), the game starts on the GPU instead.
+    // dev: SC4_SOFTWARE_RENDERER=1 acts as the saved Software choice, SC4_FORCEHARDWARE=1 ignores it
+    const bool softwareWanted = (std::getenv("SC4_SOFTWARE_RENDERER") || native::SavedPreferenceSoftwareDriver()) && !std::getenv("SC4_FORCEHARDWARE");
+    if (softwareWanted) {
+        setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
+        setenv("__GLX_VENDOR_LIBRARY_NAME", "mesa", 1);
+        setenv("GALLIUM_DRIVER", "llvmpipe", 1);
+    }
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -2525,7 +2535,23 @@ int main(int argc, char** argv) {
     if (!gWindow) { std::fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
     SetWindowIconFromLogo(gWindow);
     SDL_GLContext context = SDL_GL_CreateContext(gWindow);
+    if (!context && softwareWanted) {   // no software rasterizer here: the GPU, and the next save keeps the Hardware choice
+        std::fprintf(stderr, "software renderer unavailable (%s): using the GPU\n", SDL_GetError());
+        SDL_DestroyWindow(gWindow);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        unsetenv("LIBGL_ALWAYS_SOFTWARE");
+        unsetenv("__GLX_VENDOR_LIBRARY_NAME");
+        unsetenv("GALLIUM_DRIVER");
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+        gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags);
+        if (!gWindow) { std::fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
+        SetWindowIconFromLogo(gWindow);
+        context = SDL_GL_CreateContext(gWindow);
+    }
     if (!context) { std::fprintf(stderr, "OpenGL 3.3 context: %s\n", SDL_GetError()); return 1; }
+    const std::string glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    gd::cGLGDriver::SetSoftwareRendering(softwareWanted && glRenderer.find("llvmpipe") != std::string::npos);
+    if (gd::cGLGDriver::SoftwareRendering()) std::printf("renderer: software (the Graphic Options' Software choice)\n");
     SDL_GL_SetSwapInterval(1);
     std::printf("gl: %s / %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
     std::printf("game data: %s\n", platform::GameDataDir().c_str());

@@ -29,6 +29,9 @@
 #include "sc4/App.h"
 #include "sc4/AppPlatform.h"
 #include "sc4/ConfigRuleManager.h"
+#include "gz/cGZDBSegmentPackedFile.h"
+#include "sc4/AutoRecord.h"
+#include "sc4/AppPreferences.h"
 #include "app/NativeConfigInfo.h"
 
 static int g_gameW = 1024, g_gameH = 768;       // the game's (logical) resolution: the UI lays out in it
@@ -80,6 +83,32 @@ std::string DocumentsDirectory() {
     if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data) return std::string(data) + "/open-city-builder";
     const char* home = std::getenv("HOME");
     return std::string(home && *home ? home : "/tmp") + "/.local/share/open-city-builder";
+}
+
+// The Graphic Options' renderer row as last saved (preference +0xf13, 0 = Software), read before the window exists so the GL context
+// can be made on the CPU; false without a saved preferences file.
+bool SavedPreferenceSoftwareDriver() {
+    const std::string path = DocumentsDirectory() + "/SimCity 4/SimCity 4.cfg";
+    cRZAutoRefCount<cGZDBSegmentPackedFile> segment(new cGZDBSegmentPackedFile());
+    if (!segment->Init()) return false;
+    cRZString text(path.c_str());
+    segment->SetPath(text);
+    bool software = false;
+    if (segment->Open(true, false)) {
+        {
+            sc4::cSC4AutoLoadRecord record(static_cast<cIGZPersistDBSegment*>(segment.get()), sc4::kPreferencesRecordType,
+                                           sc4::kPreferencesRecordGroup, sc4::kPreferencesRecordInstance);
+            if (record.GetRecord() && record.GetVersion() == sc4::kPreferencesRecordVersion) {
+                sc4::SC4Preferences loaded;
+                if (record.GetRecord()->GetFieldVoid(loaded.data(), sc4::kPreferencesSize))
+                    software = loaded.data()[sc4::prefs::kVideoHardwareDriver] == 0;
+            }
+            record.Close();
+        }
+        segment->Close();
+    }
+    segment->Shutdown();
+    return software;
 }
 
 static cGZFramework* g_framework = nullptr;

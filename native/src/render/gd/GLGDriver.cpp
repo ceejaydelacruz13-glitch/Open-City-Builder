@@ -20,6 +20,10 @@
 
 namespace gd {
 
+namespace { bool g_softwareRendering = false; }
+void cGLGDriver::SetSoftwareRendering(bool on) { g_softwareRendering = on; }
+bool cGLGDriver::SoftwareRendering() { return g_softwareRendering; }
+
 namespace {
 
 // DX7Emulator.metal's gd_vs / gd_fs in GLSL. The state block is dx7::MetalRenderState (std140 lays it out byte for byte:
@@ -664,7 +668,7 @@ std::unique_ptr<cGLGDriver> cGLGDriver::Create(std::uint32_t width, std::uint32_
     m.currentMode.height = height;
     m.currentMode.bitsPerPixel = 32;
     m.currentMode.flags[0] = 1u << 16;   // byte 2 = 1 for every entry; byte 0 (full screen) = 0: windowed
-    m.currentMode.reserved30 = 1;
+    m.currentMode.reserved30 = SoftwareRendering() ? 0 : 1;   // +0x30: 0 = a software driver (the Graphic Options' Software)
     if (modes) m.modeList = std::make_unique<cVideoModeList>(modes);
     return d;
 }

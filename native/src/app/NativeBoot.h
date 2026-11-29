@@ -15,6 +15,7 @@ void SetFullScreenMode(bool fullScreen);
 bool GraphicsIsFullScreenMode();
 // Where the game keeps its documents: $SC4_DOCUMENTS, else $XDG_DATA_HOME/open-city-builder, else ~/.local/share/open-city-builder.
 std::string DocumentsDirectory();
+bool SavedPreferenceSoftwareDriver();   // the saved Graphic Options renderer row is Software
 // Runs PreFrameWorkInit -> Init -> PostFrameWorkInit (-> shutdown unless keepAlive) of the recovered cSC4App against
 // the real game data.
 // `beforeInit` runs after the framework and the application object exist and before PreFrameWorkInit: the place to register the window
