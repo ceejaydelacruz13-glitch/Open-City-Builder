@@ -15,10 +15,9 @@
 // Port notes:
 //  * The unlocked path draws through the draw context's terrain cell helper (+0x78 vslot 0x78) in the original, which
 //    is not recovered; the port draws the same cell as its quad over the four terrain vertex altitudes.
-//  * The combine path (a combine mode other than 0xff) tints with the spec colour through the lot texture combiner
-//    (0x21020000 with the mode in the first byte, then 0x0001 / 0x03); the light factor the original multiplies the
-//    colour by (the draw context's lighting, +0x68 vslot 0x50) is taken as white, and the mode-3 fallback for devices
-//    without that combine (render properties +0x778: mode 1 at half alpha) is not ported.
+//  * The combine path (a combine mode other than 0xff) tints with the spec colour, times the draw context's global light,
+//    through the lot texture combiner (0x21020000 with the mode in the first byte, then 0x0001 / 0x03); mode 3 falls back
+//    to mode 1 at half alpha without add-signed (render properties +0x778).
 #pragma once
 #include <cstdint>
 
