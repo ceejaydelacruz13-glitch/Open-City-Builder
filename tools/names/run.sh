@@ -28,6 +28,9 @@ cp re/names/run/{vtables,slots,classes}.tsv re/names/
 python3 -I tools/names/merge.py
 # then callee order (phase 6h step 4): the unpaired calls between two paired calls, on both sides
 python3 -I tools/names/callee_order.py
+# pointer tables (handler arrays) by position, then callee order again from what they add
+python3 -I tools/names/ptr_tables.py
+python3 -I tools/names/callee_order.py
 # the two checks of every run: the key pairs (thousands) and the hand truth set
 python3 -I tools/names/key-check.py
 bash tools/names/truth-check.sh | tail -1
