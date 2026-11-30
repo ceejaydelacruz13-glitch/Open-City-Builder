@@ -55,7 +55,7 @@ struct EarthquakeTuning {
     cSC4ResponseCurve brushWidthVsDistance;                  // 0x4a08c503
     float distBetweenEffects = 40.0f;                        // 0x4a08c504
     float faultLineCurviness = 30.0f;                        // 0x4a08c505
-    float maxFaultLineSlopeVariation = 0.0f;                 // 0x4a08c506 (degrees in the exemplar, radians here)
+    float maxFaultLineSlopeVariation = 0.34906587f;          // 0x4a08c506 (degrees in the exemplar, radians here; Windows starts at 20 degrees, 0x00a72a80)
     float brushTravelSpeed = 25.0f;                          // 0x4a08c507 (per second in the exemplar, per microsecond here)
     std::uint32_t microSecsBetweenShakeEffects = 10000;      // 0x4a08c508
     float distBetweenAutomataRepulsors = 100.0f;             // 0x4a08c509
