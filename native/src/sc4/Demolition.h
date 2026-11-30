@@ -92,6 +92,7 @@ struct DemolitionFilterState {
 class IDemolishableLot {
 public:
     virtual ~IDemolishableLot() = default;
+    virtual bool IsInitialized() = 0;                       // vslot 0x30
     virtual DemolitionCellRect Bounds() = 0;                // vslot 0x70
     virtual bool IsPlopped() = 0;                           // vslot 0x138
     virtual std::vector<IDemolishable*> Occupants() = 0;    // vslot 0x188
@@ -189,8 +190,10 @@ public:
     bool Read(cIGZIStream& stream);
     std::uint32_t GetGZCLSID() const { return kGZCLSID_cSC4Demolition; }
     void SetDefaultOccupantFilter(void*) {}
-    // returns true when `message` was one of ours
-    bool DoMessage(std::uint32_t type);
+    // Windows 0x00466ff0: every message answers true. The tuning reload re-reads the properties. The demolish request
+    // (0xa9ded179) carries a lot and a flag: an initialized lot's demolition ends (the lot developer's EndDemolishLot)
+    // and, with the flag, its cells lose their zone. Nothing in the retail game sends that request.
+    bool DoMessage(std::uint32_t type, IDemolishableLot* lot = nullptr, bool clearZone = false);
 
     void ReadProperties();
     float SmallMediumModelThreshold() const { return smallMediumModel_; }

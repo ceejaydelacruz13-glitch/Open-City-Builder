@@ -52,9 +52,15 @@ bool cSC4Demolition::Read(cIGZIStream& stream) {
     return version == 1 && !stream.GetError();
 }
 
-bool cSC4Demolition::DoMessage(std::uint32_t type) {
-    if (type != kMessageTuningReloaded) return false;
-    ReadProperties();
+bool cSC4Demolition::DoMessage(std::uint32_t type, IDemolishableLot* lot, bool clearZone) {
+    if (type == kMessageDemolishRequest) {
+        if (lot && lot->IsInitialized()) {
+            host_->LotFinishRemoval(lot);
+            if (clearZone) host_->ClearZones(lot->Bounds());
+        }
+    } else if (type == kMessageTuningReloaded) {
+        ReadProperties();
+    }
     return true;
 }
 

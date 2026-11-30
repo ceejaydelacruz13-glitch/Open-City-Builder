@@ -28,6 +28,8 @@ struct Occ final : IDemolishable {
 struct Lot final : IDemolishableLot {
     DemolitionCellRect r; bool plopped = true; int type = 0, zone = 0;
     std::vector<IDemolishable*> occupants;
+    bool initialized = true;
+    bool IsInitialized() override { return initialized; }
     DemolitionCellRect Bounds() override { return r; }
     bool IsPlopped() override { return plopped; }
     std::vector<IDemolishable*> Occupants() override { return occupants; }
@@ -88,9 +90,11 @@ struct Host final : IDemolitionHost {
     void RemoveLot(IDemolishableLot*) override {}
     void CreateLotAt(int, int, std::uint8_t) override {}
     int ZoneTypeAt(int, int) override { return 0; }
-    void ClearZones(const DemolitionCellRect&) override {}
+    std::vector<DemolitionCellRect> clearedZones;
+    void ClearZones(const DemolitionCellRect& cells) override { clearedZones.push_back(cells); }
     void LotPrepareRemoval(IDemolishableLot* l) override { prepared.push_back(l); }
-    void LotFinishRemoval(IDemolishableLot*) override {}
+    std::vector<IDemolishableLot*> finishedLots;
+    void LotFinishRemoval(IDemolishableLot* lot) override { finishedLots.push_back(lot); }
     void LotSkipRemoval(IDemolishableLot*, bool) override {}
     void NetworkBatch(bool) override { ++batches; }
     void UpdateNetworkManager(const std::vector<IDemolishable*>& n) override { networkBatch = n; }
@@ -145,7 +149,23 @@ int main() {
     CHECK(d.SmallMediumModelThreshold() == 1.5f && d.MediumLargeGroupThreshold() == 9.0f && d.CostToDemolishDestroyedLotTile() == 12);
     cSCPropertyHelp::SetPropertyValue(&host.costs, kPropertyDemolishLotTileCost, std::int32_t(20));
     CHECK(d.DoMessage(kMessageTuningReloaded) && d.CostToDemolishDestroyedLotTile() == 20);
-    CHECK(!d.DoMessage(0x1234));
+    CHECK(d.DoMessage(0x1234));   // Windows 0x00466ff0 answers true for every message
+    {
+        // the demolish request: an initialized lot's demolition ends, its zone goes only with the flag
+        Lot requested;
+        requested.r = DemolitionCellRect{3, 4, 5, 6};
+        CHECK(d.DoMessage(kMessageDemolishRequest, &requested, false));
+        CHECK(host.finishedLots.size() == 1 && host.finishedLots[0] == &requested && host.clearedZones.empty());
+        CHECK(d.DoMessage(kMessageDemolishRequest, &requested, true));
+        CHECK(host.finishedLots.size() == 2 && host.clearedZones.size() == 1 && host.clearedZones[0].x0 == 3 &&
+              host.clearedZones[0].z1 == 6);
+        requested.initialized = false;
+        CHECK(d.DoMessage(kMessageDemolishRequest, &requested, true));
+        CHECK(d.DoMessage(kMessageDemolishRequest, nullptr, true));
+        CHECK(host.finishedLots.size() == 2 && host.clearedZones.size() == 1);
+        host.finishedLots.clear();
+        host.clearedZones.clear();
+    }
 
     PortMemoryOStream out;
     CHECK(d.Write(out));

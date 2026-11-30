@@ -124,6 +124,7 @@ public:
     explicit Lot(cSC4Lot* lot) : lot_(lot) { lot_->AddRef(); }
     ~Lot() override { lot_->Release(); }
     cSC4Lot* Get() const { return lot_; }
+    bool IsInitialized() override { return lot_->IsInitialized(); }
     DemolitionCellRect Bounds() override {
         std::int32_t r[4] = {};
         lot_->GetBoundingRect(r);
@@ -276,7 +277,23 @@ public:
     std::uint32_t AddRef() override { return 2; }
     std::uint32_t Release() override { return 1; }
     bool DoMessage(cIGZMessage2* message) override {
-        if (cSC4Demolition* demolition = Service()) demolition->DoMessage(message->GetType());
+        cSC4Demolition* demolition = Service();
+        if (message->GetType() == sc4::kMessageDemolishRequest) {
+            // Windows 0x00466ff0: the payload is a heap block { lot (one reference), flag } the handler gives back.
+            struct Request { cSC4Lot* lot; bool clearZone; };
+            auto* request = static_cast<Request*>(static_cast<cIGZMessage2Standard*>(message)->GetVoid1());
+            if (!request) return true;   // port guard: the original reads the block without a test
+            if (request->lot) {
+                if (demolition) {
+                    Scope scope;
+                    demolition->DoMessage(message->GetType(), g_arena.Of(request->lot), request->clearZone);
+                }
+                request->lot->Release();
+            }
+            delete request;
+            return true;
+        }
+        if (demolition) demolition->DoMessage(message->GetType());
         return true;   // the original answers true for every message
     }
 };
