@@ -13,6 +13,7 @@
 #include "gz/RZServices.h"
 #include "platform/Unwired.h"
 #include "gz/cGZCOM.h"
+#include "gz/cGZDBSegmentDirectoryFiles.h"
 #include "gz/cGZDBSegmentPackedFile.h"
 #include "gz/cGZPersistDBSegmentMultiPackedFiles.h"
 #include "gz/FontSys.h"
@@ -200,11 +201,17 @@ void cSC4App::CreateDBSegmentCallback(const cIGZString& key, const cIGZString& v
     if (!segment->Init()) return;
     segment->SetSegmentID(segmentId);
 
-    // the kind decides whether the path has to exist as a directory or as a file
+    // the kind decides whether the path has to exist as a directory or as a file (Windows 0x00456ba0: a directory-files
+    // or a multi-packed-files segment is a directory; a directory-files segment also accepts the id as a prefix and a suffix)
     bool directoryKind = false, multiFileKind = false;
     {
-        cRZAutoRefCount<cIGZUnknown> probe;
-        if (segment->QueryInterface(kDirectoryFilesIid, probe.AsOutParam())) directoryKind = true;
+        void* raw = nullptr;
+        if (segment->QueryInterface(kDirectoryFilesIid, &raw) && raw) {
+            directoryKind = true;
+            auto* files = static_cast<cIGZPersistDBSegmentDirectoryFiles*>(raw);
+            files->SetAllowedIDPositions(true, true);   // vslot 0x3c (1, 1)
+            files->Release();
+        }
     }
     {
         cRZAutoRefCount<cIGZUnknown> probe;
@@ -216,7 +223,7 @@ void cSC4App::CreateDBSegmentCallback(const cIGZString& key, const cIGZString& v
     ReplaceAll(path, kLanguageToken, LanguageFolder());
 
     auto exists = [&](const std::string& candidate) {
-        return directoryKind ? cRZDirectory::DoesDirectoryExist(cRZString(candidate.c_str()))
+        return (directoryKind || multiFileKind) ? cRZDirectory::DoesDirectoryExist(cRZString(candidate.c_str()))
                              : cRZFile::FileExists(cRZString(candidate.c_str()));
     };
     if (!exists(path) && app) {
