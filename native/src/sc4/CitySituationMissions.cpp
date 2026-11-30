@@ -924,7 +924,7 @@ std::uint32_t cSC4CitySituationManager::CheckReachTargetSuccess(float elapsedMil
     return status;
 }
 
-// i386 0x004a11d2: the active automaton escapes the city when it stands within two cells of the border, heads out (32 ahead
+// Windows 0x00528c70 (i386 0x004a11d2): the active automaton escapes the city when it stands within two cells of the border, heads out (32 ahead
 // along its heading is off the map) and either ignores paths (flag 0x2000) or is within two cells (squared cell distance
 // below 5) of a neighbor connection's off-map cell. Otherwise the status stays as it is. The dispatch view's target indicator
 // flashes first, as in the original.

@@ -1548,8 +1548,9 @@ int main() {
     // --- escape (condition 2) and evade (flag 2) ------------------------------------------------------------------------------
     // 0 heads out at the east edge next to a connection: success. 1 the same with no connection near: running. 2 inside the
     // city: running. 3 the escape run with a chaser of the evade list within range: the timer fails it after the timeout; a
-    // chaser out of range resets the timer.
-    for (int mode = 0; mode < 4; ++mode) {
+    // chaser out of range resets the timer. 4 the east edge only (cell 62 of 64, mid-map in z) next to a connection: success,
+    // the two-cell margin of Windows 0x00528c70.
+    for (int mode = 0; mode < 5; ++mode) {
         FakeHost host;
         FakeApp app;
         FakeCity city;
@@ -1559,12 +1560,12 @@ int main() {
         automaton.occupant = occupant;
         occupant->automaton = &automaton;
         automaton.position[0] = mode == 2 ? 500.0f : 62.0f * 16.0f + 8.0f;   // cell 62 of 64: exactly two cells from the edge
-        automaton.position[2] = 8.0f;                                       // cell 0
+        automaton.position[2] = mode == 4 ? 40.0f * 16.0f + 8.0f : 8.0f;   // cell 40 or cell 0
         vehicles.instances = {&automaton};
         host.app = &app;
         host.city = &city;
         host.neighbors = true;
-        host.connectionCells = {mode == 1 ? std::make_pair(64, 40) : std::make_pair(64, 0)};   // 2 cells away: within sqrt(5)
+        host.connectionCells = {mode == 1 ? std::make_pair(64, 40) : std::make_pair(64, mode == 4 ? 40 : 0)};   // 2 cells away
         host.managers = {&vehicles};
         auto* advice = new FakeAdvice();
         advice->successCondition = 2;
@@ -1603,7 +1604,7 @@ int main() {
         manager->DoAnimationTick(16.0f);
         if (mode == 3) vehicles.instances = {&automaton, &chaser};
         manager->DoAnimationTick(4000.0f);   // the countdown ends; the first check runs
-        if (mode == 0) {
+        if (mode == 0 || mode == 4) {
             CHECK(manager->GetCurrentStatus() == kSituationSuccess);
         } else if (mode != 3) {
             CHECK(manager->GetCurrentStatus() == kSituationRunning);
