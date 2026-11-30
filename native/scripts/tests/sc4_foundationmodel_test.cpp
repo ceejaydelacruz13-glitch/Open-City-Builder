@@ -88,6 +88,14 @@ int main() {
         host.ground.clear();
         host.water[3 + 64 * 5] = 120.0f;
         CHECK(!model->AdjustHeightToTerrain(false));   // water above the top: nothing below
+        // a max edge off the cell grid rounds plainly (Windows 0x005d5a90): 70 m = 4.375 cells -> column 4, not 5
+        host.water.clear();
+        model->SetWorldBounds(Box(32.0f, 100.0f, 64.0f, 70.0f, 104.0f, 80.0f));
+        host.ground[5 + 64 * 4] = 60.0f;              // column 5: outside the border walk
+        CHECK(!model->AdjustHeightToTerrain(false));
+        host.ground[4 + 64 * 4] = 60.0f;              // column 4: the border
+        CHECK(model->AdjustHeightToTerrain(false));
+        host.ground.clear();
         model->Release();
     }
 

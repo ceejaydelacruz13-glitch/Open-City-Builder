@@ -16,7 +16,6 @@ bool g_staticInitialized = false;            // mbStaticInitialized
 constexpr float kCellsPerMetre = 0.0625f;              // 0x00a70700
 constexpr float kMetresPerCell = 16.0f;                // 0x00a70778
 constexpr float kMaxStoplightDistance = 1.0f;          // cSC4TrafficAutomaton::kfMaxStoplightDistance, the shared 1.0
-constexpr float kRoundUp = 0.49900001f;                // 0x00a7086c (0x3eff7cee)
 constexpr std::uint32_t kSideRetryBase = 0x69f20000;
 constexpr std::uint32_t kTopRetryBase = 0x0912220f;
 constexpr std::uint32_t kSortNoBinding = 0xe9862ab6;
@@ -185,8 +184,8 @@ void cSC4FoundationModel::SetupVertices(bool geometry, bool lighting) {
 bool cSC4FoundationModel::AdjustHeightToTerrain(bool force) {
     const int cellX0 = RoundToInt(bounds_.min[0] * kCellsPerMetre + 0.0f);
     const int cellZ0 = RoundToInt(bounds_.min[2] * kCellsPerMetre + 0.0f);
-    const int cellX1 = RoundToInt(bounds_.max[0] * kCellsPerMetre + kRoundUp);
-    const int cellZ1 = RoundToInt(bounds_.max[2] * kCellsPerMetre + kRoundUp);
+    const int cellX1 = RoundToInt(bounds_.max[0] * kCellsPerMetre + 0.0f);   // Windows 0x005d5a90: plain rounding on
+    const int cellZ1 = RoundToInt(bounds_.max[2] * kCellsPerMetre + 0.0f);   // every edge (the Mac build added 0.499 here)
     const int heightCells = static_cast<int>(((bounds_.max[1] - bounds_.min[1]) + kMetresPerCell) * kCellsPerMetre);
     float deepest = 0.0f;
     if (g_host) {
