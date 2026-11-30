@@ -1130,6 +1130,10 @@ int cSC4ZoneDeveloper::CanCreatePloppedLot(SC4Rect<int> rect, int facing, cSC4Lo
         if (r != 8) return r;
     }
     const float slope = lotDeveloper_ ? lotDeveloper_->GetAreaSlope(rect, waterOK) : 0.0f;
+    static const bool slopeTrace = std::getenv("SC4_SLOPEDEBUG") != nullptr;
+    if (slopeTrace)
+        std::fprintf(stderr, "slope: plop rect %d,%d..%d,%d water %d slope %.3f max %.3f (before foundation %.3f)\n", rect.x0, rect.z0,
+                     rect.x1, rect.z1, waterOK ? 1 : 0, slope, configuration->GetMaximumSlope(), configuration->GetMaximumSlopeBeforeFoundation());
     if (slope > configuration->GetMaximumSlope()) return 4;
     std::vector<cSC4LotConfigurationObject>& objects = configuration->GetLotConfigurationObjectArray();
     int result = 8;

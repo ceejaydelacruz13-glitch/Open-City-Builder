@@ -2698,23 +2698,21 @@ int main(int argc, char** argv) {
                         fired.insert(entry);
                         const std::uint32_t id = std::uint32_t(std::strtoul(text, nullptr, 16));
                         cIGZWin* w = FindShownWindow(gMgr->GetMainWindow(), id);
+                        if (!w) {   // a script-built dialog's children are not all reached by EnumChildren: look the id up instead
+                            w = gMgr->GetMainWindow()->GetChildWindowFromIDRecursive(id);
+                            bool shown = w && w->IsVisible();
+                            for (cIGZWin* p = w ? w->GetParentWin() : nullptr; p && shown; p = p->GetParentWin()) shown = p->IsVisible();
+                            if (!shown) w = nullptr;
+                        }
                         if (!w) { std::printf("modal input: tapid %08x not shown at frame %d\n", id, at); continue; }
                         cRZRect a = w->GetArea();
                         int wx = a.left, wy = a.top;
                         for (cIGZWin* p = w->GetParentWin(); p; p = p->GetParentWin()) { const cRZRect pa = p->GetArea(); wx += pa.left; wy += pa.top; }
-                        int ww = 0, wh = 0;
-                        SDL_GetWindowSize(gWindow, &ww, &wh);
-                        const float px = float(wx + (a.right - a.left) / 2) * float(ww) / float(gW), py = float(wy + (a.bottom - a.top) / 2) * float(wh) / float(gH);
-                        SDL_Event e{};
-                        e.type = SDL_EVENT_MOUSE_MOTION; e.motion.windowID = SDL_GetWindowID(gWindow); e.motion.x = px; e.motion.y = py;
-                        SDL_PushEvent(&e);
-                        for (const SDL_EventType type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
-                            SDL_Event b{};
-                            b.type = type; b.button.windowID = SDL_GetWindowID(gWindow); b.button.button = SDL_BUTTON_LEFT;
-                            b.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN; b.button.clicks = 1; b.button.x = px; b.button.y = py;
-                            SDL_PushEvent(&b);
-                        }
-                        PumpEvents();
+                        // posted to the window manager like the plain FRAME:X:Y click (SDL events wait for the loop's end)
+                        const int cx = wx + (a.right - a.left) / 2, cy = wy + (a.bottom - a.top) / 2;
+                        gMgr->GZWinMsgPost_Mouse(kGZMsgMouseMove, cx, cy, 0);
+                        gMgr->GZWinMsgPost_Mouse(kGZMsgMouseDownL, cx, cy, 0);
+                        gMgr->GZWinMsgPost_Mouse(kGZMsgMouseUpL, cx, cy, 0);
                         std::printf("modal input: tapid %08x at frame %d\n", id, at);
                         continue;
                     }
