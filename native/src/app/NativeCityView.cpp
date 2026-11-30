@@ -15,6 +15,10 @@
 #include "app/NativeEffects.h"
 #include "app/NativeCityPanel.h"
 #include "sc4/CommonIIDs.h"
+#include "sc4/Exemplar.h"
+#include "sc4/SCPropertyHelp.h"
+#include "sc4/ServiceLocator.h"
+#include "gz/cGZPersistResourceManager.h"
 #include "sc4/cSC424HourClock.h"
 #include "sc4/Simulator.h"
 #include "app/NativeCityView.h"
@@ -197,7 +201,22 @@ public:
         return platform::RightMouseButtonDown();
 #endif
     }
-    bool ReadTunables(std::uint32_t&, std::uint32_t&) override { return false; }   // the constructor's 12 / 80 are the shipped values
+    // cSC4ViewInputControlCityScroll::ReadTunableValues (Windows 0x004b8220): exemplar {6534284a, 690f693f, e90f6c84}, dead
+    // zone 0xe90f5de4 and full speed 0xa90f5dec (retail 2 and 150; the constructor's 12 / 80 stand only without the exemplar).
+    bool ReadTunables(std::uint32_t& deadZone, std::uint32_t& fullSpeed) override {
+        void* resource = nullptr;
+        if (!SL::spRM ||
+            !SL::spRM->GetResource(cGZPersistResourceKey{0x6534284a, 0x690f693f, 0xe90f6c84}, 0xa52160f5, &resource, 0, nullptr) ||
+            !resource)
+            return false;
+        auto* exemplar = static_cast<sc4::cISCResExemplar*>(resource);
+        const sc4::cISCPropertyHolder* holder = exemplar->AsISCPropertyHolder();
+        sc4::cSCPropertyHelp::GetPropertyValue(holder, 0xe90f5de4, deadZone);
+        sc4::cSCPropertyHelp::GetPropertyValue(holder, 0xa90f5dec, fullSpeed);
+        exemplar->Release();
+        if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "cityscroll: tunables dead zone %u full speed %u\n", deadZone, fullSpeed);
+        return true;
+    }
     void SetScrolling(bool scrolling, float angle, float speed) override { adapter_.view->SetScrolling(scrolling, angle, speed); }
     void ScrollStop() override { adapter_.view->ScrollStop(); }
     // i386 0x00206630 (cSC4ViewInputControlCityScroll::SetMouseScroll): the press-point picture as a bitmap window centred on
