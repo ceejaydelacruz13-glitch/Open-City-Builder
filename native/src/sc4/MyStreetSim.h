@@ -22,6 +22,7 @@ namespace sc4 {
 
 constexpr std::uint32_t kGZCLSID_cSC4MyStreetSim = 0x0bf606a5;
 constexpr std::uint32_t kGZIID_cISC4MyStreetSim = 0x0bf61276;
+constexpr std::uint32_t kGZIID_cSC4MyStreetSim = 0x0bf6069f;    // the object itself (QueryInterface, Windows 0x0043d0f0)
 constexpr std::uint32_t kMyStreetSimBitmapId = 0x0bfa331e;
 constexpr std::uint32_t kMessageMyStreetSimRemoved = 0x09d92fc3;   // data2 2, 3 or 5: the automaton is going away
 constexpr int kMyStreetSimTrackerType = 3;

@@ -1850,6 +1850,14 @@ int main() {
         auto* street = new cSC4MyStreetSim();
         street->AddRef();
         CHECK(street->GetBitmapID() == kMyStreetSimBitmapId && street->get_track_handle() == -1);
+        {   // QueryInterface (Windows 0x0043d0f0): 0x0bf6069f and the street view answer; the class id does not
+            void* q = nullptr;
+            CHECK(street->QueryInterface(kGZIID_cSC4MyStreetSim, &q) && q == street);
+            street->Release();
+            CHECK(street->QueryInterface(kGZIID_cISC4MyStreetSim, &q) && q == street);
+            street->Release();
+            CHECK(!street->QueryInterface(kGZCLSID_cSC4MyStreetSim, &q) && q == nullptr);
+        }
         CHECK(street->Init(1));
         CHECK(street->LuaTableRef() >= 1);
         auto snum = [&](const char* key) {

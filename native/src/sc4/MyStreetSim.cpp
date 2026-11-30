@@ -33,10 +33,12 @@ cSC4MyStreetSim::cSC4MyStreetSim() : extra_(new cRZString()) {
     SetTrackHandle(-1);
 }
 
+// Windows 0x0043d0f0: 0x0bf6069f and the street view 0x0bf61276 (the original's +0x2b8 sub-object, this object in the
+// port); the class id is not an interface here; everything else goes to cSC4MySim.
 bool cSC4MyStreetSim::QueryInterface(std::uint32_t iid, void** out) {
     *out = nullptr;
-    if (iid == kGZCLSID_cSC4MyStreetSim || iid == kGZIID_cISC4MyStreetSim) {
-        *out = static_cast<cSC4MyStreetSim*>(this);   // the original answers its +0x2b8 view for 0x0bf61276
+    if (iid == kGZIID_cSC4MyStreetSim || iid == kGZIID_cISC4MyStreetSim) {
+        *out = static_cast<cSC4MyStreetSim*>(this);
         AddRef();
         return true;
     }
