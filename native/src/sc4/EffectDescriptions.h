@@ -42,9 +42,11 @@ struct cSC4DecalDescription {
     cS3DVector2 offset;                      // +0xa0 uv offset, user value
 };
 
+// The defaults are the Windows constructor's (0x00587f30); they stand when no effects resource carries camera parameters.
+// The original leaves values[3] uninitialised; the port starts it at 0.
 struct cSC4CameraParams {
-    std::vector<float> keys;                 // +0
-    float values[4] = {0, 0, 0, 0};          // +0x18..+0x24 (a 16-bit version field of 0 precedes everything)
+    std::vector<float> keys{2500.0f, 1250.0f, 625.0f, 312.0f, 156.0f};   // +0
+    float values[4] = {0.0f, 4.0f, 7.0f, 0.0f};   // +0x18..+0x24 (a 16-bit version field of 0 precedes everything)
 };
 
 struct cSC4LightDescription {
