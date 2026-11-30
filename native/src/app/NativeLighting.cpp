@@ -23,6 +23,7 @@
 #include "sc4/cSC4City.h"
 #include "sc4/Render3D.h"
 #include "sc4/RenderProperties.h"
+#include "sc4/SCPropertyHelp.h"
 #include "sc4/ServiceLocator.h"
 #include "sc4/Simulator.h"
 #include "sc4/ViewUtilities.h"
@@ -61,6 +62,28 @@ public:
         SL::spMS2->MessagePost(message, false);
         message->Release();
     }
+    // cSC424HourClock::ReadSimulatorTunableValues (Windows 0x00445220): the simulator tuning exemplar
+    // {0x6534284a, 0xe7e2c2db, 0xe9590e52}; the time magnification 0x897e709f (PC only: retail 135, the port's default
+    // 100), night start 0x09b73421 and end 0x09b73422 (retail 20 and 1). Absent properties keep the values passed in.
+    // The exemplar is kept for the process, as the simulator host keeps the same one (app/NativeSimulatorHost.cpp).
+    bool ReadTunables(Tunables& t) override {
+        if (!tuning_ && SL::spRM) {
+            void* resource = nullptr;
+            if (SL::spRM->GetResource(cGZPersistResourceKey{0x6534284a, 0xe7e2c2db, 0xe9590e52}, 0xa52160f5, &resource, 0, nullptr) &&
+                resource)
+                tuning_ = static_cast<cISCResExemplar*>(resource)->AsISCPropertyHolder();
+        }
+        if (!tuning_) return false;
+        cSCPropertyHelp::GetPropertyValue(tuning_, 0x897e709f, t.timeMagnification);
+        cSCPropertyHelp::GetPropertyValue(tuning_, 0x09b73421, t.nightStartHour);
+        cSCPropertyHelp::GetPropertyValue(tuning_, 0x09b73422, t.nightEndHour);
+        if (std::getenv("SC4_DEBUG"))
+            std::fprintf(stderr, "clock: tunables magnification %g night %u-%u\n", t.timeMagnification, t.nightStartHour, t.nightEndHour);
+        return true;
+    }
+
+private:
+    cISCPropertyHolder* tuning_ = nullptr;
 } g_clockHost;
 
 // The hour the sun is at: the clock's visual time (hours, fractional), else the simulator's hour and minute counters.
