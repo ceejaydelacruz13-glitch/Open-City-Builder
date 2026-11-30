@@ -1293,7 +1293,7 @@ void cSC4MySim::MoveIn(std::uint8_t slot, cRZString& name, bool male, std::uint8
     if (bitmapId == 0) bitmapFile_.Copy(bitmapFile);
     bio_.Copy(bio);
     generation_ = 1;
-    birthMonth_ = static_cast<std::uint8_t>(Month() % 6);                // +0x90
+    birthMonth_ = static_cast<std::uint8_t>(Month() % 12);               // +0x90 (Windows 0x0042d880: % 12)
     CancelViewInput();
     if (IMySimHost* host = Host()) {
         cIGZUnknown* tool = host->CreateMoveInTool(this);                // cSC4MySimInputControlMoveIn
@@ -1635,7 +1635,7 @@ void cSC4MySim::simulate_month() {
     IMySimHost* host = Host();
     if (!host) return;
     if (host->GamePaused()) return;
-    if (Month() % 6 == birthMonth_) ++age_;                              // +0x90 / +0x1e9
+    if (Month() % 12 == birthMonth_) ++age_;   // +0x90 / +0x1e9; Windows 0x0042ddf0: once a year
     if (job_ || neighborJob_) CheckCommute();
     UpdateVariables();
     const std::uint8_t eqIndex = eqHistoryIndex_;
