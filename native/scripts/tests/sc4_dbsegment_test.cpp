@@ -3,7 +3,9 @@
 #include <string>
 #include <unistd.h>
 
+#include "rz/cRZAutoRefCount.h"
 #include "rz/cRZString.h"
+#include "rz/cRZVariant.h"
 #include "sc4/DBSegment.h"
 
 static int failures = 0;
@@ -116,10 +118,15 @@ int main() {
         CHECK(seg->Open(true, false));
         CHECK(seg->GetCOMSerializer()->GetMode() == 1);
 
-        CHECK(seg->LoadClassObjects(0x48));   // class table + every class's objects, created via the factory
+        // The leaf's class record holds one object as the Windows build writes it (0x005d3de0): size, CRC, a 32-bit id, then
+        // value, weight and the null child as a 32-bit id 0 = 24 bytes (64-bit ids, the Mac build's, would make 32).
+        CHECK(seg->AsIGZPersistDBSegment()->GetRecordSize(cGZPersistResourceKey{kLeafClass, kClassObjectGroup, 0}) == 24);
+        CHECK(seg->LoadClassObjects(0x41));   // class table + every class's objects, created via the factory
         CHECK(g_created == 2);
         cISC4DBSegmentIStream* is = nullptr;
         CHECK(seg->OpenIStream(rootKey, &is));
+        cRZAutoRefCount<cRZVariant> version(new cRZVariant(0x41u));   // the game hands the loading stream the save version (AppCity.cpp)
+        is->SetUserData(version.get());
         std::uint32_t magic = 0;
         is->GetUint32(magic);
         CHECK(magic == 0x5ca1ab1e);
@@ -134,7 +141,7 @@ int main() {
         CHECK(root->child && root->child->GetGZCLSID() == kLeafClass);
         CHECK(root->child->value == leafId && root->child->weight == 0.5f);
         CHECK(g_created == 2);   // references resolved to the already-created objects
-        CHECK(!seg->LoadClassObjects(0x48));  // only once
+        CHECK(!seg->LoadClassObjects(0x41));  // only once
         if (root && root->child) root->child->Release();   // Read() took a reference to the child
         if (root) root->Release();
         CHECK(seg->Close());

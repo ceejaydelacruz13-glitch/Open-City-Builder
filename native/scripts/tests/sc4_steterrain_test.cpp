@@ -1192,9 +1192,11 @@ int main() {
             cRZString p(rtPath.c_str());
             reopen->SetPath(p);
             CHECK(reopen->Open(true, false));
-            CHECK(reopen->LoadClassObjects(0x48));
+            CHECK(reopen->LoadClassObjects(0x41));   // the version the port writes (SaveGame.h)
             cISC4DBSegmentIStream* in = nullptr;
             CHECK(reopen->OpenIStream({0xaaaabbbb, 0x11112223, 1}, &in) && in != nullptr);
+            cRZAutoRefCount<cRZVariant> saveVersion(new cRZVariant(0x41u));   // as the game hands a loading stream its version
+            if (in) in->SetUserData(saveVersion.get());
             void* raw = nullptr;
             CHECK(SC4ReadGZSerializable(*in, 0xc70bd37e, &raw, false));
             CHECK(raw != nullptr);

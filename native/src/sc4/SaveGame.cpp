@@ -44,7 +44,8 @@ cIGZPersistDBSegment* SC4OpenSaveGame(const cIGZString& path, bool write, bool r
         segment->SetPath(path);
         if (segment->Open(!write, write)) {
             const std::uint32_t version = SC4ReadAppLoadSaveVersion(segment);
-            if (version - kLoadSaveVersionOldest < 5 || !requireKnownVersion) return segment;
+            if (version - kLoadSaveVersionOldest <= kLoadSaveVersionNewest - kLoadSaveVersionOldest || !requireKnownVersion)
+                return segment;
         }
         segment->Shutdown();
     }

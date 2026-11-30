@@ -873,13 +873,14 @@ int main() {
             CHECK(seg->CloseOStream(os));
             os->Release();
             CloseSegment(seg);
-            // 2 + 2 grid/node refs (12 each) + 4 + 2 x (4 + 12) + 4 (no special buildings) + 4 + 2 x 5 + 4 + 4 + 4 + 2 x 8 + 4 + 3
-            expected = 2 + 24 + 4 + 32 + 4 + 14 + 4 + 4 + 4 + 16 + 4 + 3;
+            // 2 + 2 grid/node refs (8 each: 32-bit id + class) + 4 + 2 x (4 + 8) + 4 (no special buildings) + 4 + 2 x 5 + 4 + 4 + 4
+            // + 2 x 8 + 4 + 3
+            expected = 2 + 16 + 4 + 24 + 4 + 14 + 4 + 4 + 4 + 16 + 4 + 3;
         } else {
             CHECK(!"segment open (write)");
         }
         if (cSC4DBSegment* seg = OpenSegment(path, false)) {
-            CHECK(seg->LoadClassObjects(0x48));
+            CHECK(seg->LoadClassObjects(0x41));
             CHECK(RecordBytes(seg, key).size() == expected);
             cISC4DBSegmentIStream* is = nullptr;
             CHECK(seg->OpenIStream(key, &is));
@@ -922,8 +923,8 @@ int main() {
             cISC4DBSegmentOStream* os = nullptr;
             CHECK(seg->OpenOStream(key, &os, true));
             os->SetUint16(4);
-            os->SetUint64(0);                                  // building map
-            os->SetUint64(0);                                  // construction node
+            os->SetUint32(0);                                  // building map (a null reference: the Windows 32-bit id)
+            os->SetUint32(0);                                  // construction node
             os->SetUint32(0);                                  // developers
             os->SetUint32(0);                                  // special buildings
             os->SetUint32(2);
@@ -934,7 +935,7 @@ int main() {
             os->SetSint32(-1); os->SetSint32(7);
             os->SetSint32(2); os->SetSint32(0);
             os->SetUint32(1);                                  // planned growth: developer, x, z, stage, day
-            os->SetUint64(0); os->SetSint32(5); os->SetSint32(6); os->SetUint8(2); os->SetUint32(1234);
+            os->SetUint32(0); os->SetSint32(5); os->SetSint32(6); os->SetUint8(2); os->SetUint32(1234);
             os->SetUint8(1); os->SetUint8(0); os->SetUint8(1);
             CHECK(seg->CloseOStream(os));
             os->Release();

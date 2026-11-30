@@ -1,6 +1,9 @@
 // City-file helpers of the application (SC4OpenSaveGame .. SC4CreateCitySerialNumber, 0x1001e9090..0x1001e9ff4).
 //  * The save version lives in a 4-byte record {0xea3ff4f5, 0xea3ff506, 0xea3ff4f5}; a file without it counts as version
-//    0x42 (when the record exists but cannot be read the version is 0). Versions 0x3e..0x42 can be loaded.
+//    0x41 (when the record exists but cannot be read the version is 0). The Windows build writes 0x41 and loads 0x3e..0x41
+//    (0x005dbf30 / 0x005dbfa0 and their callers); the Mac 64-bit build writes 0x42 (64-bit object ids, DBSegment.h). The port
+//    writes 0x41 with 32-bit ids, so the Windows game opens its saves, and loads 0x3e..0x42: Mac saves and the saves of
+//    earlier port builds stay playable.
 //  * The regional city record {0xca027edb, 0xca027ee1, 0} (stream version 1) holds the region's view of the city; the
 //    object is created through COM (class 0x6a037c24) or, when that fails, by the host's factory.
 //  * String records are {0x2026960b, group, instance} serial records holding one string.
@@ -23,7 +26,7 @@ struct SaveGameServices {
 };
 SaveGameServices& GetSaveGameServices();
 
-constexpr std::uint32_t kLoadSaveVersionDefault = 0x42, kLoadSaveVersionOldest = 0x3e;
+constexpr std::uint32_t kLoadSaveVersionDefault = 0x41, kLoadSaveVersionOldest = 0x3e, kLoadSaveVersionNewest = 0x42;
 std::uint32_t SC4ReadAppLoadSaveVersion(cIGZPersistDBSegment* segment);       // @ 0x1001e9148
 bool SC4WriteAppLoadSaveVersion(cIGZPersistDBSegment* segment);               // @ 0x1001e9585
 cIGZPersistDBSegment* SC4OpenSaveGame(const cIGZString& path, bool write, bool requireKnownVersion);   // @ 0x1001e9090

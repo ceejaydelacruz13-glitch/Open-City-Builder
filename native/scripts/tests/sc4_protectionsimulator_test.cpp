@@ -87,17 +87,17 @@ std::uint32_t U32At(const std::vector<std::uint8_t>& b, std::size_t at) {
     return v;
 }
 // The base record's layout: where the two grid references start (after the department and the iterator) and where the stations do.
-std::size_t GridRefsAt(const std::vector<std::uint8_t>& b) { return 2 + 8 + 39 + 2 * std::size_t(U32At(b, 2 + 8 + 3 + 16 + 4)); }
+std::size_t GridRefsAt(const std::vector<std::uint8_t>& b) { return 2 + 4 + 39 + 2 * std::size_t(U32At(b, 2 + 4 + 3 + 16 + 4)); }   // 32-bit ids
 // The record with the serializer's object ids zeroed (it numbers the objects per save).
 std::vector<std::uint8_t> WithoutObjectIds(std::vector<std::uint8_t> b) {
-    const auto zero = [&](std::size_t at) { for (std::size_t i = at; i < at + 8 && i < b.size(); ++i) b[i] = 0; };
+    const auto zero = [&](std::size_t at) { for (std::size_t i = at; i < at + 4 && i < b.size(); ++i) b[i] = 0; };
     std::size_t at = GridRefsAt(b);
     zero(at);
-    zero(at + 12);
-    at += 24;
+    zero(at + 8);
+    at += 16;
     const std::uint32_t n = U32At(b, at);
     at += 4;
-    for (std::uint32_t i = 0; i < n && at < b.size(); ++i, at += 12) zero(at);
+    for (std::uint32_t i = 0; i < n && at < b.size(); ++i, at += 8) zero(at);
     return b;
 }
 
@@ -228,7 +228,7 @@ int main() {
         Host host2;
         cSC4ProtectionSimulator back(&host2, 1, 4);
         if (cSC4DBSegment* seg = OpenSegment(path, false)) {
-            CHECK(seg->LoadClassObjects(0x48));
+            CHECK(seg->LoadClassObjects(0x41));
             first = RecordBytes(seg, key);
             cISC4DBSegmentIStream* is = nullptr;
             CHECK(seg->OpenIStream(key, &is));
@@ -240,12 +240,12 @@ int main() {
         }
         CHECK(first.size() > 60 && first[0] == 3 && first[1] == 0);
         bool nullDepartment = true;
-        for (std::size_t i = 2; i < 10 && i < first.size(); ++i) nullDepartment = nullDepartment && first[i] == 0;
+        for (std::size_t i = 2; i < 6 && i < first.size(); ++i) nullDepartment = nullDepartment && first[i] == 0;
         CHECK(nullDepartment);
-        const std::size_t grids = GridRefsAt(first);
-        CHECK(U32At(first, grids + 8) == 0x49b9e602 && U32At(first, grids + 20) == 0x49b9e605);   // adjusted, then unadjusted
-        CHECK(U32At(first, grids + 24) == 1 && U32At(first, grids + 28 + 8) == kTestStationClass);   // station b only
-        CHECK(first.size() == grids + 24 + 4 + 12 + 3 * 4 + 2 * 4 + 1 + 4 + 4);
+        const std::size_t grids = GridRefsAt(first);   // references: a 32-bit id, then the class
+        CHECK(U32At(first, grids + 4) == 0x49b9e602 && U32At(first, grids + 12) == 0x49b9e605);   // adjusted, then unadjusted
+        CHECK(U32At(first, grids + 16) == 1 && U32At(first, grids + 20 + 4) == kTestStationClass);   // station b only
+        CHECK(first.size() == grids + 16 + 4 + 8 + 3 * 4 + 2 * 4 + 1 + 4 + 4);
         CHECK(back.AverageProtection() == sim.AverageProtection() && back.CoverageShare() == sim.CoverageShare() &&
               back.dispatchBitsInUse == sim.dispatchBitsInUse && back.FileStationCount() == 1);
         if (cSC4DBSegment* seg = OpenSegment(again, true)) {

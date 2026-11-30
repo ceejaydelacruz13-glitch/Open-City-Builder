@@ -107,7 +107,7 @@ int main() {
         cRZString p(path.c_str());
         seg->SetPath(p);
         CHECK(seg->Open(true, false));
-        CHECK(seg->LoadClassObjects(0x48));
+        CHECK(seg->LoadClassObjects(0x41));
         cISC4DBSegmentIStream* is = nullptr;
         CHECK(seg->OpenIStream(rec, &is));
         cSC4ZoneManager loaded(&host);
@@ -159,7 +159,7 @@ int main() {
             cRZString p(path2.c_str());
             seg->SetPath(p);
             CHECK(seg->Open(true, false));
-            CHECK(seg->LoadClassObjects(0x48));
+            CHECK(seg->LoadClassObjects(0x41));
             cISC4DBSegmentIStream* is = nullptr;
             CHECK(seg->OpenIStream(rec2, &is));
             void* raw = nullptr;

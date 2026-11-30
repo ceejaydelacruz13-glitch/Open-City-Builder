@@ -46,7 +46,8 @@ constexpr std::uint32_t kClassObjectGroup = 0x299b2d1b;
 constexpr std::uint32_t kClassTableType = 0x499b23fe;
 constexpr std::uint32_t kVariantObjectTag = 0xa9bee9ac;                 // ReadVariant/WriteVariant
 constexpr std::uint32_t kSegmentProgressMessage = 0xc9e30725;
-constexpr std::uint32_t kWideIdVersion = 0x42;                          // >= this: 64-bit object ids
+constexpr std::uint32_t kWideIdVersion = 0x42;                          // >= this: 64-bit object ids (the Mac 64-bit build's
+                                                                        // saves); the Windows build and the port write 32-bit
 
 class cISC4DBSegment;
 
@@ -235,6 +236,9 @@ private:
     bool OnSetGZSerializable(const cIGZSerializable* object, std::uint64_t id, std::uint32_t classId);
     bool OnGetGZSerializable(cIGZSerializable** out, std::uint64_t id, std::uint32_t classId);
     bool LoadSingleObject(cIGZSerializable* object, std::uint64_t id, std::uint32_t classId);
+    // The id an object is saved under. The Windows writers store the object's 32-bit address (0x005d3de0); a 64-bit address
+    // does not fit, so each object gets the next number of this save instead (unique and non-zero, all a reader needs).
+    std::uint32_t WriteIdOf(const cIGZSerializable* object);
 
     bool collecting_ = false;                       // +0x18: save pass active
     std::map<std::uint32_t, cClassInfo> pending_;   // +0x20: objects still to be written
@@ -245,6 +249,7 @@ private:
     bool saved_ = false;                            // +0x59
     cRZAutoRefCount<cISC4DBSegment> segment_;       // +0x60
     std::vector<unsigned char> crcBuffer_;          // +0x68
+    std::map<const cIGZSerializable*, std::uint32_t> writeIds_;   // the port's save ids (see WriteIdOf)
     ISerializableFactory* factory_;
     std::uint32_t refCount_ = 0;
 };

@@ -772,12 +772,12 @@ int main() {
         CHECK(counts.tiles == 3 && counts.laneTicks == 1 && counts.frequencies == 2 && counts.intersections == 1 &&
               counts.unusableCells == 1 && counts.unusableRoads == 1 && counts.trainJunctions == 1 && counts.trainJunctionKeys == 12);
 
-        // The record as the original's Read takes it (i386 0x001ec0d6): every reference is a 64-bit id plus a class id
-        // (a null one is the id alone), tiles = cell, piece, lanes, automata (none), flag, three masks, four edges of a float
+        // The record as the original's Read takes it (i386 0x001ec0d6): every reference is a 32-bit id plus a class id, as the
+        // Windows build writes them (a null one is the id alone), tiles = cell, piece, lanes, automata (none), flag, three masks, four edges of a float
         // and four u16, a u16, frequencies of 10 bytes; intersections = piece, flag, automata, four approaches of 17 bytes;
         // unusable roads = key, count, pieces; view rectangle, two stoplight phases with their group; train junctions =
         // piece, four key lists with their cursor.
-        const std::size_t ref = 12;
+        const std::size_t ref = 8;
         std::size_t expected = 2 + 4 + 4;
         for (int z = 0; z < saved.CellsZ(); ++z)
             for (int x = 0; x < saved.CellsX(); ++x)
@@ -834,7 +834,7 @@ int main() {
         cSC4TrafficNetworkMap back(&host, &tuning);
         std::vector<std::uint8_t> first, second;
         if (sc4::cSC4DBSegment* seg = open(path, false)) {
-            CHECK(seg->LoadClassObjects(0x48));
+            CHECK(seg->LoadClassObjects(0x41));
             first = bytesOf(seg, key);
             sc4::cISC4DBSegmentIStream* is = nullptr;
             CHECK(seg->OpenIStream(key, &is));

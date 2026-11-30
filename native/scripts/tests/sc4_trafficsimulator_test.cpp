@@ -1182,14 +1182,14 @@ int main() {
         // the record with the serializer's object ids zeroed (it numbers the objects per save): the 6 + 8 + 2 grids around the
         // destination map, the edge densities and the job counters; no transit switches in this city
         const auto withoutIds = [&](std::vector<std::uint8_t> b) {
-            const auto zero = [&](std::size_t at) { for (std::size_t i = at; i < at + 8 && i < b.size(); ++i) b[i] = 0; };
+            const auto zero = [&](std::size_t at) { for (std::size_t i = at; i < at + 4 && i < b.size(); ++i) b[i] = 0; };   // 32-bit ids
             std::size_t at = 18;
-            for (int i = 0; i < 6; ++i, at += 12) zero(at);
+            for (int i = 0; i < 6; ++i, at += 8) zero(at);
             at += 8 + std::size_t(u32At(b, at)) * u32At(b, at + 4);
             at += 4;
-            for (int i = 0; i < 8; ++i, at += 12) zero(at);
+            for (int i = 0; i < 8; ++i, at += 8) zero(at);
             at += 4 + std::size_t(u32At(b, at)) * 70 + 36;
-            for (int i = 0; i < 2; ++i, at += 12) zero(at);
+            for (int i = 0; i < 2; ++i, at += 8) zero(at);
             return b;
         };
         host.cellsX = host.cellsZ = 8;
@@ -1228,7 +1228,7 @@ int main() {
         }
         cSC4TrafficSimulator back(&host, &random);
         if (sc4::cSC4DBSegment* seg = open(path, false)) {
-            CHECK(seg->LoadClassObjects(0x48));
+            CHECK(seg->LoadClassObjects(0x41));
             first = bytesOf(seg, key);
             sc4::cISC4DBSegmentIStream* is = nullptr;
             CHECK(seg->OpenIStream(key, &is));
@@ -1240,7 +1240,7 @@ int main() {
             seg->Release();
         }
         CHECK(first.size() > 18 && first[0] == 41 && first[1] == 0 && u32At(first, 2) == 13 && u32At(first, 14) == 9);
-        CHECK(u32At(first, 18 + 72) == 10 && u32At(first, 18 + 76) == 10);       // the destination map: (8 + 2) x (8 + 2)
+        CHECK(u32At(first, 18 + 48) == 10 && u32At(first, 18 + 52) == 10);       // the destination map: (8 + 2) x (8 + 2)
         // Init keeps the record's grids: the congestion value is back
         CHECK(back.Init() && back.GetCongestionMap() && back.GetCongestionMap()->GetTractValue(3, 4) == 77);
         CHECK(back.GetStrikeState() == cSC4TrafficSimulator::kStrikeNone);

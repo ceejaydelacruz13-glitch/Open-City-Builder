@@ -223,7 +223,7 @@ int main() {
         cRZString p(path.c_str());
         seg->SetPath(p);
         CHECK(seg->Open(true, false));
-        CHECK(seg->LoadClassObjects(0x48));
+        CHECK(seg->LoadClassObjects(0x41));
         cISC4DBSegmentIStream* is = nullptr;
         CHECK(seg->OpenIStream(key, &is));
         FakeHost host2;
@@ -268,7 +268,7 @@ int main() {
         cRZString p(rtPath.c_str());
         seg->SetPath(p);
         CHECK(seg->Open(true, false));
-        CHECK(seg->LoadClassObjects(0x48));
+        CHECK(seg->LoadClassObjects(0x41));
         cISC4DBSegmentIStream* is = nullptr;
         CHECK(seg->OpenIStream(rtKey, &is));
         void* raw = nullptr;

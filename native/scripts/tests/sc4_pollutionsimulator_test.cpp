@@ -80,19 +80,19 @@ std::vector<std::uint8_t> RecordBytes(cSC4DBSegment* seg, const cGZPersistResour
 }
 // The record with its object ids zeroed (the serializer numbers the objects per save): the eight grids, then the four lists.
 std::vector<std::uint8_t> WithoutObjectIds(std::vector<std::uint8_t> bytes) {
-    auto zero = [&](std::size_t at) { for (std::size_t i = at; i < at + 8 && i < bytes.size(); ++i) bytes[i] = 0; };
+    auto zero = [&](std::size_t at) { for (std::size_t i = at; i < at + 4 && i < bytes.size(); ++i) bytes[i] = 0; };   // 32-bit ids
     auto u32 = [&](std::size_t at) {
         std::uint32_t v = 0;
         for (int i = 3; i >= 0; --i) v = (v << 8) | (at + i < bytes.size() ? bytes[at + i] : 0);
         return v;
     };
     std::size_t at = 2;
-    for (int grid = 0; grid < 8; ++grid, at += 12) zero(at);
+    for (int grid = 0; grid < 8; ++grid, at += 8) zero(at);   // id + class
     at += 8;                                                       // the next cell
     for (int list = 0; list < 4; ++list) {
         const std::uint32_t n = u32(at);
         at += 4;
-        for (std::uint32_t i = 0; i < n && at < bytes.size(); ++i, at += 12) zero(at);
+        for (std::uint32_t i = 0; i < n && at < bytes.size(); ++i, at += 8) zero(at);
     }
     return bytes;
 }
@@ -411,7 +411,7 @@ int main() {
         }
         cSC4PollutionSimulator back(&h3);
         if (cSC4DBSegment* seg = OpenSegment(path, false)) {
-            CHECK(seg->LoadClassObjects(0x48));
+            CHECK(seg->LoadClassObjects(0x41));
             first = RecordBytes(seg, key);
             cISC4DBSegmentIStream* is = nullptr;
             CHECK(seg->OpenIStream(key, &is));
@@ -422,8 +422,8 @@ int main() {
             seg->Close();
             seg->Release();
         }
-        // 2 + 8 grids x 12 + 8 + lists (4 + 0, 4 + 12, 4 + 0, 4 + 0) + the fixed fields + the iterator + the department (8)
-        CHECK(first.size() > 2 + 96 + 8 + 28 && first[0] == 4 && first[1] == 0);
+        // 2 + 8 grids x 8 + 8 + lists (4 + 0, 4 + 8, 4 + 0, 4 + 0) + the fixed fields + the iterator + the department (4)
+        CHECK(first.size() > 2 + 64 + 8 + 24 && first[0] == 4 && first[1] == 0);
         int value = 0;
         back.GetAirValue(10, 12, value);
         CHECK(value == 1234 && back.GetIncineratorCount() == 0);   // the lists come back as references only
@@ -443,9 +443,9 @@ int main() {
         }
         CHECK(!first.empty() && WithoutObjectIds(second) == WithoutObjectIds(first));
         // the incinerator list holds the one building that has an object; the department reference is null
-        CHECK(first.size() > 2 + 96 + 8 + 4 + 4 + 12 && first[2 + 96 + 8 + 4] == 1);
+        CHECK(first.size() > 2 + 64 + 8 + 4 + 4 + 8 && first[2 + 64 + 8 + 4] == 1);
         bool nullDepartment = true;
-        for (std::size_t i = first.size() - 8; i < first.size(); ++i) nullDepartment = nullDepartment && first[i] == 0;
+        for (std::size_t i = first.size() - 4; i < first.size(); ++i) nullDepartment = nullDepartment && first[i] == 0;
         CHECK(nullDepartment);
         unlink(path.c_str());
         unlink(again.c_str());

@@ -326,6 +326,13 @@ void cSC4COMSerializer::Reset() {
     saved_ = false;
     mode_ = 0;
     segment_ = nullptr;
+    writeIds_.clear();
+}
+
+std::uint32_t cSC4COMSerializer::WriteIdOf(const cIGZSerializable* object) {
+    if (!object) return 0;
+    const auto [it, added] = writeIds_.emplace(object, static_cast<std::uint32_t>(writeIds_.size() + 1));
+    return it->second;
 }
 
 bool cSC4COMSerializer::Open(cISC4DBSegment* segment, int mode) {
@@ -362,8 +369,8 @@ bool cSC4COMSerializer::GetCRC(cIGZPersistDBSerialRecord* record, std::uint32_t 
 bool cSC4COMSerializer::WriteGZSerializable(cIGZOStream& stream, const cIGZSerializable* object) {
     if (!segment_ || mode_ == 0) return false;
     const std::uint32_t classId = object ? object->GetGZCLSID() : 0;
-    const std::uint64_t id = reinterpret_cast<std::uint64_t>(object);   // identity is the address
-    stream.SetUint64(id);
+    const std::uint64_t id = WriteIdOf(object);   // Windows: the 32-bit address
+    stream.SetUint32(static_cast<std::uint32_t>(id));
     if (object) {
         stream.SetUint32(classId);
         OnSetGZSerializable(object, id, classId);
@@ -414,8 +421,9 @@ bool cSC4COMSerializer::ReadGZSerializable(cIGZIStream& stream, cIGZSerializable
     if (!segment_ || mode_ == 0) return false;
     std::uint64_t id = 0;
     cIGZVariant* userData = stream.GetUserData();
-    // an unset version reads as "new" (the original dereferenced null here)
-    const bool wide = !userData || userData->AsUint32() >= kWideIdVersion;
+    // 64-bit ids only for a Mac 64-bit save. The Windows build always reads 32 bits (the Mac build dereferenced a missing
+    // version); a stream without one reads the format the port writes, 32-bit.
+    const bool wide = userData && userData->AsUint32() >= kWideIdVersion;
     if (!wide) {
         std::uint32_t narrow = 0;
         stream.GetUint32(narrow);
@@ -631,7 +639,7 @@ bool cSC4COMSerializer::SaveClassObjects() {
                 const std::uint32_t start = record->GetPosition();
                 stream->SetUint32(0);
                 stream->SetUint32(0);
-                stream->SetUint64(id);
+                stream->SetUint32(static_cast<std::uint32_t>(id));   // Windows 0x005d3de0: a 32-bit id
                 if (!object->Write(*stream)) {
                     record->SeekAbsolute(start);
                 } else {

@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
     };
     hooks.readLoadSaveVersion = [](cIGZPersistDBSegment* segment) {
         const std::uint32_t v = sc4::SC4ReadAppLoadSaveVersion(segment);
-        std::printf("  save version: %u (loadable range %u..%u)\n", v, sc4::kLoadSaveVersionOldest, sc4::kLoadSaveVersionDefault);
+        std::printf("  save version: %u (loadable range %u..%u)\n", v, sc4::kLoadSaveVersionOldest, sc4::kLoadSaveVersionNewest);
         return v;
     };
     // loadClassObjects / readAppRecord stay unset: LoadCity runs the game's own cSC4DBSegment::LoadClassObjects and

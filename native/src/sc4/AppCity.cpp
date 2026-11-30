@@ -29,6 +29,7 @@
 #include "sc4/App.h"
 #include "sc4/AutoHelpers.h"
 #include "sc4/DBSegment.h"
+#include "sc4/SaveGame.h"
 #include "sc4/ServiceLocator.h"
 
 bool cSC4App::sMacQuitDialogIsShowing_ = false;
@@ -348,7 +349,7 @@ bool cSC4App::LoadCity(const cRZString& path, cRZAutoRefCount<cISC4RegionalCity>
         segment->SetPath(path);
         if (segment->Open(true, false)) {
             const std::uint32_t version = cityHooks_.readLoadSaveVersion ? cityHooks_.readLoadSaveVersion(segment) : 0;
-            if (version >= 0x3e && version <= 0x42) {
+            if (version >= sc4::kLoadSaveVersionOldest && version <= sc4::kLoadSaveVersionNewest) {   // SaveGame.h
                 cRZAutoRefCount<cRZString> pathCopy(new cRZString(path.ToChar()));
                 {
                     cRZAutoRefCount<cRZMessage2Standard> loading(new cRZMessage2Standard());
@@ -364,7 +365,7 @@ bool cSC4App::LoadCity(const cRZString& path, cRZAutoRefCount<cISC4RegionalCity>
                 // and every serialized object of the file, created through the serializer's factory. Only then is the
                 // application record read: the stream {0x49dd6f4c, 0x49dd6f4e, 1} must have record version 1, and the
                 // file's save version is handed to it as user data (stream vslot 0x98) so the serializer reads object ids
-                // 32-bit below save version 0x42. The hooks stand in for both steps in tests.
+                // 32-bit below save version 0x42 (the Mac 64-bit build's). The hooks stand in for both steps in tests.
                 const auto loadClassObjects = [&]() -> bool {
                     if (cityHooks_.loadClassObjects) return cityHooks_.loadClassObjects(segment, version);
                     sc4::cISC4DBSegment* isc4 = nullptr;
