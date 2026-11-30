@@ -461,6 +461,7 @@ int main() {
     CHECK(host.renderer->inits == 1 && host.effects->inits == 1);
     CHECK(Count(host.log, "terrainMap") == 1 && Count(host.log, "viewUtilities") == 1);
     CHECK(screen->Camera() != nullptr && screen->CameraControl() != nullptr && screen->TerrainMap() != nullptr);
+    CHECK(screen->CameraControl() && screen->CameraControl()->GetCustomMagnification() == 0.25f);   // Windows 0x007ad0bb
     CHECK(screen->TerrainMap()->CellCountX() == 3 * 0x10 && screen->TerrainMap()->CellCountZ() == 2 * 0x10);
 
     // --- QueryInterface: the base's extra iid is refused, the filter view is answered, the message target is not.

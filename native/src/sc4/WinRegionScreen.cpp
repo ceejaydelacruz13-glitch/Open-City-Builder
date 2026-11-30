@@ -571,6 +571,9 @@ void cSC4WinRegionScreen::InitApplicationServices() {   // @ 0x100238972 (PARTIA
     cameraControl_->Init(cS3DVector3{64.0f, 64.0f, 0.0f}, camera_);
     renderer_ = host ? host->CreateRenderer() : nullptr;
     if (renderer_) renderer_->Init(GetW(), GetH());
+    // Windows 0x007acc90 (0x007ad0bb): the region camera runs at a custom magnification of 0.25 (0x3e800000), set before
+    // the view utilities are assigned.
+    cameraControl_->SetCustomMagnification(0.25f);
     if (host) host->SetViewUtilities(renderer_);
     UpdateRendererPosition();
     if (host) {
