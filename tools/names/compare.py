@@ -166,16 +166,21 @@ def norm(cs):
             # a float's bit pattern is that float (only)
             f = data_float(struct.unpack('<f', struct.pack('<I', v))[0]) if v > 0xffff else None
             if f is not None:
-                out.add(('f', f))
+                if abs(f) not in TRIVIAL:
+                    out.add(('f', round(abs(f), 6)))
                 continue
-            # masks, complements and small negatives (24+ or 8 or fewer bits set) are not IDs
-            if v > 0xffff and not 8 < bin(v).count('1') < 24:
-                continue
+            # masks, complements and small negatives are not IDs: a contiguous run of ones (0x00ffff00), at most 3 bits
+            # set, or at most 3 bits clear (0xffffffdf)
+            if v > 0xffff:
+                ones, run = bin(v).count('1'), v >> ((v & -v).bit_length() - 1)
+                if ones <= 3 or ones >= 29 or run & (run + 1) == 0:
+                    continue
             out.add(('i', v))
         else:
-            if v in TRIVIAL:
+            # by magnitude: the port's minus sign is a separate token, Windows' is in the bits
+            if abs(v) in TRIVIAL:
                 continue
-            out.add(('f', round(v, 6)))
+            out.add(('f', round(abs(v), 6)))
     return out
 
 
@@ -249,7 +254,7 @@ for line in open(os.path.join(N, 'port-windows.tsv'), encoding='utf-8', errors='
         if x[0] == 'f':
             return float('%.5g' % x[1])
         v = struct.unpack('<f', struct.pack('<I', x[1]))[0]
-        return float('%.5g' % v) if math.isfinite(v) and 1e-6 < abs(v) < 1e9 else None
+        return float('%.5g' % abs(v)) if math.isfinite(v) and 1e-6 < abs(v) < 1e9 else None
     pf, wf = {f5(x) for x in p} - {None}, {f5(x) for x in w} - {None}
     pints = {x[1] for x in p if x[0] == 'i'}
     wo = {x for x in wo if f5(x) not in pf and not (x[0] == 'i' and any(x[1] + k in pints for k in (-3, -2, -1, 1, 2, 3)))}
