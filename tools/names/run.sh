@@ -22,3 +22,5 @@ bsim=()
   --win-shapes scratch/classes/shapes.tsv --win-classes scratch/classes/classes.tsv \
   --mac-feat re/names/mac/feat.tsv --mac-funcs re/names/mac/funcs.tsv --mac-vtables re/names/mac/vtables.tsv \
   --out re/names --truth-lib re/map/libraries.tsv --truth-known scratch/classes/known.tsv "${bsim[@]}"
+# then callee order (phase 6h step 4): the one unpaired call between two paired calls, on both sides
+python3 -I tools/names/callee_order.py
