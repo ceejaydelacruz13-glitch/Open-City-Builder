@@ -343,6 +343,7 @@ void ICityHost::ShutdownComponent(CityComponent, cIGZUnknown* object) {
 
 bool cSC4City::Init() {
     if (initialized_) return true;
+    host_->ListenToCheats(this);
     host_->RegisterCityCommands();
     CreateCityComponents();
     host_->OnCityInitialized();
@@ -362,6 +363,7 @@ bool cSC4City::Init() {
 
 bool cSC4City::Shutdown() {
     if (!initialized_) return true;
+    host_->StopListeningToCheats(this);
     host_->OnCityShuttingDown();
     for (CityComponent id : kShutdownOrder) {
         auto& slot = components_[static_cast<std::size_t>(id)];

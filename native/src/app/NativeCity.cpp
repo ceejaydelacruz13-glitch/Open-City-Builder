@@ -4,6 +4,9 @@
 #include <filesystem>
 // Loading a city file in the native application (see NativeCity.h). The factory and city host are the ones the city probe
 // (src/tools/city_probe.cpp) proved against the retail files.
+#include "app/NativeCheats.h"
+#include "gz/CheatCodeManager.h"
+#include "rz/cRZCmdLine.h"
 #include "app/NativeMiniMap.h"
 #include "app/NativeSimHosts.h"
 #include "app/NativeCitySystems.h"
@@ -74,6 +77,40 @@ void SaveObliteratedFlora(cIGZPersistDBSegment* segment) {
     if (sc4::cSC4FloraSimulator* flora = CityFloraSimulator(); flora && segment) flora->SaveObliterated(segment);
 }
 
+// The city's cheat listener (Windows cSC4City::Init 0x0045bd20 adds the city itself for every code): a typed rename cheat
+// hands its text to cSC4City::DoCheatCode.
+class CityCheatTarget final : public cIGZMessageTarget2 {
+public:
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid != sc4::kGZIID_cIGZMessageTarget2 && iid != 1) return false;
+        *out = static_cast<cIGZMessageTarget2*>(this);
+        return true;
+    }
+    std::uint32_t AddRef() override { return 1; }
+    std::uint32_t Release() override { return 1; }
+    bool DoMessage(cIGZMessage2* message) override {
+        if (!message || message->GetType() != kMessageCheatCodeTyped || !city) return true;
+        auto* standard = static_cast<cIGZMessage2Standard*>(message);
+        auto* text = static_cast<cIGZString*>(standard->GetVoid2());
+        const std::uint32_t id = static_cast<std::uint32_t>(standard->GetData1());
+        // Windows cSC4City::DoMessage (0x0045c1a0): the typed line split as a command line (cRZCmdLine), its second word
+        // the new name; a code typed without one does nothing
+        if (id != 0xea73fcc2 && id != 0xea73fcd8) return true;
+        const cRZCmdLine line(text ? text->ToChar() : "");
+        if (line.argc() <= 1) return true;
+        city->DoCheatCode(id, line.argv(1));
+        if (std::getenv("SC4_DEBUG")) {
+            cRZString name, mayor;
+            city->GetCityName(name);
+            city->GetMayorName(mayor);
+            std::printf("city cheat %08x \"%s\": city \"%s\" mayor \"%s\"\n", id, line.argv(1), name.ToChar(), mayor.ToChar());
+        }
+        return true;
+    }
+    sc4::cSC4City* city = nullptr;
+};
+CityCheatTarget g_cityCheats;
+
 struct CityHost final : sc4::ICityHost {
     std::uint32_t CreateCitySerialNumber() override { return sc4::SC4CreateCitySerialNumber(); }
     // RZ::LM() GetCurrentLanguage / GetCurrentCountry: the language and country a new city records as its original ones
@@ -88,6 +125,17 @@ struct CityHost final : sc4::ICityHost {
     // cSC4City::WriteRegionViewThumbnail: the pictures copied from the city's previous file, else rendered from the region view's
     // angle (SC4WriteCityRegionViewThumbnail), else the stock picture (SC4WriteDefaultCityRegionViewThumbnail)
     bool WriteRegionViewThumbnail(cIGZPersistDBSegment& segment) override { return native::WriteCityRegionViewThumbnail(segment); }
+    void ListenToCheats(sc4::cSC4City* city) override {
+        g_cityCheats.city = city;
+        AddGameCheatListener(static_cast<cIGZMessageTarget2*>(&g_cityCheats), 0);
+        RegisterGameCheat(0xea73fcc2, "WhereRUFrom");
+        RegisterGameCheat(0xea73fcd8, "HelloMyNameIs");
+    }
+    void StopListeningToCheats(sc4::cSC4City* city) override {
+        if (g_cityCheats.city != city) return;
+        RemoveGameCheatListener(static_cast<cIGZMessageTarget2*>(&g_cityCheats), 0);
+        g_cityCheats.city = nullptr;
+    }
     void WriteDefaultRegionViewThumbnail(cIGZPersistDBSegment& segment) override { native::WriteDefaultCityRegionViewThumbnail(segment); }
     cIGZPersistDBSegment* OpenSaveGame(const cIGZString& path) override { return sc4::SC4OpenSaveGame(path, false, true); }
     void CloseSaveGame(cIGZPersistDBSegment* segment) override { sc4::SC4CloseSaveGame(segment); }

@@ -119,6 +119,11 @@ public:
     virtual cIGZPersistDBSegment* OpenSaveGame(const cIGZString& /*path*/) { return nullptr; }
     virtual void CloseSaveGame(cIGZPersistDBSegment* /*segment*/) {}
     virtual bool FileExists(const cIGZString& /*path*/) { return false; }
+    // Windows cSC4City::Init (0x0045bd20): the city listens to every cheat code (spCCM vslot 0x1c, id 0) and registers
+    // "WhereRUFrom" (0xea73fcc2, rename the city) and "HelloMyNameIs" (0xea73fcd8, rename the mayor), which reach
+    // DoCheatCode; Shutdown stops listening.
+    virtual void ListenToCheats(class cSC4City* /*city*/) {}
+    virtual void StopListeningToCheats(class cSC4City* /*city*/) {}
 };
 
 class cSC4City final : public cISC4City, public cIGZSerializable {
