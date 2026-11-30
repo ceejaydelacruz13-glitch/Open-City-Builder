@@ -426,9 +426,9 @@ private:
     HELI_DATA* physics_ = nullptr;                // +0x3b0
     HELI_ENGINE* engine_ = nullptr;               // +0x3b8
     bool arrived_ = false;                        // +0x3c0
-    float playerYawRate_ = 0.0f;                  // +0x3c4
-    float playerPitchRate_ = 0.0f;                // +0x3c8
-    float playerRudderRate_ = 0.0f;               // +0x3cc
+    float playerYawRate_ = 20.0f;                 // +0x3c4
+    float playerPitchRate_ = 20.0f;               // +0x3c8
+    float playerRudderRate_ = 60.0f;              // +0x3cc
     float playerSlowScale_ = 0.0f;                // +0x3d0
     std::uint16_t callNumber_ = 0;                // +0x3d4
     std::uint16_t pad3d6_ = 0;                    // +0x3d6

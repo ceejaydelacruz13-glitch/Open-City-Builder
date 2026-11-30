@@ -294,9 +294,9 @@ cSC4Helicopter::cSC4Helicopter(IAutomatonHost* host, IAircraftHost* aircraftHost
     physics_ = nullptr;
     engine_ = nullptr;
     arrived_ = false;
-    playerYawRate_ = 0.0f;
-    playerPitchRate_ = 0.0f;
-    playerRudderRate_ = 0.0f;
+    playerYawRate_ = 20.0f;      // Windows 0x0053c6e0: 20 / 20 / 60 until the player-drive parameters are read
+    playerPitchRate_ = 20.0f;
+    playerRudderRate_ = 60.0f;
     playerSlowScale_ = 0.0f;
     callNumber_ = 0;
     pad3d6_ = 0;

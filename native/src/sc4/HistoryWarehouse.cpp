@@ -181,8 +181,7 @@ void cStatVecRange::ComputePearsonsCorrelation() {
 bool cSC4HistoryWarehouse::QueryInterface(std::uint32_t iid, void** out) {
     if (iid == 0xe4fda3d4) *out = static_cast<cIGZSerializable*>(this);
     else if (iid == 1 || iid == kGZIID_cISC4HistoryWarehouse) *out = static_cast<cISC4HistoryWarehouse*>(this);
-    else if (iid == 0x452294aa) *out = static_cast<cIGZMessageTarget2*>(this);
-    else return false;
+    else return false;   // Windows 0x00475660 answers these three only (not its message target, 0x452294aa)
     AddRef();
     return true;
 }

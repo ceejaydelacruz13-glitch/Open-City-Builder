@@ -704,11 +704,7 @@ void cSC4WinRegionScreen::LoadGUI() {   // @ 0x10023927a
             nsGZWinUtils::SetWindowVisible(self, 0x6bb92bca, panelsVisible_ && mapMode != 0, true);
         }
     }
-    RestoreSignposts();
-    if (cIGZWin* window = GetChildWindowFromIDRecursive(0x4a779a1a)) {
-        window->SetFlag(1, false);
-        window->SetFlag(2, false);
-    }
+    RestoreSignposts();   // Windows 0x007b0470 ends here: both web link buttons (0x4a779a09, 0x4a779a1a) stay as the layout has them
 }
 
 void cSC4WinRegionScreen::PutCitiesInView() {   // @ 0x100236398 (PARTIAL)

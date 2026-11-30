@@ -77,10 +77,12 @@ void SetSubBudgetWindowHost(ISubBudgetWindowHost* host) { g_host = host; }
 // i386 0x00269b7c: the total row's caption is set once.
 cSC4SubBudgetWindow::cSC4SubBudgetWindow() : totalCaption_(Text(0x8a5796d1)) {}
 
+// Windows 0x0077c4c0: the five counted members go last to first.
 cSC4SubBudgetWindow::~cSC4SubBudgetWindow() {
-    if (body_) body_->Release();
-    if (popup_) popup_->Release();
+    if (child_) child_->Release();
     if (popupInner_) popupInner_->Release();
+    if (popup_) popup_->Release();
+    if (body_) body_->Release();
     if (dialog_) dialog_->Release();
 }
 

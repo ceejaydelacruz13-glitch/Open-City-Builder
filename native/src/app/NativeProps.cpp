@@ -12,6 +12,7 @@
 #include "gz/GZCOMDirector.h"
 #include "gz/cGZPersistResourceManager.h"
 #include "gz/cIGZPersistResourceKeyList.h"
+#include "rz/cRZMessage2Standard.h"
 #include "rz/cRZRandom.h"
 #include "sc4/CommonIIDs.h"
 #include "sc4/Exemplar.h"
@@ -133,9 +134,19 @@ public:
         prop->AddRef();
         return prop->AsPropOccupant();
     }
-    // Message 0x896fdc70 (i386 PostPropExemplarDataUpdatedMessage 0x0012d4fc): nothing in the binary listens for it (the constant
-    // appears only in the post), so it is not posted natively.
-    void PostPropExemplarDataUpdated() override {}
+    // Windows 0x004a2730: message 0x896fdc70 with the manager as void 1 and as the unknown (here its message target), data 2 = 0.
+    // Nothing in the game listens for it (the constant appears only in the post).
+    void PostPropExemplarDataUpdated() override {
+        if (!SL::spMS2) return;
+        auto* message = new cRZMessage2Standard();
+        message->AddRef();
+        message->SetType(sc4::kMessagePropExemplarDataUpdated);
+        message->SetVoid1(g_propManagerTarget.manager);
+        message->SetIGZUnknown(&g_propManagerTarget);
+        message->SetData2(0);
+        SL::spMS2->MessagePost(message, false);
+        message->Release();
+    }
     void PositionToCityCell(float x, float z, int& cx, int& cz) override {
         if (cSC4City* city = HostCity()) city->PositionToCell(x, z, cx, cz);
         else { cx = static_cast<int>(x / 16.0f); cz = static_cast<int>(z / 16.0f); }

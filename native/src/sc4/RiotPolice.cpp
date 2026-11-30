@@ -16,8 +16,9 @@ constexpr std::uint32_t kRiotPoliceType = 0x29a5d1ec, kRiotPoliceGroup = 0x49a59
 constexpr std::uint32_t kSimCallForHelpResourceInstance[18] = {
     0x02301e00, 0x02301f00, 0x02302000, 0x02601e00, 0x02601f00, 0x02602000, 0x02401e00, 0x02401f00, 0x02402000,
     0x02701e00, 0x02701f00, 0x02702000, 0x02501e00, 0x02501f00, 0x02502000, 0x02801e00, 0x02801f00, 0x02802000};
-// 0x0084c268 and 0x0084c274: three entries each; index 3 is the word that follows the table in the original's data
-constexpr std::uint32_t kCompetenceSoundIDs[4] = {0x29de8fd6, 0xc9de8ee4, 0xc9de8ee4, 0x04600000};
+// Windows 0x00a9ae80: three entries, read without a bound; index 3 is the word that follows the table in the Windows
+// build's data (the bits of the float 1e-4).
+constexpr std::uint32_t kCompetenceSoundIDs[4] = {0x29de8fd6, 0xc9de8ee4, 0xc9de8ee4, 0x38d1b717};
 constexpr std::uint32_t kRiotPoliceModelResourceInstance[4] = {0x04600000, 0x04600000, 0x07300000, 0x80000000};
 constexpr float kOrientationEpsilon = 1.0e-5f;       // cSC4TrafficAutomaton::kfAutomatonOrientationEpsilon
 constexpr float kMaxStoplightDistance = 1.0f;        // cSC4TrafficAutomaton::kfMaxStoplightDistance (0x00a706d8)

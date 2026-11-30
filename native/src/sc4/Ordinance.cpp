@@ -206,9 +206,10 @@ bool cSC4OrdinanceSimple::Read(cIGZIStream& stream) {
 cSC4OrdinanceSimulator::~cSC4OrdinanceSimulator() = default;
 
 bool cSC4OrdinanceSimulator::QueryInterface(std::uint32_t iid, void** out) {
-    if (iid == 1 || iid == kSimulatorTypeOrdinance || iid == kGZCLSID_cSC4OrdinanceSimulator) {
-        *out = static_cast<cIGZSerializable*>(this);
-    } else if (iid == 0xe4fda3d4 || iid == 0x452294aa) {
+    // Windows 0x0080d340 answers 1 / 0x41193c3a, the serializable (0xe4fda3d4) and its message target (0x452294aa). This
+    // class is no message target (the host's adapter receives the messages for it), so that id is not answered here;
+    // the class id is the port's own lookup key (the host's Component<>).
+    if (iid == 1 || iid == kSimulatorTypeOrdinance || iid == kGZCLSID_cSC4OrdinanceSimulator || iid == 0xe4fda3d4) {
         *out = static_cast<cIGZSerializable*>(this);
     } else {
         return false;

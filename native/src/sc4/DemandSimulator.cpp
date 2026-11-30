@@ -1418,7 +1418,7 @@ bool cSC4DemandSimulator::Read(cIGZIStream& stream) {
         auto* demand = new cSC4Demand(this);
         if (references) {
             void* raw = nullptr;
-            if (!SC4ReadGZSerializable(stream, kGZIID_cIGZSerializable, &raw, true)) {
+            if (!SC4ReadGZSerializable(stream, kGZIID_cIGZSerializable, &raw, false)) {
                 delete demand;
                 return false;
             }

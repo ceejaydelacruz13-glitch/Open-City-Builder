@@ -74,7 +74,10 @@ constexpr int kSignpostTickChannel = 0x80;                       // SL::ATM() no
 // sVF_V3F_T2F (0x14 bytes) for the textured ones.
 struct SignVertexC4B {
     float x = 0, y = 0, z = 0;                  // +0
-    std::uint32_t color = 0xffffffffu;          // +0xc 0xAARRGGBB
+    // +0xc: the driver reads the four bytes as red, green, blue, alpha. The board's word 0xffbeac90 is therefore red 0x90,
+    // green 0xac, blue 0xbe. Windows shows the same colour: its driver takes one 0xAARRGGBB word per vertex and
+    // 0x005f5fb0 writes this table's bytes swapped into it (0xff90acbe).
+    std::uint32_t color = 0xffffffffu;
 };
 struct SignVertexT2F {
     float x = 0, y = 0, z = 0;                  // +0
@@ -156,7 +159,7 @@ void SetSignpostHost(ISignpostHost* host);
 
 // kScaleByZoom @ 0x100a29430: the sign's size table, indexed by the view's zoom level (0..4).
 extern const float kSignpostScaleByZoom[5];
-// The board's vertex colours @ 0x100a2941c, indexed by the model's properties bit 0 (dynamic): 0xAARRGGBB.
+// The board's vertex colours @ 0x100a2941c, indexed by the model's properties bit 0 (dynamic): the bytes red, green, blue, alpha in memory.
 extern const std::uint32_t kSignpostBoardColors[2];
 
 // ---- the occupant -------------------------------------------------------------------------------------------
