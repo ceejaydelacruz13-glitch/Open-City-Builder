@@ -176,6 +176,9 @@ public:
     virtual void SetShouldUseWaterAltitude(bool on) = 0;                        // 0x10077c2be
     virtual void SetShouldUseNetworkAltitude(bool on) = 0;                      // 0x10077c2c8
     virtual void ClearMarkedCells() = 0;                                        // 0x10077c496
+    // Windows 0x007dc2f0: a second colour for the cells' hidden parts: after the ordinary pass the cells are drawn once
+    // more where they lie behind what is already drawn (depth function 4, additive), unless kPreferOpaque is set.
+    virtual void SetCellColorDepthInvert(const float /*rgba*/[4]) {}
     virtual void AddMarkedCells(const std::vector<WinMapCell>& cells) = 0;      // 0x1003537f0
     // SetMarkedCells<SC4Point<int>> (i386 0x0069108c): clear, then add.
     virtual void SetMarkedCells(const std::vector<WinMapCell>& cells) { ClearMarkedCells(); AddMarkedCells(cells); }

@@ -4,7 +4,7 @@
 // In the network-altitude mode (SetShouldUseNetworkAltitude) a city cell takes the altitude of its network piece (the
 // occupant manager's first occupant through a cSC4NetworkOccupantFilter(0x1f4f)) at each corner, 15.5 higher for the raised
 // types (flags 0x304); a piece with flag 0x100000 and no active edges leaves its cell out. The depth-inverted second pass
-// (SetCellColorDepthInvert) has no caller natively.
+// (SetCellColorDepthInvert) is the bulldozer's: its cells show through buildings in a second colour.
 #include <cstdlib>
 #include <cstdio>
 #include <cmath>
@@ -98,19 +98,15 @@ public:
     void ClearMarkedCells() override { cells_.clear(); }
     void AddMarkedCells(const std::vector<WinMapCell>& cells) override { cells_.insert(cells_.end(), cells.begin(), cells.end()); }
     void SetCellColors(const std::vector<std::uint32_t>& colors) override { colors_ = colors; }
-    // 0x0051b182: ColorToColorARGB8 (i386 0x0067fedc) rounds each channel to 1/256 by adding 49152 (0x47400000) and maps 256
-    // to 255; the bytes are R, G, B, A.
+    // 0x0051b182
     void SetCellColor(const float rgba[4]) override {
-        std::uint32_t color = 0;
-        for (int k = 0; k < 4; ++k) {
-            const float shifted = rgba[k] + 49152.0f;
-            std::int32_t bits = 0;
-            std::memcpy(&bits, &shifted, sizeof bits);
-            const std::int32_t n = bits - 0x47400000;
-            color |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(n - (n >> 8))) << (8 * k);
-        }
-        cellColor_ = color;
+        cellColor_ = PackColor(rgba);
         colors_.clear();
+    }
+    // Windows 0x007dc2f0
+    void SetCellColorDepthInvert(const float rgba[4]) override {
+        depthInvert_ = true;
+        depthInvertColor_ = PackColor(rgba);
     }
     void AddMarkedCell(int x, int z) override { cells_.push_back({x, z}); }
     // 0x0051a48c: the cell size and its inverse (the original divides 1.0 by it).
@@ -142,10 +138,32 @@ public:
         const cS3DTransform identity;   // MakeIdentity
         context.SetModelTransform(identity);
         DrawCells(context, single);
+        // Windows 0x007dca9d: the hidden parts in the second colour, unless render property kPreferOpaque (33) is set
+        constexpr std::uint32_t kPreferOpaque = 33;
+        if (depthInvert_ && !context.RenderBool(kPreferOpaque)) {
+            context.EnableDepthTestFlag(true);
+            context.SetDepthFunc(4);
+            context.EnableBlendStateFlag(true);
+            context.SetBlendFunc(1, 1);
+            DrawCells(context, &depthInvertColor_);
+        }
         context.SetDepthOffset(depthOffset);
     }
 
 private:
+    // ColorToColorARGB8 (i386 0x0067fedc) rounds each channel to 1/256 by adding 49152 (0x47400000) and maps 256 to 255;
+    // the bytes are R, G, B, A, the order this build's driver reads a vertex colour in.
+    static std::uint32_t PackColor(const float rgba[4]) {
+        std::uint32_t color = 0;
+        for (int k = 0; k < 4; ++k) {
+            const float shifted = rgba[k] + 49152.0f;
+            std::int32_t bits = 0;
+            std::memcpy(&bits, &shifted, sizeof bits);
+            const std::int32_t n = bits - 0x47400000;
+            color |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(n - (n >> 8))) << (8 * k);
+        }
+        return color;
+    }
     float Altitude(const cSTETerrain& terrain, std::int32_t index) const {
         float y = terrain.GetAltitude(index);
         if (useWater_) {
@@ -241,6 +259,8 @@ private:
     std::uint32_t cellColor_ = 0x80c000c0u;   // +0x2c
     std::vector<std::uint32_t> colors_;  // +0x30
     cSC4PackedRenderState state_;        // +0x3c
+    bool depthInvert_ = false;           // +0x44
+    std::uint32_t depthInvertColor_ = 0; // +0x48
     cSC4NetworkOccupantFilter* filter_ = nullptr;   // +0x4c (counted)
 };
 

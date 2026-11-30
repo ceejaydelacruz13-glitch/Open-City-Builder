@@ -50,7 +50,9 @@ bool cSC4ViewInputControlDemolish::Init() {
     if (initialized_) return true;
     id_ = kDemolishToolId;
     cursorId_ = kDemolishToolCursor;
-    return cSC4ViewInputControl::Init();
+    cSC4ViewInputControl::Init();
+    if (g_host) g_host->CreateMarkedCells();
+    return true;   // Windows 0x004b8ab0 answers true whatever the base said
 }
 
 // 0x002e3724: the input ends, the selection and the marked cells go, the held services are released, the cost indicator clears.
@@ -59,6 +61,7 @@ bool cSC4ViewInputControlDemolish::Shutdown() {
     EndInput();
     ClearSelectedRegion();
     if (g_host) g_host->ClearMarkedCells();
+    if (g_host) g_host->DestroyMarkedCells();
     SetPicked(nullptr);
     SetHighlighted(nullptr);
     if (g_host) g_host->ClearCostIndicator(false);

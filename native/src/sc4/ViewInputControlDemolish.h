@@ -52,6 +52,12 @@ public:
     // The marked-cell view (SC4MarkedCellView, layer 5 priority 1000): the region in the cell colour, or nothing.
     virtual void MarkCells(const DemolitionRegion& region, bool valid) = 0;
     virtual void ClearMarkedCells() = 0;
+    // Windows 0x004b8ab0 (Init, once): the marked-cell view is made (depth tested, 16 m cells, on the water where the
+    // terrain shows its water), handed to the renderer (list 5, priority 1000), the four colours are taken from the draw
+    // context's highlight colours (5 / 6 for the hidden parts, 9 / 10 for the cells) and the terrain view stops moving
+    // its cell cursor. Windows 0x004b8f30 (Shutdown): the view leaves the renderer and is released.
+    virtual void CreateMarkedCells() {}
+    virtual void DestroyMarkedCells() {}
 };
 IDemolishToolHost* DemolishToolHost();
 void SetDemolishToolHost(IDemolishToolHost* host);
