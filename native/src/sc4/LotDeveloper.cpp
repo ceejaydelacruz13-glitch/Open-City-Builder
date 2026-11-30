@@ -775,7 +775,9 @@ float cSC4LotDeveloper::GetAreaAltitudeRange(const LotCellRect& area, bool inclu
     return hi - lo;
 }
 
-// "Slope" is the horizontal distance (in vertex units) between the lowest and the highest vertex found.
+// Windows 0x006c5dc0: the height difference between the lowest and the highest vertex over their horizontal distance (in
+// vertex units), the distance scaled first: over 6 by 0.25, then over 5 by 0.3; up to 4 it is used as is (over 3 times
+// 0.4), beyond 4 times 0.35. Zero when the two are the same vertex. (The Mac build answered only the distance.)
 float cSC4LotDeveloper::GetAreaSlope(const LotCellRect& area, bool includeWater) const {
     float lo = FLT_MAX, hi = -FLT_MAX;
     float loPos[2] = {}, hiPos[2] = {};
@@ -794,8 +796,17 @@ float cSC4LotDeveloper::GetAreaSlope(const LotCellRect& area, bool includeWater)
             }
         }
     }
-    const float dx = hiPos[0] - loPos[0], dz = hiPos[1] - loPos[1];
-    return std::sqrt(dz * dz + dx * dx);
+    const double dx = static_cast<double>(hiPos[0]) - loPos[0], dz = static_cast<double>(hiPos[1]) - loPos[1];
+    double distance = std::sqrt(dx * dx + dz * dz);   // 0x005d76a0
+    if (distance == 0.0) return 0.0f;
+    if (6.0 < distance) distance *= 0.25f;
+    if (5.0 < distance) distance *= 0.3f;
+    const double rise = static_cast<double>(hi) - lo;
+    if (distance <= 4.0) {
+        if (3.0 < distance) distance *= 0.4f;
+        return static_cast<float>(rise / distance);
+    }
+    return static_cast<float>(rise / (distance * 0.35f));
 }
 
 std::int64_t cSC4LotDeveloper::GetLotDevelopmentCost(const LotCellRect& area) const {

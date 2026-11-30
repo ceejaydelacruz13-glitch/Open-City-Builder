@@ -111,8 +111,9 @@ int main() {
     CHECK(dev.IsAreaFlat(area, false));
     const float avg = dev.GetAverageAreaAltitude(area, false);
     CHECK(std::fabs(avg - (4.0f + 20.0f + 7 * 10.0f + 0.0f + 0.0f) / 9.0f) < 1e-3f || avg > 0);
-    // slope: distance between the lowest vertex (3,2) and highest vertex (4,5)
-    CHECK(std::fabs(dev.GetAreaSlope(area, false) - std::sqrt(1.0f + 9.0f)) < 1e-5f);
+    // slope (Windows 0x006c5dc0): the rise 16 between the lowest vertex (3,2) and the highest (4,5) over their distance
+    // sqrt(10) = 3.16, which is over 3 and so scaled by 0.4
+    CHECK(std::fabs(dev.GetAreaSlope(area, false) - 16.0f / static_cast<float>(std::sqrt(10.0) * 0.4f)) < 1e-4f);
     // metre rectangle sampling covers edges and interior
     LotMetreRect m{40, 40, 100, 100};
     host.heights[4 * Host::kRow + 6] = 99.0f;      // (x=96..111, z=64..79) is inside the rectangle
@@ -152,10 +153,13 @@ int main() {
     CHECK(dev2.Tunables().flatTolerance == 1.5f && dev2.Tunables().ratioA == 0.1f && dev2.Tunables().ratioC == 0.3f);
     // the foundation types default to 0x890b7312 when the exemplar names none (Windows constructor 0x006c8650)
     CHECK(dev2.Tunables().lotFoundationType == 0x890b7312u && dev2.Tunables().buildingFoundationType == 0x890b7312u);
-    // with water the lowest vertex is (3,3) and the highest (4,5): slope sqrt(5)
+    // with water the lowest vertex is (3,3) and the highest (4,5): the rise over the distance sqrt(5) (under 3: unscaled)
     host.heights[3 * Host::kRow + 3] = 10.0f;
+    const float slope = dev2.GetAreaSlope(area, true);
+    CHECK(std::fabs(slope - dev2.GetAreaAltitudeRange(area, true) / std::sqrt(5.0f)) < 1e-4f);
+    const float perCell = slope * 0.0625f < 4.0f ? 100.0f + 400.0f * (slope * 0.0625f) / 4.0f : 500.0f;
     const std::int64_t cost = dev2.GetLotDevelopmentCost(area);
-    CHECK(cost == static_cast<std::int64_t>(4.0f * 2.0f * (100.0f + 400.0f * (std::sqrt(5.0f) * 0.0625f) / 4.0f)));
+    CHECK(cost == static_cast<std::int64_t>(4.0f * 2.0f * perCell));
     cSC4LotDeveloper dev3(&host);
     dev3.ReadSimulatorTunableValues(nullptr);
     CHECK(dev3.Tunables().ratioB == 0.4f);
