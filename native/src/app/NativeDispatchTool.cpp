@@ -8,6 +8,7 @@
 
 #include "sc4/DrawContext.h"
 #include "sc4/Render3D.h"
+#include "app/NativeRenderProperties.h"
 #include "app/NativeAnimationTicks.h"
 #include "app/NativeCity.h"
 #include "app/NativeCityView.h"
@@ -115,7 +116,7 @@ public:
         x = v ? v->ViewDirection().x : 0.0f;
         z = v ? v->ViewDirection().z : 1.0f;
     }
-    bool OccupantDrawSuppressed() override { return false; }
+    bool OccupantDrawSuppressed() override { return RenderBool(kRenderSnapshot); }   // Windows 0x005f2830: no pylon in a snapshot frame
     bool CreateBuffer(cIGZBuffer** out) override { return NativeCallNumberCreateBuffer(out); }
     IPylonFont* CallNumberFont() override { return NativeCallNumberFont(); }
     bool UploadTexture(cIGZBuffer* buffer, std::uint32_t& handle) override { return NativeCallNumberUpload(buffer, handle); }
