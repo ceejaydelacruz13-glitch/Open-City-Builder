@@ -942,12 +942,16 @@ struct LoadingPresenter final : native::LoadingScreenPresenter {
 } gLoadingPresenter;
 
 // cRZKeyboard's key state (the original asks the system by Windows virtual-key code: GetAsyncKeyState / GetKeyState): SDL's
-// keyboard answers for the modifiers, letters, digits, function keys, arrows and editing keys; the toggle state is the lock
+// keyboard answers for the modifiers, letters, digits, function keys, arrows and editing keys, the window's button mask for
+// the mouse buttons; the toggle state is the lock
 // keys'. Bit 15 is "down now", bit 0 "toggled on", as the system calls answer.
 std::int16_t AsyncKeyState(std::uint32_t vk) {
     const SDL_Keymod mod = SDL_GetModState();
     bool down = false;
-    if (vk == 0x10) down = (mod & SDL_KMOD_SHIFT) != 0;
+    if (vk == 0x01) down = (gButtons & SDL_BUTTON_LMASK) != 0;        // VK_LBUTTON / VK_RBUTTON / VK_MBUTTON: the mouse buttons
+    else if (vk == 0x02) down = (gButtons & SDL_BUTTON_RMASK) != 0;
+    else if (vk == 0x04) down = (gButtons & SDL_BUTTON_MMASK) != 0;
+    else if (vk == 0x10) down = (mod & SDL_KMOD_SHIFT) != 0;
     else if (vk == 0x11) down = (mod & SDL_KMOD_CTRL) != 0;
     else if (vk == 0x12) down = (mod & SDL_KMOD_ALT) != 0;
     else {

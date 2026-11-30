@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "rz/cRZKeyboard.h"
 #include "sc4/NetworkTool.h"
 #include "sc4/NetworkToolUI.h"
 
@@ -155,7 +156,11 @@ bool cSC4ViewInputControlNetworkTool::DoMessage(cIGZMessage2* message) {
         next = static_cast<cSC4ViewInputControl*>(static_cast<cIGZMessage2Standard*>(standard)->GetVoid2());
         static_cast<cIGZMessage2Standard*>(standard)->Release();
     }
-    if (next && next != this && next->GetID() != kCityScrollControlId) {
+    if (next == this) {
+        // Windows 0x00662010: the control is current again (the scroll control had taken over in the middle of a drag) and
+        // the mouse button is still held: the drag goes on, so the mouse capture comes back.
+        if (mouseDown_ && cRZKeyboard::IsKeyDownNowStatic(1)) SetCapture();   // GetAsyncKeyState(VK_LBUTTON)
+    } else if (next && next->GetID() != kCityScrollControlId) {
         if (ui_) ui_->CancelInput();
         OnMouseExit();
         mouseDown_ = false;
