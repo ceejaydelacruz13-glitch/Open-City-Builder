@@ -1175,12 +1175,14 @@ bool cSC4LotDeveloper::ClearLotBuildings(cSC4Lot* lot, std::uint32_t state, bool
     return true;
 }
 
-// Slot 12 (i386 0x000f1b84): the flora of a lot with flag 1, the lot's props, its network connection nodes and its buildings
-// (state 5, foundations too).
+// Slot 12 (Windows 0x006cc1d0): the flora of a lot with flag 1, the lot's props, the zot the lot shows (its props just went:
+// an existing zot property is set to 0, none is made), its network connection nodes and its buildings (state 5, foundations too).
 bool cSC4LotDeveloper::StartDemolishLot(cSC4Lot* lot) {
     if (!lot || !g_construction) return false;
     if (lot->GetFlags() & 1) g_construction->RemoveLotFlora(lot);                   // lot vslot 0x30
     g_construction->RemoveLotProps(lot);
+    if (lot->Properties().HasProperty(kLotPropZot))
+        cSCPropertyHelp::SetPropertyValue(&lot->Properties(), kLotPropZot, static_cast<std::uint32_t>(0));
     RemoveNetworkConnectionNodes(lot);
     return ClearLotBuildings(lot, 5, true, 0);
 }

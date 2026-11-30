@@ -285,6 +285,27 @@ int main() {
         lot->Release();
     }
 
+    {   // StartDemolishLot (Windows 0x006cc1d0): the lot's props go in one sweep, so an existing zot property is set to 0 before
+        // the buildings are cleared (no second removal by zot); a lot without the property does not get one
+        for (bool hasZot : {true, false}) {
+            auto* lot = new cSC4Lot(26, 26, 1, 1, 0);
+            lot->AddRef();
+            lot->Init();
+            lot->SetState(3, 0, 0);
+            if (hasZot) cSCPropertyHelp::SetPropertyValue(&lot->Properties(), kLotPropZot, static_cast<std::uint32_t>(4));
+            construction.buildings.clear();
+            daily.zotsRemoved.clear();
+            dev.StartDemolishLot(lot);
+            CHECK(lot->GetState() == 5);
+            CHECK(daily.zotsRemoved.empty());
+            CHECK(lot->Properties().HasProperty(kLotPropZot) == hasZot);
+            std::uint32_t zot = 99;
+            if (hasZot) CHECK(cSCPropertyHelp::GetPropertyValue(&lot->Properties(), kLotPropZot, zot) && zot == 0);
+            lot->Shutdown();
+            lot->Release();
+        }
+    }
+
     {   // StartConstruction (i386 0x000f48d0) removes the road zot (6) first: the notification (data1 2) goes out when the lot has a
         // zot property, and only zot 6 is taken down
         for (std::uint32_t shown : {6u, 4u}) {
