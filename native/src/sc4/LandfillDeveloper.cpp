@@ -544,7 +544,7 @@ float cSC4LandfillDeveloper::GetAltitudeVariance(const LandfillRect& rect, float
         for (int z = rect.z0; z <= rect.z1; ++z) {
             if (city_) city_->CellToWorld(x, z, wx, wz);
             float altitude = terrain_ ? terrain_->GetAltitude(wx, wz) : 0.0f;
-            if (altitude < seaLevel) altitude = seaLevel + 1.0f;
+            if (altitude <= seaLevel) altitude = seaLevel + 1.0f;   // Windows 0x006b8e69: at or below the sea (TEST AH,0x41 / JP)
             if (minimum > altitude) {
                 minimum = altitude;
             } else if (maximum < altitude) {
