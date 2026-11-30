@@ -177,8 +177,8 @@ private:
     bool zoomingEnabled_ = true;       // +0x188
     bool scrollingEnabled_ = true;     // +0x189
     bool fitImageInView_ = false;      // +0x18a
-    float zoomMin_ = 0.25f;            // +0x18c
-    float zoomMax_ = 4.0f;             // +0x190
+    float zoomMin_ = 0.125f;           // +0x18c (Windows ctor 0x007c0120: 0.125; the Mac build had 0.25)
+    float zoomMax_ = 16.0f;            // +0x190 (Windows: 16; the Mac build had 4)
     Alignment alignment_ = kAlignTopLeft;   // +0x198 (the 4 bytes at +0x194 stay unused)
     float zoom_ = 1.0f;                // +0x19c
     cRZRect imageDest_;                // +0x1a0

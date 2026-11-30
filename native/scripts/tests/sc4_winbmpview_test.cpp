@@ -121,7 +121,7 @@ int main() {
     Host host;
     auto* view = NewView(mgr, 64, 32);
     view->SetFillColorRGB(0x336699);
-    CHECK(view->Zoom() == 1.0f && view->ZoomMin() == 0.25f && view->ZoomMax() == 4.0f);
+    CHECK(view->Zoom() == 1.0f && view->ZoomMin() == 0.125f && view->ZoomMax() == 16.0f);   // Windows ctor 0x007c0120
     CHECK(view->ZoomingEnabled() && view->ScrollingEnabled() && !view->ShouldFitImageInView());
     CHECK(view->MinMsPerScroll() == 0x14 && view->GetAlignment() == cIWinBMPView::kAlignTopLeft);
     CHECK(SameRect(view->ImageDest(), 0, 0, 0, 0));
@@ -155,11 +155,11 @@ int main() {
     view->SetOrigin(0, 0);
     CHECK(SameRect(view->ImageDest(), 0, 0, 200, 100));
     view->SetZoom(100.0f);
-    CHECK(view->Zoom() == 4.0f);
+    CHECK(view->Zoom() == 16.0f);
     view->SetZoom(0.1f);
-    CHECK(view->Zoom() == 0.25f);
+    CHECK(view->Zoom() == 0.125f);
     view->SetOrigin(0, 0);
-    CHECK(SameRect(view->ImageDest(), 0, 0, 25, 12));   // 50 * 0.25 = 12.5 truncated
+    CHECK(SameRect(view->ImageDest(), 0, 0, 12, 6));   // 100 * 0.125 = 12.5 and 50 * 0.125 = 6.25 truncated
     view->SetZoomRangeMinMax(0.5f, 3.0f);
     CHECK(view->ZoomMin() == 0.5f && view->ZoomMax() == 3.0f);
     view->SetZoom(10.0f);
