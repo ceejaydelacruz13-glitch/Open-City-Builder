@@ -215,6 +215,10 @@ public:
     std::vector<cAdviceInfo>& MutableAdvices() { return advices_; }
     const std::multimap<int, int>& EventAdvices() const { return eventAdvices_; }
     void EraseEventAdvice(int eventId) { eventAdvices_.erase(eventId); }
+    // cSC4AdvisorUtility::simulate_day_events (Windows 0x00422b40) walks and pops the queue itself and adds the advices it
+    // clones per neighbor deal to the event map.
+    EventList& MutableEvents() { return events_; }
+    void AddEventAdvice(int eventId, int index) { eventAdvices_.emplace(eventId, index); }
 
 private:
     int tableRow_ = 0;              // +0x28

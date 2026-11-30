@@ -1,4 +1,6 @@
 #include "sc4/AdvisorConcrete.h"
+#include "sc4/NeighborDeal.h"
+#include "sc4/AdviceNeighborDeal.h"
 
 #include <cstddef>
 
@@ -374,11 +376,103 @@ bool cSC4AdvisorUtility::DoMessage(cIGZMessage2* message) {
     return cSC4AdvisorBase::DoMessage(message);
 }
 
+// Windows 0x00422b40. Every queued event activates the advices the event map lists for it, front to back, as the base walk
+// does, with two differences:
+//  * an advice already current gets the new subject first and keeps it only when its trigger holds (else the old one
+//    returns); a new advice is triggered before it gets the subject;
+//  * the four neighbor-deal events (0x4a383049, 0xaa383052, 0x3a383059, 0x0a383053) go to one advice per deal: the advice
+//    whose deal type (advice iid 0xea3848ba, slot 0x7c) is the deal's type (subject object, iid 0x773fef1, slot 0x20).
+//    A free advice of that type takes the deal; one already showing the same deal is refreshed; when every advice of
+//    the type shows another deal, the last of them is cloned and the clone joins the advisor for this deal.
 void cSC4AdvisorUtility::simulate_day_events() {
-    // see ADVISOR-CONCRETE-2: the utility event walk matches each queued event's subject against the advice list and
-    // the event-advice map, creating location-bearing subjects for the utility advices. Unrecovered: the advice
-    // QueryInterface / subject clone / advice trigger plumbing. The base event walk still runs for the other advices.
-    cSC4Advisor::simulate_day_events();
+    EventList& events = MutableEvents();
+    std::vector<cAdviceInfo>& advices = MutableAdvices();
+    AdviceMap& current = MutableCurrentAdvices();
+    int remaining = static_cast<int>(events.size());
+    while (remaining != 0) {
+        --remaining;
+        if (events.empty()) break;
+        const int eventId = events.front().first;
+        cISC4AdviceSubject* subject = events.front().second.get();
+        const bool dealEvent = eventId == 0x4a383049 || eventId == static_cast<int>(0xaa383052u) || eventId == 0x3a383059 ||
+                               eventId == 0x0a383053;
+        bool matched = false;
+        AdviceRef pattern;   // the advice to clone for a deal no advice shows yet
+        std::vector<int> indices;
+        const auto range = EventAdvices().equal_range(eventId);
+        for (auto it = range.first; it != range.second; ++it) indices.push_back(it->second);
+        for (const int index : indices) {
+            cAdviceInfo& info = advices[static_cast<std::size_t>(index)];
+            cISC4Advice* advice = info.advice.get();
+            if (!advice) continue;
+            if (!dealEvent) {
+                if (!advice->CheckFlags(kAdviceFlagCurrent)) {
+                    info.lastMonth = Month();
+                    if (advice->GetTrigger()) {
+                        current[info.advice] = index;
+                        advice->SetEventSubject(subject);
+                        on_advice_activation(info);
+                    }
+                } else {
+                    cRZAutoRefCount<cISC4AdviceSubject> previous(advice->GetEventSubject());
+                    advice->SetFlags(kAdviceFlagTextDirty, true);
+                    advice->SetEventSubject(subject);
+                    if (!advice->GetTrigger()) advice->SetEventSubject(previous.get());
+                }
+                continue;
+            }
+            if (matched || !subject || !subject->GetObjectA()) continue;
+            void* raw = nullptr;
+            if (!advice->QueryInterface(kGZIID_cISC4AdviceNeighborDeal, &raw) || !raw) continue;
+            auto* dealAdvice = dynamic_cast<cSC4AdviceNeghborDeal*>(static_cast<cISC4Advice*>(raw));
+            static_cast<cISC4Advice*>(raw)->Release();
+            void* dealRaw = nullptr;
+            if (!dealAdvice || !subject->GetObjectA()->QueryInterface(kGZIID_cISC4NeighborDeal, &dealRaw) || !dealRaw) continue;
+            auto* deal = static_cast<cISC4NeighborDeal*>(dealRaw);
+            const bool sameType = static_cast<int>(deal->GetType()) == dealAdvice->GetDealType();
+            deal->Release();
+            if (!sameType) continue;
+            if (!advice->CheckFlags(kAdviceFlagCurrent)) {
+                info.lastMonth = Month();
+                if (advice->GetTrigger()) {
+                    info.lastMonth = Month();
+                    current[info.advice] = index;
+                    advice->SetEventSubject(subject);
+                    on_advice_activation(info);
+                }
+                matched = true;
+                continue;
+            }
+            cISC4AdviceSubject* shown = advice->GetEventSubject();
+            if (shown && subject->GetObjectA() == shown->GetObjectA()) {
+                advice->SetFlags(kAdviceFlagTextDirty, true);
+                advice->SetEventSubject(subject);
+                matched = true;
+                continue;
+            }
+            pattern = info.advice;
+        }
+        if (dealEvent && !matched && pattern) {
+            cISC4Advice* clone = nullptr;
+            if (pattern->Clone(&clone) && clone) {
+                void* raw = nullptr;
+                if (clone->GetTrigger() && clone->QueryInterface(kGZIID_cISC4AdviceNeighborDeal, &raw) && raw) {
+                    static_cast<cISC4Advice*>(raw)->Release();
+                    advices.push_back(cAdviceInfo{});
+                    const int index = static_cast<int>(advices.size()) - 1;
+                    AddEventAdvice(clone->GetEventID(), index);
+                    cAdviceInfo& info = advices.back();
+                    info.advice = AdviceRef(clone);
+                    info.lastMonth = Month();
+                    current[info.advice] = index;
+                    clone->SetEventSubject(subject);
+                    on_advice_activation(info);
+                }
+                clone->Release();
+            }
+        }
+        events.pop_front();
+    }
 }
 
 void cSC4AdvisorUtility::update_variables() {
