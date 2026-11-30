@@ -20,6 +20,7 @@
 
 #include "fake_winmgr2.h"
 #include "sc4/WinRegionScreen.h"
+#include "sc4/WinRegion3DView.h"
 
 // The import city confirmation (sc4/SC4UI.cpp, not linked here): answered "no", so a replace is never confirmed.
 namespace nSC4UI {
@@ -482,6 +483,9 @@ int main() {
     auto* clouds = screen->Clouds();
     auto* scroll = screen->Scroll();
     CHECK(view != nullptr && clouds != nullptr && scroll != nullptr && screen->Backdrop() != nullptr);
+    // The backdrop is the region's 3D view, hidden (Windows 0x007b1ac1: SetFlag(1, false) and nothing shows it again).
+    CHECK(dynamic_cast<sc4::cSC4WinRegion3DView*>(screen->Backdrop()) != nullptr);
+    CHECK(screen->Backdrop() && !screen->Backdrop()->IsVisible());
     CHECK(view->window->GetParentWin() == screen);
     CHECK(view->window->GetW() == 640 && view->window->GetH() == 480);
     CHECK(view->window->GetFlag(kWinVisible));

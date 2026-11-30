@@ -1,4 +1,5 @@
 #include "sc4/WinRegionScreen.h"
+#include "sc4/WinRegion3DView.h"
 #include "platform/Unwired.h"
 #include "sc4/SLString.h"
 #include "sc4/RegionDialogs.h"
@@ -365,9 +366,11 @@ bool cSC4WinRegionScreen::Init() {   // @ 0x100237bf2 (PARTIAL)
         }
         InitApplicationServices();
 
-        // The backdrop at +0x170: a plain window behind everything (0x100237e16..0x100237ebf).
+        // The backdrop at +0x170 (0x100237e16..0x100237ebf; Windows 0x007b1ac1..0x007b1bb5): the region's 3D view
+        // (cSC4WinRegion3DView, vtable 0x00ab8f50), behind everything and hidden. Nothing in the Windows build shows it, so the
+        // region renderer's effects (region_airport's planes) are never drawn in retail.
         {
-            auto* backdrop = new cGZWin(GetWindowManager());
+            cGZWin* backdrop = new cSC4WinRegion3DView(GetWindowManager());
             backdrop->AddRef();
             backdrop_ = backdrop;
             backdrop->SetArea(0, 0, GetW(), GetH());
