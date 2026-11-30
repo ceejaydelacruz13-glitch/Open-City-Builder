@@ -721,6 +721,7 @@ bool cSC4TrafficSimulator::ReadSimulatorTunableValues(const cISCPropertyHolder* 
     t.railAccidentChance = 1.0f;
     H::GetPropertyValue(exemplar, 0x0bd86fd5, t.railAccidentChance);
     H::GetPropertyValue(exemplar, 0x8c3caef5, t.value_f70);
+    H::GetPropertyValue(exemplar, 0x0caaaeb8, t.commercialTrafficScale);   // Windows 0x00716ae0 (no Mac counterpart)
     UpdateTravelStrategies(exemplar);
     return true;
 }

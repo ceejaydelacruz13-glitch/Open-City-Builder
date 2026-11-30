@@ -333,6 +333,10 @@ int main() {
     // default funding curve (0, 0.02) (100, -0.01) (120, -0.04) since the exemplar has none
     CHECK(std::fabs(sim.FundingCurve().GetOutputValue(100.0f) + 0.01f) < 1e-6f);
     CHECK(t.accidentDurationSeconds == 10.0f && t.accidentIntervalSeconds == 60.0f && t.railAccidentChance == 1.0f);
+    // the commercial traffic map's scale: 0.128 unless the exemplar sets 0x0caaaeb8 (Windows 0x00716ae0)
+    CHECK(t.commercialTrafficScale == 0.128f);
+    cSCPropertyHelp::SetPropertyValue(&exemplar, 0x0caaaeb8, 0.25f);
+    CHECK(sim.ReadSimulatorTunableValues(&exemplar) && sim.Tunables().commercialTrafficScale == 0.25f);
 
     // ordinances adjust wealth classes 1..3 (clamped to 0..100)
     host.ordinances = {{5, 5, 5, 0, 0, 0, 0, 0, 0}, {-100, 200, 0, 0, 0, 0, 0, 0, 0}};

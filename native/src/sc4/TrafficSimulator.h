@@ -331,6 +331,9 @@ struct TrafficTunables {
     float value_f60 = 0.75f, value_f64 = 0.5f, value_f68 = 4.0f;
     float railAccidentChance = 1.0f;                   // +0xf6c, 0x0bd86fd5
     float value_f70 = 0.001f;                          // 0x8c3caef5
+    // the commercial work traffic map's scale (cell traffic x scale, capped at 255); Windows 0x00716ae0 reads it from
+    // 0x0caaaeb8 into +0xd0c, the constructor 0x0071f830 sets 0.128; Mac only: a fixed 0.128 (a PC addition)
+    float commercialTrafficScale = 0.128f;             // 0x0caaaeb8
     float accidentDurationSeconds = 10.0f;               // 0x4be09ecb: how long a car accident lasts
     float accidentIntervalSeconds = 60.0f;               // 0x4be09ecc: the least real time between two accident checks
     float tripScaleForDisplay = 0.0f;                  // +0xf64 (also tunable 0xca76013b)

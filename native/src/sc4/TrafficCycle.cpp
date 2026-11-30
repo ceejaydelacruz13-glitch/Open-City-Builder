@@ -1621,7 +1621,7 @@ void cSC4TrafficSimulator::CreateMaps() {
         const std::uint16_t road = std::uint16_t(usage(x, z, 1, evening) + usage(x, z, 2, evening) + usage(x, z, 4, evening));
         return std::max({road, usage(x, z, 7, evening), usage(x, z, 8, evening)});
     };
-    const float commercialScale = 0.128f;
+    const float commercialScale = tunables_.commercialTrafficScale;   // Windows 0x0071a0c0: +0xd0c, property 0x0caaaeb8
     std::array<float, 14> sum{};
     std::array<std::uint32_t, 14> count{}, congested{};
     std::array<std::uint16_t, 14> records{};
