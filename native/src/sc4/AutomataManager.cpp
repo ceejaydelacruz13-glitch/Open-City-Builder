@@ -209,6 +209,7 @@ void ReadTuningParametersImpl() {
     sTuning.f21a34 = 0.0f;
     f(0xc9ee640a, sTuning.f21a34);
     sTuning.f21a34 *= 0.017453292f;
+    sTuning.f21a38 = 0.0f;   // Windows 0x00513470 resets it before the read, like 0xc9ee640a's
     f(0xc9ee640b, sTuning.f21a38);
     sTuning.f21a3c = 0.0f;
     f(0x6a09f62f, sTuning.f21a3c);

@@ -417,7 +417,8 @@ public:
     virtual bool VariableSpeedAutomata() = 0;                                   // spSC4 0x130 -> preferences +0xf18
 };
 
-// cSC4AutomataTuningParams and the loose tuning values that do not belong to it. The field names are the original
+// cSC4AutomataTuningParams and the loose tuning values that do not belong to it. The defaults are what the Windows
+// constructor 0x00512260 (run on 0x00b21bc8 at startup) leaves for each property, joined by property id. The field names are the original
 // addresses (0x100b218xx / 0x100b219xx / 0x100b21axx) because the scripts own the meaning; the property id each field is
 // read from is in the comment. Only the fields the manager itself reads have proper names.
 struct AutomataTuningGlobals {
@@ -436,8 +437,8 @@ struct AutomataTuningGlobals {
     std::uint32_t f21898 = 0, f2189c = 0;      // 0x4998c905 (u32 array, first two)
     std::uint8_t f218a0 = 0, f218a4 = 0;       // 0x4998c909 (byte array, first two)
     std::uint32_t f218a8 = 0;                  // 0x4998c90b (uint32 in the tuning exemplar: the watercraft maximum)
-    float f219a4 = 0.0f, f219a8 = 0.0f, f219ac = 0.0f, f219b0 = 0.0f;   // 0x4998c912..0x4998c915
-    float f219b4 = 0.0f;                       // 0x4998c916 (the opacity/duration argument the manager passes to automata)
+    float f219a4 = 0.0f, f219a8 = 0.0f, f219ac = 0.0f, f219b0 = 5.0f;   // 0x4998c912..0x4998c915
+    float f219b4 = 1.0f;                       // 0x4998c916 (the opacity/duration argument the manager passes to automata)
     float f219b8 = 0.0f;                       // 0x2a511cbc
     float f219bc = 0.0f;                       // 0xca5545ea (u32 count / 3600)
     std::uint32_t f219c0 = 0, f219c4 = 0;      // 0x4998c90a (u32 array, first two)
@@ -448,24 +449,24 @@ struct AutomataTuningGlobals {
     float f219e0 = 0.0f;                       // written from f219d8 (the vector's first element, see the .cpp note)
     float f219f0 = 0.0f;                       // 0x89aec88b
     std::uint8_t f219f4 = 0;                   // 0x89aec88c (uint8: the emergency "close enough" distance in cells)
-    std::uint8_t f219f5 = 0;                   // 0x89aec88d
-    std::uint32_t f219f8 = 0;                  // 0x89aec88e (uint32: the emergency speed in km/h)
+    std::uint8_t f219f5 = 3;                   // 0x89aec88d
+    std::uint32_t f219f8 = 150;                // 0x89aec88e (uint32: the emergency speed in km/h)
     std::uint8_t f219fc = 0;                   // 0xc9ee640d (uint8)
-    bool f219fd = false;                       // 0x49be9565
+    bool f219fd = true;                        // 0x49be9565
     float f21a00 = 0.0f;                       // 0xc9c18eae
     float f21a04 = 0.0f, f21a08 = 0.0f;        // 0xa9d6cc17 (float array, first two)
     float f21a0c = 0.0f, f21a10 = 0.0f, f21a14 = 0.0f;   // 0xa9d6cc18 (float array, first three)
     float f21a18 = 0.0f;                       // 0xc9ee640c
-    float f21a1c = -90.0f, f21a20 = 90.0f;     // 0xc9da95d4 (float array, defaults -90 / 90)
-    float f21a24 = -1.0f, f21a28 = 1.0f;       // 0x29dd40c1
-    float f21a2c = -1.0f, f21a30 = 1.0f;       // 0x29dd40c2
-    float f21a34 = 0.0f, f21a38 = 0.0f;        // 0xc9ee640a (degrees, converted to radians) / 0xc9ee640b
-    float f21a3c = 0.0f;                       // 0x6a09f62f
+    float f21a1c = 0.0f, f21a20 = 0.0f;        // 0xc9da95d4 (float array; -90 / 90 for a short one, 0 / 0 without it)
+    float f21a24 = -0.5f, f21a28 = 0.5f;       // 0x29dd40c1 (-1 / 1 for a short array)
+    float f21a2c = 0.0f, f21a30 = 0.0f;        // 0x29dd40c2 (-1 / 1 for a short array)
+    float f21a34 = 0.78539819f, f21a38 = 0.3f; // 0xc9ee640a (degrees, converted to radians) / 0xc9ee640b (both reset to 0 before the read)
+    float f21a3c = 0.01f;                      // 0x6a09f62f (reset to 0 before the read)
     std::uint8_t f21a40 = 0, f21a41 = 0;       // 0x6a09f630
     std::uint8_t f21a42 = 0, f21a43 = 0;       // 0xea441c97
     std::uint8_t f21a44 = 0, f21a45 = 0;       // 0x8a441c9c
     std::uint32_t f21a48 = 0, f21a4c = 0;      // 0x6a440d40 (u32 array, first two)
-    std::uint32_t f21a50 = 20;                 // 0xa53fd32
+    std::uint32_t f21a50 = 40;                 // 0xa53fd32 (reset to 20 before the read)
     float f21a54 = 0.0f, f21a58 = 0.0f, f21a5c = 0.0f, f21a60 = 0.0f;   // 0x6b42922c (the four simulator speed modifiers)
     std::uint32_t f21a64 = 0;                  // 0x6bac0b3e (uint8 in the tuning exemplar)
     float f21a68 = 0.0f, f21a6c = 0.0f;        // 0x4bae8fe1 / 0x4bae8fe2
