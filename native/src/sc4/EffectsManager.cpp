@@ -28,7 +28,10 @@ namespace {
 // The render properties DoRenderPropertiesChanged reads (sc4/RenderPropertyDefaults.inc).
 constexpr std::uint32_t kRenderFloatTexBindMaxFree = 2, kRenderFloatParticleDensity = 3, kRenderFloatParticleScale = 5,
                         kRenderFloatParticleSizeThreshold = 11;
-constexpr std::uint32_t kRenderIntTextureBits = 2, kRenderIntLodOffset = 3, kRenderIntParticleLodOffset = 6, kRenderIntEffectPriorityLevel = 7;
+constexpr std::uint32_t kRenderIntTextureBits = 2, kRenderIntLodOffset = 3, kRenderIntMaxParticlesTarget = 5,
+                        kRenderIntParticleLodOffset = 6, kRenderIntEffectPriorityLevel = 7;
+constexpr std::uint32_t kRenderFloatParticleDamping = 4;
+constexpr std::uint32_t kRenderBoolParticleEffects = 13;
 constexpr std::uint32_t kRenderBoolWaterEffects = 3, kRenderBoolCloudsAndFog = 4, kRenderBoolRenderUI = 23, kRenderBoolUseVertexBuffers = 25;
 }  // namespace
 
@@ -779,7 +782,6 @@ bool cSC4EffectsManager::Update(SC4DrawContext* context) {
     if (context && context->RenderBool(kRenderSnapshot)) return true;
     const float elapsed = elapsedSeconds_;
     IParticlesDrawContext* draw = host_ ? host_->ParticlesDrawContext(context) : nullptr;
-    particlesDrawn_ = 0;
     // The depth key: the view rotation picks the world axis along which the camera looks and its sign
     // (rotation 0: +z, 1: -x, 2: -z, 3: +x; kfMaxStoplightDistance = 1, kDriveCommand_INACTIVE = -1 in the original).
     float sign = 1.0f;
@@ -809,10 +811,33 @@ bool cSC4EffectsManager::Update(SC4DrawContext* context) {
     for (int index : newParticlesEffectSlots_) gather(particlesEffects_[static_cast<std::size_t>(index)].get());
     for (int index : newModelEffectSlots_) gather(modelEffects_[static_cast<std::size_t>(index)].get());
     for (int index : newGeometrySlots_) gather(geometryEffects_[static_cast<std::size_t>(index)].get());
+    // Windows 0x00593665: the particle density follows the particles the last frame drew. Over kMaxParticlesTarget it
+    // shrinks by ((1 - damping) * target / drawn + damping); at or under the target it grows by
+    // (drawn * damping + (1 - damping) * target) / drawn, up to kParticleDensity. Then the count restarts.
+    cSC4RenderProperties* properties = context ? context->RenderProperties() : nullptr;
+    if (properties && properties->NumIntProperties() > static_cast<std::int32_t>(kRenderIntMaxParticlesTarget) &&
+        properties->NumFloatProperties() > static_cast<std::int32_t>(kRenderFloatParticleDamping)) {
+        const float target = static_cast<float>(properties->IntValue(kRenderIntMaxParticlesTarget));
+        const float maxDensity = properties->FloatValue(kRenderFloatParticleDensity);
+        const float damping = properties->FloatValue(kRenderFloatParticleDamping);
+        const float count = static_cast<float>(particlesDrawn_);
+        float& density = globalParams_.rateScale;
+        if (count > target) {
+            density = ((1.0f - damping) * target / count + damping) * density;
+        } else if (density < maxDensity) {
+            const float grown = ((1.0f - damping) * target + count * damping) * density;
+            density = grown >= count * maxDensity ? maxDensity : grown / count;
+        }
+    }
+    particlesDrawn_ = 0;
     std::sort(drawn.begin(), drawn.end(),
               [](const std::pair<float, cSC4ParticlesEffect*>& a, const std::pair<float, cSC4ParticlesEffect*>& b) {
                   return a.first < b.first;   // tDrawPairSort
               });
+    // Windows 0x005937ca: the effects only advance (and draw) while kRenderParticleEffects is set; the view clears it
+    // for the length of a scroll, which freezes them. Without a context's properties (tests) they always advance.
+    const bool advance = !properties || (properties->NumBoolProperties() > kRenderBoolParticleEffects &&
+                                         properties->BoolValue(kRenderBoolParticleEffects));
     static int traced = 0;
     auto trace = [&](cSC4ParticlesEffect* effect, int before) {
         if (std::getenv("SC4_FXDEBUG") && (std::getenv("SC4_PDRAWDEBUG") || dynamic_cast<cSC4ModelBasedParticlesEffect*>(effect)) && traced++ < 60)
@@ -820,16 +845,18 @@ bool cSC4EffectsManager::Update(SC4DrawContext* context) {
                          effect->LiveParticleCount(), effect->IsStarted() ? 1 : 0, effect->IsInDelayedStop() ? 1 : 0,
                          effect->BoundingBox().min[0], effect->BoundingBox().min[1], effect->BoundingBox().min[2]);
     };
-    for (const auto& pair : drawn) {
-        const int before = pair.second->LiveParticleCount();
-        pair.second->Update(elapsed, draw);
-        trace(pair.second, before);
-        particlesDrawn_ += static_cast<std::uint32_t>(pair.second->LiveParticleCount());
-    }
-    for (auto it = hidden.rbegin(); it != hidden.rend(); ++it) {
-        const int before = (*it)->LiveParticleCount();
-        (*it)->Update(elapsed, nullptr);
-        trace(*it, before);
+    if (advance) {
+        for (const auto& pair : drawn) {
+            const int before = pair.second->LiveParticleCount();
+            pair.second->Update(elapsed, draw);
+            trace(pair.second, before);
+            particlesDrawn_ += static_cast<std::uint32_t>(pair.second->LiveParticleCount());
+        }
+        for (auto it = hidden.rbegin(); it != hidden.rend(); ++it) {
+            const int before = (*it)->LiveParticleCount();
+            (*it)->Update(elapsed, nullptr);
+            trace(*it, before);
+        }
     }
     decalCount_ = 0;
     for (int index : newDecalSlots_) {   // i386 0x00407524: every started decal advances (vslot 0x24 Update)

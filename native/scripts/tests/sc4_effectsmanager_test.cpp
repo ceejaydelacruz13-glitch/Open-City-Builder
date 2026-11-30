@@ -1068,6 +1068,41 @@ void TestUpdateDrawOrder() {
         CHECK((draw.textures == std::vector<int>{5, 3, 1, 2}));
     }
 
+    // Windows 0x00593120: with kRenderParticleEffects (13) off, as the view sets it for the length of a scroll, the systems
+    // neither advance nor draw; the density follows the particles the last frame drew against kMaxParticlesTarget (int 5),
+    // with kParticleDamping (float 4) and up to kParticleDensity (float 3).
+    {
+        cSC4RenderProperties properties;
+        SC4DrawContext context;
+        context.SetRenderProperties(&properties);
+        draw.textures.clear();
+        CHECK(manager.Update(&context));
+        CHECK(draw.textures.size() == 4);
+        const std::uint32_t drawnParticles = manager.ParticlesDrawn();
+        CHECK(drawnParticles == 4);                              // one particle per drawn system
+        CHECK(manager.GlobalParams().rateScale == 1.0f);         // under the default target of 10000, already at the maximum
+        properties.SetBoolValue(13, false);
+        draw.textures.clear();
+        CHECK(manager.Update(&context));
+        CHECK(draw.textures.empty() && manager.ParticlesDrawn() == 0);
+        properties.SetBoolValue(13, true);
+        CHECK(manager.Update(&context));                         // 4 drawn again
+        // over the target: density *= (1 - damping) * target / drawn + damping
+        properties.SetIntValue(5, 2);
+        properties.SetFloatValue(4, 0.5f);
+        CHECK(manager.Update(&context));
+        CHECK(manager.GlobalParams().rateScale == (0.5f * 2.0f / 4.0f + 0.5f) * 1.0f);   // 0.75
+        // under the target and under the maximum: density *= (drawn * damping + (1 - damping) * target) / drawn
+        properties.SetIntValue(5, 5);
+        CHECK(manager.Update(&context));
+        CHECK(manager.GlobalParams().rateScale == (0.5f * 5.0f + 4.0f * 0.5f) * 0.75f / 4.0f);   // 0.84375
+        // ... capped at kParticleDensity
+        properties.SetIntValue(5, 10000);
+        CHECK(manager.Update(&context));
+        CHECK(manager.GlobalParams().rateScale == 1.0f);
+        draw.textures.clear();
+    }
+
     // The particles the test added belong to their systems; Stop(false) frees them (an unstarted system must start first).
     for (cSC4ParticlesEffect* effect : effects) {
         if (!effect->IsStarted()) effect->Start(0);

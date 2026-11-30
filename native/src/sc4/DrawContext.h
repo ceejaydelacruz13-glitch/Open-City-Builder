@@ -265,6 +265,7 @@ public:
     bool RenderBool(std::uint32_t index) const {
         return renderProperties_ && renderProperties_->NumBoolProperties() > index && renderProperties_->BoolValue(index);
     }
+    sc4::cSC4RenderProperties* RenderProperties() const { return renderProperties_; }      // +0x50
     void SetCameraControl(sc4::cSC4CameraControl* control) { cameraControl_ = control; } // +0x60
     void SetRenderer(cISC43DRender* renderer) { renderer_ = renderer; }                 // +0x48
     cISC43DRender* Renderer() const { return renderer_; }
