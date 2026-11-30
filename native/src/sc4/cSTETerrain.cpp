@@ -2289,8 +2289,7 @@ void cSTETerrain::CalculateNormalsAndAssignCliffTextures(const TerrainRect& r) {
     // (minus one on the top/left, clamped to the grid) into a per-row scratch buffer; the second averages the
     // six triangles around each vertex (three from the row above, three from its own row) into the vertex
     // normal. A triangle whose normal's y falls below kMaxNormalYForCliff makes MarkCliff flag the vertices and
-    // flip the cell's internal triangulation. The original's packed SSE sequence reduces to the scalar form
-    // below: the normals are (16*(C-D), 256, 16*(D-C)) and (16*(D-B), 256, 16*(B-D)).
+    // flip the cell's internal triangulation. The triangle normals follow the Windows build (0x00743b60).
     TerrainStatics& statics = Statics();
     ClearVertexPropertyFlags(r, kVertexCliffMark);
     const std::int32_t xStart = std::max(r.left - 1, 0);
@@ -2313,17 +2312,22 @@ void cSTETerrain::CalculateNormalsAndAssignCliffTextures(const TerrainRect& r) {
         if (xEnd >= xStart) {
             for (std::int32_t x = xStart; x <= xEnd; ++x) {
                 auto base = static_cast<std::uint32_t>(z) * vertsX_ + static_cast<std::uint32_t>(x);
+                // Windows 0x00743b60, in its operation order (x87 single precision): with A..D the cell's
+                // corners (A = this vertex, B = +x, C = +z, D = +x+z), ac = 16(C-A), ad = 16(D-A), ab = 16(B-A);
+                // even = (ac - ad, 256, -ac), odd = (-ab, 256, ab - ad); 1 / sqrt(z*z + y*y + x*x) normalizes.
+                const float a = vertices_[base].altitude;
                 const float b = vertices_[base + 1].altitude;
                 const float c = vertices_[base + static_cast<std::uint32_t>(vertsX)].altitude;
                 const float d = vertices_[base + static_cast<std::uint32_t>(vertsX) + 1].altitude;
-                // even triangle normal: only the (C-D) edge difference enters
-                float evenX = (c - d) * 16.0f;
-                float evenZ = -evenX;
-                float evenInv = 1.0f / std::sqrt(evenX * evenX + 65536.0f + evenZ * evenZ);
-                // odd triangle normal: only the (D-B) edge difference enters
-                float oddX = (d - b) * 16.0f;
-                float oddZ = -oddX;
-                float oddInv = 1.0f / std::sqrt(oddX * oddX + 65536.0f + oddZ * oddZ);
+                const float ac = (c - a) * 16.0f;
+                const float ad = (d - a) * 16.0f;
+                const float ab = (b - a) * 16.0f;
+                float evenX = ac - ad;
+                float evenZ = 0.0f - ac;
+                float evenInv = 1.0f / std::sqrt(evenZ * evenZ + 65536.0f + evenX * evenX);
+                float oddX = 0.0f - ab;
+                float oddZ = ab - ad;
+                float oddInv = 1.0f / std::sqrt(oddZ * oddZ + 65536.0f + oddX * oddX);
                 const std::size_t slot = static_cast<std::size_t>(x) * 6;
                 (*current)[slot + 0] = evenX * evenInv;
                 (*current)[slot + 1] = 256.0f * evenInv;

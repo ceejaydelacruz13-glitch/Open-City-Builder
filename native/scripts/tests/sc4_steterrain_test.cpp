@@ -2327,6 +2327,26 @@ int main() {
         // the flat part of the step keeps a unit y normal
         const cSTETerrain::Vertex& west = step.Vertices()[static_cast<std::size_t>(step.GetVertIndex(0, 1))];
         CHECK(Near(west.normal[1], 1.0f, 1e-3f));
+
+        // Windows 0x00743b60's triangle normals: a ramp along one axis tilts the normal along that axis only.
+        // even = (16(C-A) - 16(D-A), 256, -16(C-A)), odd = (-16(B-A), 256, 16(B-A) - 16(D-A)); rise 4 per vertex
+        // gives (0, 256, -64) on a z ramp and (-64, 256, 0) on an x ramp, normalized.
+        const float tilt = -64.0f / std::sqrt(65536.0f + 4096.0f);
+        const float up = 256.0f / std::sqrt(65536.0f + 4096.0f);
+        for (int axis = 0; axis < 2; ++axis) {
+            cSTETerrain ramp;
+            ramp.Init(3, 3, normalTuning);
+            for (std::int32_t z = 0; z <= 3; ++z)
+                for (std::int32_t x = 0; x <= 3; ++x)
+                    ramp.Vertices()[static_cast<std::size_t>(ramp.GetVertIndex(x, z))].altitude =
+                        10.0f + 4.0f * static_cast<float>(axis == 0 ? z : x);
+            ramp.CalculateNormalsAndAssignCliffTextures(TerrainRect{0, 0, 3, 3});
+            const cSTETerrain::Vertex& mid = ramp.Vertices()[static_cast<std::size_t>(ramp.GetVertIndex(1, 1))];
+            CHECK(Near(mid.normal[0], axis == 0 ? 0.0f : tilt, 1e-5f));
+            CHECK(Near(mid.normal[1], up, 1e-5f));
+            CHECK(Near(mid.normal[2], axis == 0 ? tilt : 0.0f, 1e-5f));
+            CHECK((mid.flags & kVertexCliffMark) == 0);
+        }
     }
 
     // ================================================================= phase 0: the two brush layouts
