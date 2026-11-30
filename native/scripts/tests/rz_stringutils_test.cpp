@@ -55,6 +55,10 @@ int main() {
     CHECK(!RZParseDelimitedText("1 2 3 4", 7, ' ', items, count) && count == 2);
     count = 6;
     CHECK(RZParseDelimitedText("   ", 3, ',', items, count) && count == 0);
+    // the last field keeps its trailing blank, middle fields are trimmed (Windows 0x00910bd3)
+    count = 4;
+    CHECK(RZParseDelimitedText("bold , italic ", 14, ',', items, count) && count == 2);
+    CHECK(std::strcmp(items[0].ToChar(), "bold") == 0 && std::strcmp(items[1].ToChar(), "italic ") == 0);
 
     std::uint16_t w[7];
     memset16(w, 0xabcd, 7);

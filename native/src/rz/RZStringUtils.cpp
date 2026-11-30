@@ -230,9 +230,9 @@ bool RZParseDelimitedText(const char* text, unsigned length, char delimiter, cRZ
     const unsigned capacity = count;
     count = 0;
     const unsigned len = static_cast<unsigned>(s.size());
-    auto finish = [&](unsigned begin, unsigned stop) {
+    auto finish = [&](unsigned begin, unsigned stop, bool trim) {
         std::string token = s.substr(begin, stop - begin);
-        if (delimiter != ' ') {
+        if (trim && delimiter != ' ') {
             while (!token.empty() && (token.back() == ' ' || token.back() == '\t')) token.pop_back();
         }
         if (!token.empty() && token.front() == '"' && token.back() == '"') {
@@ -248,7 +248,7 @@ bool RZParseDelimitedText(const char* text, unsigned length, char delimiter, cRZ
         const bool isDelimiter = delimiter == ' ' ? (c == ' ' || c == '\t') : c == delimiter;
         if (isDelimiter) {
             if ((quotes & 1) == 0) {
-                finish(start, i);
+                finish(start, i, true);
                 start = i + 1;
                 while (start < len && (s[start] == ' ' || s[start] == '\t')) ++start;
                 i = start;
@@ -261,8 +261,10 @@ bool RZParseDelimitedText(const char* text, unsigned length, char delimiter, cRZ
         }
         ++i;
     }
+    // Windows 0x00910bd3: the last token is only unquoted, never right-trimmed (the whole-string trailing trim before the
+    // loop tests the first character and never trims either)
     if (count < capacity && i > start) {
-        finish(start, i);
+        finish(start, i, false);
         ++count;
         start = i + 1;
     }
