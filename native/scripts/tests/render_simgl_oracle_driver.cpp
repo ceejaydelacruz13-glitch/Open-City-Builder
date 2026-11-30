@@ -103,8 +103,10 @@ int main() {
     cmpRows("dxt1", nRZSimGL::TintTexture_DXT1, oracle_10036048b, 2, 0, true);
     cmpRows("dxt2345", nRZSimGL::TintTexture_DXT2345, oracle_100360636, 4, 0, true);
 
-    // colour key: bias keys toward pixels that exist in the data
-    auto cmpKey = [&](const char* name, auto mine, auto ref, int bpp) {
+    // colour key: bias keys toward pixels that exist in the data. The oracle is the Mac function, which keeps a matching
+    // pixel's colour and clears its alpha; the Windows functions (0x008d0660 / 0x008d0750, pcmpeq + pandn) clear the whole
+    // pixel, so the expected output is the oracle's with every matching pixel zeroed.
+    auto cmpKey = [&](const char* name, auto mine, auto ref, int bpp, uint32_t colourMask) {
         for (uint32_t w : {1u, 2u, 3u, 4u, 5u, 8u, 9u, 16u})
             for (uint32_t h : {1u, 3u, 4u}) {
                 const uint32_t stride = w * bpp + 4;
@@ -116,13 +118,20 @@ int main() {
                     std::fill(a.begin(), a.end(), 0x44); std::fill(b.begin(), b.end(), 0x44);
                     mine(a.data(), stride, src.data(), stride, w, h, key);
                     ref(b.data(), stride, src.data(), stride, w, h, key);
+                    for (uint32_t y = 0; y < h; ++y)
+                        for (uint32_t x = 0; x < w; ++x) {
+                            uint32_t pixel = 0;
+                            std::memcpy(&pixel, src.data() + size_t(y) * stride + size_t(x) * bpp, bpp);
+                            if ((pixel & colourMask) == (key & colourMask))
+                                std::memset(b.data() + size_t(y) * stride + size_t(x) * bpp, 0, bpp);
+                        }
                     CHECK(a == b, "%s w=%u h=%u", name, w, h);
                 }
             }
     };
-    cmpKey("key1555", nRZSimGL::BltColorkeyToAlpha_ARGB1555, oracle_10036003c, 2);
-    cmpKey("key4444", nRZSimGL::BltColorkeyToAlpha_ARGB4444, oracle_100360067, 2);
-    cmpKey("key8888", nRZSimGL::BltColorkeyToAlpha_ARGB8888, oracle_100360092, 4);
+    cmpKey("key1555", nRZSimGL::BltColorkeyToAlpha_ARGB1555, oracle_10036003c, 2, 0x7fffu);
+    cmpKey("key4444", nRZSimGL::BltColorkeyToAlpha_ARGB4444, oracle_100360067, 2, 0x0fffu);
+    cmpKey("key8888", nRZSimGL::BltColorkeyToAlpha_ARGB8888, oracle_100360092, 4, 0xffffffu);
 
     if (bad) return 1;
     std::printf("simgl oracle ok\n");

@@ -135,14 +135,15 @@ void ConvertColorKeyToAlphaStridedTwin16(const void* src, uint32_t srcStride, vo
         uint32_t x = 0;
         for (; x + 1 < width; x += 2, s += 4, d += 4) {
             const uint32_t w = Load32(s);
-            const uint32_t keepHigh = ((mask & 0xffff0000u & w) == ((key << 16) & mask)) ? (mask | 0xffff) : 0xffffffffu;
-            const uint32_t keepLow = ((w & mask & 0xffff) == keyLow) ? (mask | 0xffff0000u) : 0xffffffffu;
+            // Windows 0x008d0660 (pcmpeqw + pandn): a pixel that matches the key becomes 0, colour and alpha
+            const uint32_t keepHigh = ((mask & 0xffff0000u & w) == ((key << 16) & mask)) ? 0x0000ffffu : 0xffffffffu;
+            const uint32_t keepLow = ((w & mask & 0xffff) == keyLow) ? 0xffff0000u : 0xffffffffu;
             Store32(d, keepHigh & w & keepLow);
         }
         if (x < width) {
             const uint16_t p = Load16(s);
             const uint32_t masked = p & mask & 0xffff;
-            Store16(d, masked == keyLow ? uint16_t(masked) : p);
+            Store16(d, masked == keyLow ? uint16_t(0) : p);
         }
     }
 }
@@ -161,7 +162,7 @@ void BltColorkeyToAlpha_ARGB8888(void* dst, long dstStride, const void* src, lon
         for (uint32_t x = 0; x < width; ++x, s += 4, d += 4) {
             const uint32_t p = Load32(s);
             const uint32_t rgb = p & 0xffffff;
-            Store32(d, rgb == (key & 0xffffff) ? rgb : p);
+            Store32(d, rgb == (key & 0xffffff) ? 0u : p);   // Windows 0x008d0750: the matching pixel becomes 0
         }
     }
 }

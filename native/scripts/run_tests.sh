@@ -194,6 +194,7 @@ declare -a TESTS=(
  "gz_smallobjects:$T/gz_smallobjects_test.cpp $S/gz/SmallObjects.cpp $S/sc4/ColorCustomizer.cpp $S/gz/Win.cpp $S/rz/cRZString.cpp $S/rz/cRZVariant.cpp $S/gz/Buffer.cpp $S/gz/DrawContext.cpp $S/rz/SpanList.cpp -I$T"
  "sc4_winprocs:$T/sc4_winprocs_test.cpp $S/sc4/WinProcs.cpp $S/gz/Win.cpp $S/rz/cRZString.cpp $S/rz/cRZVariant.cpp $S/gz/Buffer.cpp $S/gz/DrawContext.cpp $S/rz/SpanList.cpp $S/rz/cRZMessage2Standard.cpp -I$T"
  "rz_cursorresource:$T/rz_cursorresource_test.cpp $S/rz/CursorResource.cpp $S/gz/cGZPersistResourceManager.cpp $S/rz/cRZString.cpp $S/rz/cRZUnknownList.cpp $S/gz/cGZPersistResourceKeyList.cpp -I$T"
+ "render_simgl_colorkey:$T/render_simgl_colorkey_test.cpp $S/render/SimGL.cpp"
  "rz_random:$T/rz_random_test.cpp $S/rz/cRZRandom.cpp"
  "rz_randomsuper:$T/rz_randomsuper_test.cpp $S/rz/cRZRandomSuper.cpp"
  "gz_cheatcode:$T/gz_cheatcode_test.cpp $S/gz/CheatCodeManager.cpp $S/rz/cRZFastCompression3.cpp $S/rz/cRZMessage2Standard.cpp $S/rz/cRZVariant.cpp $S/rz/cRZString.cpp $S/rz/cRZDate.cpp $S/rz/nRZHash.cpp"
