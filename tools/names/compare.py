@@ -131,6 +131,10 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'native', 'src')):
         if f.endswith(('.h', '.cpp', '.inl')):
             for m in NAMED_CONST.finditer(open(os.path.join(dirpath, f), encoding='utf-8', errors='replace').read()):
                 name, val = m.group(1) or m.group(2), m.group(3)
+                # only constant names: kName, ALL_CAPS (macros, enumerators); a local brace initialisation such as
+                # `key{0x49dd6f4c, ...}` is not a constant (it made every function using a `key` variable "have" that ID)
+                if not (re.match(r'k[A-Z0-9]', name) or re.fullmatch(r'[A-Z][A-Z0-9_]*', name)):
+                    continue
                 v = int(val, 16) if val.lower().startswith('0x') else (float(val) if '.' in val or 'e' in val.lower() else int(val))
                 if name in consts and consts[name] != v:
                     clash.add(name)
@@ -286,8 +290,9 @@ for line in open(os.path.join(N, 'port-windows.tsv'), encoding='utf-8', errors='
         continue
     nowhere = {x for x in wo if x not in all_consts and f5(x) not in all_f5}
     elsewhere = {x for x in wo - nowhere if x not in same_stem(c[0])}
-    score = 5 * len(nowhere) + len(elsewhere) + 0.5 * len(po)
-    rows.append((score, c[0], c[1], c[2], win, nowhere, elsewhere, po))
+    samefile = wo - nowhere - elsewhere
+    score = 5 * len(nowhere) + len(elsewhere) + 0.5 * len(po) + 0.25 * len(samefile)
+    rows.append((score, c[0], c[1], c[2], win, nowhere, elsewhere, po, samefile))
 
 # rows read by hand (re/names/checked.tsv): their verdict is shown, and they sink below the open ones
 checked = {}
@@ -300,14 +305,14 @@ if os.path.exists(cpath):
 rows.sort(key=lambda r: (r[4] in checked, -r[0]))
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, 'report.tsv'), 'w', encoding='utf-8') as f:
-    f.write('score\tport\tname\twindows\tnowhere in the port\tin another port file\tport only\tchecked\n')
-    for s, path, line, name, win, nw, ew, po in rows:
-        f.write('%.1f\t%s:%s\t%s\t%s\t%s\t%s\t%s\t%s\n' % (s, path, line, name, win, ' '.join(map(fmt, sorted(nw))),
-                                                         ' '.join(map(fmt, sorted(ew))), ' '.join(map(fmt, sorted(po))),
-                                                         checked.get(win, '')))
+    f.write('score\tport\tname\twindows\tnowhere in the port\tin another port file\tport only\tchecked\tin the same port file\n')
+    for s, path, line, name, win, nw, ew, po, sf in rows:
+        f.write('%.1f\t%s:%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' % (s, path, line, name, win, ' '.join(map(fmt, sorted(nw))),
+                                                             ' '.join(map(fmt, sorted(ew))), ' '.join(map(fmt, sorted(po))),
+                                                             checked.get(win, ''), ' '.join(map(fmt, sorted(sf)))))
 print('compared %d paired functions; %d differ in constants; %d have Windows values the port has nowhere (%d checked)' % (
     len(seen), len(rows), sum(1 for r in rows if r[5]), sum(1 for r in rows if r[5] and r[4] in checked)))
-for s, path, line, name, win, nw, ew, po in rows[:40]:
+for s, path, line, name, win, nw, ew, po, sf in rows[:40]:
     print('%5.1f %-50s %s  nowhere[%s] other-file[%s]' % (s, name[:50], win, ' '.join(map(fmt, sorted(nw)))[:70],
                                                        ' '.join(map(fmt, sorted(ew)))[:30]))
 print('written', os.path.relpath(os.path.join(OUT, 'report.tsv'), ROOT))
