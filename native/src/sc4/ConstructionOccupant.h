@@ -147,20 +147,21 @@ constexpr std::uint32_t kPropertyCraneHeightAboveScaffold = 0x8989ec2d;
 constexpr std::uint32_t kPropertyCraneTimeOfFullRotation = 0x8989ec2e;
 constexpr std::uint32_t kPropertyConstructionCraneType = 0xaa83558f; // 1 outer, 2 inner, 3 outer then inner
 
-// The tuning defaults (the statics' initial values in the binary).
+// The tuning defaults: the Windows statics' initial values (0x00b0a7c8..0x00b0a7ec; the three texture scales,
+// 0x00b22f88..0x00b22f90, are in .bss and stay 0 unless the exemplar sets them).
 constexpr float kDefaultSegmentHeight = 3.0f;
 constexpr float kDefaultPostWidth = 1.0f;
-constexpr float kDefaultScaffoldGap = 0.5f;
-constexpr float kDefaultPlankWidth = 0.5f;
-constexpr float kDefaultPlankTextureScale = 1.0f;
-constexpr float kDefaultScaffoldTextureScale = 1.0f;
-constexpr float kDefaultGirderTextureScale = 1.0f;
+constexpr float kDefaultScaffoldGap = 1.0f;
+constexpr float kDefaultPlankWidth = 2.0f;
+constexpr float kDefaultPlankTextureScale = 0.0f;
+constexpr float kDefaultScaffoldTextureScale = 0.0f;
+constexpr float kDefaultGirderTextureScale = 0.0f;
 constexpr float kDefaultScaffoldGrowthRate = 1.0f;
-constexpr float kDefaultScaffoldRemovalRate = 1.0f;
-constexpr float kDefaultCranePostWidth = 0.5f;
-constexpr float kDefaultCranePostToBuildingGap = 0.25f;
-constexpr float kDefaultCraneHeightAboveScaffold = 2.0f;
-constexpr float kDefaultCraneTimeOfFullRotation = 10.0f;
+constexpr float kDefaultScaffoldRemovalRate = 2.0f;   // as stored: only a read value is inverted
+constexpr float kDefaultCranePostWidth = 1.5f;
+constexpr float kDefaultCranePostToBuildingGap = 0.5f;
+constexpr float kDefaultCraneHeightAboveScaffold = 1.0f;
+constexpr float kDefaultCraneTimeOfFullRotation = 6000.0f;
 
 // The statics StaticInit fills (the original keeps them as class statics in .data / .bss).
 extern float sfSegmentHeight, sfPostWidth, sfScaffoldGap, sfPlankWidth, sfScaffoldGrowthRate,

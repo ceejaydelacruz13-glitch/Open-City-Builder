@@ -226,9 +226,9 @@ private:
     IDemolitionHost* host_;
     bool initialized_ = false;
     int cellsX_ = 0, cellsZ_ = 0;
-    float smallMediumModel_ = 0, mediumLargeModel_ = 0;
-    std::uint32_t smallMediumGroup_ = 0, mediumLargeGroup_ = 0;
-    std::int32_t lotTileCost_ = 0;
+    float smallMediumModel_ = 64, mediumLargeModel_ = 128;   // Windows statics 0x00b07f40.. (defaults before ReadProperties)
+    std::uint32_t smallMediumGroup_ = 20, mediumLargeGroup_ = 100;
+    std::int32_t lotTileCost_ = 3;
     DemolitionFilterState filter_;          // +0x28
     const DemolitionRegion* region_ = nullptr;   // +0x50
 };

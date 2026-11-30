@@ -148,8 +148,8 @@ public:
         float loanInterest = 0.085f;                    // +0x820 (annual)
         std::uint32_t loanMonths = 120;                 // +0x824
         float factors[12] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};                         // +0x828 land value -> tax factors
-        float lvToResidentialTax = 0, lvToCommercialTax = 0, lvToIndustrialTax = 0;   // static tunables
-        std::uint8_t minAverageLandValue = 0;
+        float lvToResidentialTax = 0.0143f, lvToCommercialTax = 0.0143f, lvToIndustrialTax = 0.0143f;   // static tunables (Windows 0x00b0d1b4..)
+        std::uint8_t minAverageLandValue = 5;
         std::vector<float> wealthWeights{1.0f, 1.0f, 1.0f};         // +0x858
         std::vector<float> difficultyScale{100000.0f, 100000.0f, 100000.0f};   // +0x890
         std::vector<float> defaultTaxRate;              // +0x8a8

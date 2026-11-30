@@ -126,8 +126,16 @@ struct Host final : IDemolitionHost {
 }  // namespace
 
 int main() {
+    {   // before ReadProperties: the Windows statics (0x00b07f40..0x00b07f50)
+        Host bare;
+        cSC4Demolition fresh(&bare);
+        CHECK(fresh.SmallMediumModelThreshold() == 64.0f && fresh.MediumLargeModelThreshold() == 128.0f);
+        CHECK(fresh.SmallMediumGroupThreshold() == 20u && fresh.MediumLargeGroupThreshold() == 100u);
+        CHECK(fresh.CostToDemolishDestroyedLotTile() == 3);
+    }
     Host host;
     cSCPropertyHelp::SetPropertyValue(&host.thresholds, kPropertyModelSmallMedium, 1.5f);
+    cSCPropertyHelp::SetPropertyValue(&host.thresholds, kPropertyModelMediumLarge, 2.0f);   // a 10 m building is large
     cSCPropertyHelp::SetPropertyValue(&host.thresholds, kPropertyGroupMediumLarge, 9.0f);
     cSCPropertyHelp::SetPropertyValue(&host.costs, kPropertyDemolishLotTileCost, std::int32_t(12));
     cSC4Demolition d(&host);

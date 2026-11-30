@@ -65,7 +65,7 @@ AudioMode g_modes[2];
 
 // Tuning ({0x6534284a, 0xca25875d, 0x6a359c5d}); kMinMusicVolume is never read from it. The fade time is 4000 ms until
 // the tuning is read (kFadeOutTimeMs's initial value).
-std::uint32_t g_minSound = 0, g_maxSound = 1000, g_minMusic = 0, g_maxMusic = 1000, g_fadeOutMs = 4000;
+std::uint32_t g_minSound = 0, g_maxSound = 1024, g_minMusic = 0, g_maxMusic = 1024, g_fadeOutMs = 4000;   // Windows 0x00b09880..
 
 bool g_staticInitialized = false;
 bool g_displayed = false;

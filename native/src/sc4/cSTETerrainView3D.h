@@ -249,8 +249,8 @@ public:
         std::shared_ptr<IPixelBuffer> waterBoxGradient, waterColorDepthGradient, waterGlareMaskBuf;
         std::uint32_t waterBoxGradientHt = 0, waterColorDepthGradientHt = 0;
         // tuning
-        float terrainTexTilingFactor = 1.0f;
-        float waterDepthForMaxAlpha = 0, waterMinAlpha = 0;
+        float terrainTexTilingFactor = 0.0017578125f;   // Windows 0x00b0d708 (already scaled; a read value is /100)
+        float waterDepthForMaxAlpha = 10.0f, waterMinAlpha = 32.0f;   // Windows 0x00b0d70c / 0x00b0d710 (a byte)
         float waterDepthToColorGradientFactor = 0.72f, cityEdgeBrightnessKludgeFactor = 0.7f;
         bool displayWaterSurface = true, displayTerrainSurface = true;
         float waterNightColorAdjustment[3] = {1, 1, 1};
