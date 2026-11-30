@@ -555,9 +555,10 @@ bool FinishCityRenderStack(cISC4City* cityInterface) {
         native::AttachTerrainView(*render, *terrain, driver);
     }
     ApplySavedView();   // a saved camera read before the view existed
-    // The static view (terrain, buildings) is kept in the driver's backing store below zoom 3 and only the moving things are
-    // drawn each frame, as DoViewZoomChange3 decides on every zoom change; this sets it for the zoom the city opened at.
-    render->SetBackingStoreEnabled(control->Zoom() < 3);
+    // The static view (terrain, buildings) is kept in the driver's backing store while the zoom is under render property
+    // kBackingStoreMaxZoomAll and only the moving things are drawn each frame, as the renderer decides on every zoom
+    // change; this sets it for the zoom the city opened at.
+    render->UpdateBackingStoreForZoom(control->Zoom());
     // the lighting manager first: the model maker's shadows project through it as the models load
     {
         sc4::cSC4Simulator* simulator = nullptr;

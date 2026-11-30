@@ -150,21 +150,23 @@ namespace s3d { class cIS3DModelInstance; }
 // Seams
 // ---------------------------------------------------------------------------------------------
 
-// The cSC4RenderProperties fields the renderer reads, named after what the renderer does with them. The original
-// reaches them as SL::spRenderProperties (+0x18 = the inner cProperties) + offset; the offsets are in the comments.
+// The cSC4RenderProperties values the renderer reads, named after what the renderer does with them. The original reads
+// SL::spRenderProperties at each use, so a Graphics Rules or Graphic Options change takes effect where the comments say.
 class IRender3DSettings {
 public:
     virtual ~IRender3DSettings() = default;
-    // +0x7b8: buffer-region writes are unavailable -> partial writes stay off (read at 0x1007601b2, 0x100762ee2).
+    // kNoPartialBackingStoreCopies: buffer-region writes stay off (read by SetGDriver 0x007c3be0 and on the
+    // properties-changed message, DoMessage 0x007cb0b0). Graphics Rules set it for some Radeons.
     virtual bool DisablePartialRegionWrites() const = 0;
-    // +0x638: the driver honours clip rectangles, else SetClipRect does nothing (0x10076160e).
+    // kUseUpdateRectClipping: SetClipRect (0x007c3c60) does nothing without it.
     virtual bool ClipRectSupported() const = 0;
-    // +0x278: zoom above which the backing store is disabled (0x100762e??).
+    // kBackingStoreMaxZoomAll: the backing store is on while the zoom is under it (read at a zoom change, 0x007caa60).
     virtual int BackingStoreMaxZoom() const = 0;
-    // +0x2c0 / +0x308 / +0x350: per-flag zoom thresholds for the three static-view flag groups (0x100762538).
-    virtual int StaticViewMaxZoomA() const = 0;
-    virtual int StaticViewMaxZoomB() const = 0;
-    virtual int StaticViewMaxZoomC() const = 0;
+    // kBackingStoreMaxZoomTerrain / BuildingsProps / Flora: the zoom under which a static model of that group goes into
+    // the backing store (ModelShouldGoIntoBackingStore 0x007c5540; element flags 0x400 / 0x1800 / 0x2000).
+    virtual int BackingStoreMaxZoomTerrain() const = 0;
+    virtual int BackingStoreMaxZoomBuildingsProps() const = 0;
+    virtual int BackingStoreMaxZoomFlora() const = 0;
     // +0xb8: redraw the static view inside UpdateViewportRect / Draw (0x100764096, 0x1007659f6).
     virtual bool StaticViewRedrawOnViewportChange() const = 0;
     // +0x78: Draw runs the dynamic view pass and the two view-object lists around it (0x100765ec5, 0x100763ac6).
@@ -491,6 +493,7 @@ public:
     void EnableTransparentBackground(bool enable) override;         // @ 0x100769996
     bool GetBackingStoreEnabled() override;                         // @ 0x1007699a4
     void SetBackingStoreEnabled(bool enable) override;              // @ 0x1007699b0
+    void UpdateBackingStoreForZoom(int zoom);                       // the store is on under kBackingStoreMaxZoomAll
     bool BorrowRenderSystem() override;                             // @ 0x100769ff6
     bool ReturnRenderSystem() override;                             // @ 0x10076a006
     bool PickTerrain(const float* origin, const float* direction, float* out, bool a, bool b) override;   // [60] @ 0x0050498a (i386)

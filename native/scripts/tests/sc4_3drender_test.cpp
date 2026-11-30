@@ -9,6 +9,7 @@
 
 #include "fake_gdriver.h"
 #include "gz/Buffer.h"
+#include "rz/cRZMessage2Standard.h"
 #include "sc4/WinAnimationRecorder.h"
 #include "sc4/OccupantManager.h"
 #include "sc4/Render3D.h"
@@ -153,10 +154,11 @@ struct FakeSettings final : IRender3DSettings {
     int dirtyMaxAge = 10000;
     bool DisablePartialRegionWrites() const override { return disablePartialWrites; }
     bool ClipRectSupported() const override { return clipSupported; }
-    int BackingStoreMaxZoom() const override { return 3; }
-    int StaticViewMaxZoomA() const override { return 3; }
-    int StaticViewMaxZoomB() const override { return 3; }
-    int StaticViewMaxZoomC() const override { return 3; }
+    int maxZoomAll = 3, maxZoomTerrain = 3, maxZoomBuildings = 3, maxZoomFlora = 3;
+    int BackingStoreMaxZoom() const override { return maxZoomAll; }
+    int BackingStoreMaxZoomTerrain() const override { return maxZoomTerrain; }
+    int BackingStoreMaxZoomBuildingsProps() const override { return maxZoomBuildings; }
+    int BackingStoreMaxZoomFlora() const override { return maxZoomFlora; }
     bool StaticViewRedrawOnViewportChange() const override { return staticRedraw; }
     bool DrawDynamicViewEnabled() const override { return dynamicView; }
     bool ViewCleanupEnabled() const override { return viewCleanup; }
@@ -1255,6 +1257,40 @@ int main() {
         render->DoViewZoomChange3(3, 1, 0, 1);
         CHECK(render->GetBackingStoreEnabled());
         CHECK((static_cast<SC43DGridElement*>(model.customData)->flags & 0x8) != 0);
+
+        // ModelShouldGoIntoBackingStore (Windows 0x007c5540): a static element goes in when the zoom is under the limit
+        // of ONE of its groups (terrain 0x400, buildings and props 0x1800, flora 0x2000); with no group it stays out.
+        host.settings.maxZoomTerrain = 1;
+        host.settings.maxZoomBuildings = 3;
+        host.settings.maxZoomFlora = 5;
+        render->DoViewZoomChange3(0, 1, 2, 1);
+        const auto goesIn = [&](std::uint16_t flags) {
+            SC43DGridElement element{};
+            element.flags = flags;
+            return render->ModelShouldGoIntoBackingStore(&element);
+        };
+        CHECK(!goesIn(0x40 | 0x400));             // terrain: zoom 2 is not under 1
+        CHECK(goesIn(0x40 | 0x800));              // buildings: under 3
+        CHECK(goesIn(0x40 | 0x1000));
+        CHECK(goesIn(0x40 | 0x2000));             // flora: under 5
+        CHECK(goesIn(0x40 | 0x400 | 0x800));      // one group under its limit is enough
+        CHECK(!goesIn(0x40));                     // no group
+        CHECK(!goesIn(0x60 | 0x800));             // not plainly static
+        CHECK(!goesIn(0x140 | 0x800));            // always dynamic
+        // The render properties changed (message 0xc9f775bb, Windows 0x007cb0b0): the store follows
+        // kBackingStoreMaxZoomAll at the current zoom at once.
+        CHECK(render->GetBackingStoreEnabled());                 // zoom 2 under 3
+        auto* changed = new cRZMessage2Standard();
+        changed->AddRef();
+        changed->SetType(0xc9f775bb);
+        host.settings.maxZoomAll = 2;
+        CHECK(render->DoMessage(changed));
+        CHECK(!render->GetBackingStoreEnabled());
+        host.settings.maxZoomAll = 5;
+        CHECK(render->DoMessage(changed));
+        CHECK(render->GetBackingStoreEnabled());
+        changed->Release();
+        host.settings = FakeSettings{};
         CHECK(render->Shutdown());
         CHECK(render->Release() == 0);
     }

@@ -95,30 +95,36 @@ private:
 // property table as (offset - 0x38) / 0x40 and the int ones in the +0x30 block as (offset - 0x38) / 0x48
 // (RenderPropertyDefaults.inc gives the names and defaults).
 class DefaultSettings final : public IRender3DSettings {
-    // A bool the Graphic Options / Graphics Rules change, read live (the table's default before the properties exist).
+    // A property the Graphic Options / Graphics Rules change, read live as the original reads SL::spRenderProperties at
+    // each use (the table's default before the properties exist).
     static bool Live(std::uint32_t index, bool fallback) {
         auto* properties = dynamic_cast<cSC4RenderProperties*>(SL::spRenderProperties);
         return properties && properties->NumBoolProperties() > index ? properties->BoolValue(index) : fallback;
     }
+    static int LiveInt(std::uint32_t index, int fallback) {
+        auto* properties = dynamic_cast<cSC4RenderProperties*>(SL::spRenderProperties);
+        return properties && static_cast<std::uint32_t>(properties->NumIntProperties()) > index ? properties->IntValue(index) : fallback;
+    }
 
 public:
-    bool DisablePartialRegionWrites() const override { return false; }   // +0x7b8
-    bool ClipRectSupported() const override { return true; }             // +0x638
-    int BackingStoreMaxZoom() const override { return 3; }               // +0x278
-    int StaticViewMaxZoomA() const override { return 3; }                // +0x308
-    int StaticViewMaxZoomB() const override { return 3; }                // +0x2c0
-    int StaticViewMaxZoomC() const override { return 3; }                // +0x350
-    bool StaticViewRedrawOnViewportChange() const override { return true; }   // +0xb8
-    bool DrawDynamicViewEnabled() const override { return true; }        // +0x78
-    bool ViewCleanupEnabled() const override { return false; }           // +0x938 kUseViewCleanup (bool 36, default 0)
-    // +0x738 kRenderSnapshot (bool 28), read live (Windows 0x007c3f80): the region view thumbnail sets it, and the background
-    // picture is then laid with lighting off
+    // The numbers are the property indexes (RenderPropertyDefaults.inc); the Windows readers are named at the interface.
+    bool DisablePartialRegionWrites() const override { return Live(30, false); }      // kNoPartialBackingStoreCopies
+    bool ClipRectSupported() const override { return Live(24, true); }                // kUseUpdateRectClipping
+    int BackingStoreMaxZoom() const override { return LiveInt(8, 5); }                // kBackingStoreMaxZoomAll
+    int BackingStoreMaxZoomTerrain() const override { return LiveInt(10, 5); }        // kBackingStoreMaxZoomTerrain
+    int BackingStoreMaxZoomBuildingsProps() const override { return LiveInt(9, 5); }  // kBackingStoreMaxZoomBuildingsProps
+    int BackingStoreMaxZoomFlora() const override { return LiveInt(11, 5); }          // kBackingStoreMaxZoomFlora
+    bool StaticViewRedrawOnViewportChange() const override { return Live(2, true); }  // kRenderStaticView
+    bool DrawDynamicViewEnabled() const override { return Live(1, true); }            // kRenderDynamicView
+    bool ViewCleanupEnabled() const override { return Live(36, false); }              // kUseViewCleanup
+    // kRenderSnapshot (Windows 0x007c3f80): the region view thumbnail sets it, and the background picture is then laid
+    // with lighting off
     bool ClearViewportPreservesLighting() const override { return Live(28, false); }
-    bool TranslatedUpdateRebuildsDrawFrustum() const override { return false; }  // +0x438 kShowUpdateRegions (bool 16, default 0)
-    bool ScreenShakeEnabled() const override { return Live(22, true); }  // +0x5b8 kUseScreenShake (Graphics Rules: off at Visual Effects Low)
-    int ScreenShakeOffsetX() const override { return 0; }                // +0x30 block, +0x80
-    int ScreenShakeOffsetY() const override { return 0; }                // +0x30 block, +0x38
-    int DirtyRectangleMaxAgeFrames() const override { return 4; }        // +0x30 block, +0x548 kDirtyRectMergeFrames (int 18, default 4)
+    bool TranslatedUpdateRebuildsDrawFrustum() const override { return Live(16, false); }   // kShowUpdateRegions
+    bool ScreenShakeEnabled() const override { return Live(22, true); }               // kUseScreenShake
+    int ScreenShakeOffsetX() const override { return LiveInt(1, 0); }                 // kViewOffsetX
+    int ScreenShakeOffsetY() const override { return LiveInt(0, 0); }                 // kViewOffsetY
+    int DirtyRectangleMaxAgeFrames() const override { return LiveInt(18, 4); }        // kDirtyRectMergeFrames
 };
 
 struct StreamReader {
@@ -1077,6 +1083,22 @@ void cSC43DRender::EnableTransparentBackground(bool enable) { transparentBackgro
 
 bool cSC43DRender::GetBackingStoreEnabled() { return mbBackingStoreEnabled; }   // 0x1007699a4
 
+// The backing store is on while the zoom is under kBackingStoreMaxZoomAll (Windows 0x007caa60 at a zoom change,
+// 0x007cb0b0 when the render properties change).
+void cSC43DRender::UpdateBackingStoreForZoom(int zoom) {
+    IRender3DSettings& settings = RendererSettings();
+    SetBackingStoreEnabled(zoom < settings.BackingStoreMaxZoom());
+    static const bool trace = std::getenv("SC4_RENDERSETTINGS") != nullptr;   // dev: what the renderer reads from the properties
+    if (trace)
+        std::fprintf(stderr, "render settings: zoom %d store %d, max zoom all %d terrain %d buildings %d flora %d, merge frames %d, partial copies %d "
+                             "(supported %d forbidden %d), clip %d, static %d, dynamic %d, cleanup %d\n",
+                     zoom, GetBackingStoreEnabled() ? 1 : 0, settings.BackingStoreMaxZoom(), settings.BackingStoreMaxZoomTerrain(),
+                     settings.BackingStoreMaxZoomBuildingsProps(), settings.BackingStoreMaxZoomFlora(), settings.DirtyRectangleMaxAgeFrames(),
+                     partialWritesAllowed_ ? 1 : 0, partialWritesSupported_ ? 1 : 0, settings.DisablePartialRegionWrites() ? 1 : 0,
+                     settings.ClipRectSupported() ? 1 : 0, settings.StaticViewRedrawOnViewportChange() ? 1 : 0,
+                     settings.DrawDynamicViewEnabled() ? 1 : 0, settings.ViewCleanupEnabled() ? 1 : 0);
+}
+
 void cSC43DRender::SetBackingStoreEnabled(bool enable) {
     // 0x1007699b0: only meaningful when the driver supplied the buffer-region extension.
     const bool wanted = HasBackingStore() && enable;
@@ -1716,17 +1738,17 @@ propertyBits:
 }
 
 bool cSC43DRender::ModelShouldGoIntoBackingStore(const SC43DGridElement* element) {
-    // 0x100762538: an always-dynamic (0x100) or not-plainly-static element stays out, and each zoom-threshold group
-    // (0x400 / 0x1800 / 0x2000) drops out once the zoom reaches its threshold. The zoom is the draw context's +0x14.
+    // Windows 0x007c5540: an always-dynamic (0x100) or not-plainly-static element stays out; a static one goes in when
+    // the zoom is under the limit of one of its groups: terrain (0x400), buildings and props (0x1800), flora (0x2000).
+    // The zoom is the draw context's +0x14.
     const std::uint16_t flags = element->flags;
     const int zoom = drawContext_ ? drawContext_->Zoom() : 0;
     IRender3DSettings& settings = RendererSettings();
     if ((flags & 0x100) != 0) return false;
     if ((flags & 0x60) != 0x40) return false;
-    if ((flags & 0x400) != 0 && zoom >= settings.StaticViewMaxZoomB()) return false;   // +0x308
-    if ((flags & 0x1800) != 0 && zoom >= settings.StaticViewMaxZoomA()) return false;  // +0x2c0
-    if ((flags & 0x2000) != 0 && zoom >= settings.StaticViewMaxZoomC()) return false;  // +0x350
-    return true;
+    if ((flags & 0x400) != 0 && zoom < settings.BackingStoreMaxZoomTerrain()) return true;
+    if ((flags & 0x1800) != 0 && zoom < settings.BackingStoreMaxZoomBuildingsProps()) return true;
+    return (flags & 0x2000) != 0 && zoom < settings.BackingStoreMaxZoomFlora();
 }
 
 bool cSC43DRender::MoveGridElement(SC43DGridElement* element, s3d::cIS3DModelInstance* model) {
@@ -1806,11 +1828,11 @@ void cSC43DRender::DoViewRotationChange2(int oldZoom, int oldRotation, int newZo
 }
 
 void cSC43DRender::DoViewZoomChange3(int oldZoom, int oldRotation, int newZoom, int newRotation) {
-    // 0x100763936: the zoom changed. The backing store is disabled past the property threshold (+0x278), the grid is
+    // Windows 0x007caa60: the zoom changed. The backing store is on under kBackingStoreMaxZoomAll, the grid is
     // rebuilt and every element's static flag re-evaluated.
     if (oldZoom == newZoom) return;
     if (!modelChanges_.empty()) ProcessModelChangeQueue();
-    SetBackingStoreEnabled(newZoom < RendererSettings().BackingStoreMaxZoom());
+    UpdateBackingStoreForZoom(newZoom);
     captureDirtyRectangles_ = true;
     backingStoreValid_ = false;
     drawContext_->SetZoomAndRotation(newZoom, newRotation);
@@ -3343,8 +3365,7 @@ void cSC43DRender::UpdateVisibleTerrainMetrics() {
 bool cSC43DRender::DoMessage(cIGZMessage2* message) {
     // 0x100762b36 (i386 0x0050be0e). PARTIAL: the camera zoom / rotation, the view translation, the terrain dirty
     // rectangles, the full redraws, the property reload, the city size and the visible terrain metrics (0x26d31ec1 /
-    // 0x4a9f2ffe) are ported; the backing-store switch (0xc9f775bb) and the lighting-manager swap (0x8acaa95f) are not
-    // (the native application sets the store per zoom). The terrain / terrain-view pointers 0x26d31ec1 also hands the draw
+    // 0x4a9f2ffe) and the render property change (0xc9f775bb) are ported. The terrain / terrain-view pointers 0x26d31ec1 also hands the draw
     // context are not kept: the native terrain view draws through its own host.
     if (!message) return true;
     auto* standard = static_cast<cIGZMessage2Standard*>(message);
@@ -3391,6 +3412,11 @@ bool cSC43DRender::DoMessage(cIGZMessage2* message) {
         if (host && host->HasTerrain()) UpdateVisibleTerrainMetrics();
     } else if (type == 0xc53d10aa) {
         ReadProperties();
+    } else if (type == 0xc9f775bb) {
+        // Windows 0x007cb0b0: the render properties changed (Graphic Options, Graphics Rules): partial backing-store
+        // copies and the backing store itself follow them at once.
+        partialWritesAllowed_ = partialWritesSupported_ && !RendererSettings().DisablePartialRegionWrites();
+        UpdateBackingStoreForZoom(drawContext_ ? drawContext_->Zoom() : 0);
     } else if (type == 0x8acaa95f) {   // the driver lost its device: the background picture is uploaded again (i386 0x0050c0f6)
         cIGZBuffer* picture = backgroundPicture_;
         if (picture && backgroundTexture_ != 0) {
