@@ -1,3 +1,4 @@
+#include <vector>
 #include <cstdio>
 #include <string>
 #include <unistd.h>
@@ -23,6 +24,7 @@ static void RoundTrip(bool text) {
         cRZString p(path.c_str());
         seg->SetPath(p);
         CHECK(seg->Open(false, true));
+        seg->EnableCompressionForAllRecords(false);   // the header is patched in the file below
         cIGZPersistDBRecord* raw = nullptr;
         CHECK(seg->CreateNewRecord(key, &raw));
         void* serial = nullptr;
@@ -48,6 +50,24 @@ static void RoundTrip(bool text) {
         raw->Release();
         CHECK(seg->Close());
         seg->Release();
+    }
+    {
+        // the header's version tail is not checked, only the family (Windows 0x0067f1e0 compares four bytes): a record
+        // written as "EQZB1###" ("EQZT1###") still reads with "EQZB2###" ("EQZT2###")
+        std::FILE* f = std::fopen(path.c_str(), "r+b");
+        CHECK(f != nullptr);
+        if (f) {
+            std::vector<char> bytes;
+            for (int ch; (ch = std::fgetc(f)) != EOF;) bytes.push_back(static_cast<char>(ch));
+            const std::string all(bytes.begin(), bytes.end());
+            const std::size_t at = all.find(text ? "EQZT1###" : "EQZB1###");
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) {
+                std::fseek(f, static_cast<long>(at + 4), SEEK_SET);
+                std::fputc('2', f);
+            }
+            std::fclose(f);
+        }
     }
     {
         auto* seg = new cGZDBSegmentPackedFile();

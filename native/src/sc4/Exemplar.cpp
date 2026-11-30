@@ -608,22 +608,10 @@ bool cSCResExemplarFactoryBase::SerialRead(cIGZPersistResource& resource, cIGZPe
     cIGZPersistResourceManager* manager = PersistResourceManagerService();
     char header[8] = {};
     record.GetFieldVoid(header, 8);
-    const bool binary = std::memcmp(header, BinaryMagic(), 8) == 0;
-    const bool text = !binary && std::memcmp(header, TextMagic(), 6) == 0 && header[6] == '#' && header[7] == '#';
-    if (!binary && !(std::memcmp(header, TextMagic(), 4) == 0 && header[4] == 'T' && false) && !text) {
-        // the original compares the first dword to the 'B' or 'T' variant of the magic
-        std::uint32_t first = 0;
-        std::memcpy(&first, header, 4);
-        std::uint32_t binaryFirst = 0, textFirst = 0;
-        std::memcpy(&binaryFirst, BinaryMagic(), 4);
-        std::memcpy(&textFirst, TextMagic(), 4);
-        if (first != binaryFirst && first != textFirst) return false;
-        if (first == textFirst) {
-            // fall through to the text path below
-        } else {
-            return false;
-        }
-    }
+    // Windows 0x0067f1e0 / 0x0067f7d0 compare only the first four bytes ("EQZB" binary, "EQZT" text; "CQZ." for cohorts):
+    // the version tail ("1###") is not checked, so a file of the right family with another tail still reads
+    const bool binary = std::memcmp(header, BinaryMagic(), 4) == 0;
+    if (!binary && std::memcmp(header, TextMagic(), 4) != 0) return false;
     const bool isText = !binary;
     cISCPropertyHolder* holder = PropertyHolder(resource);
     (void)holder;
