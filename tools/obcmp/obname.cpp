@@ -8,22 +8,25 @@
 //      destructor two slots (complete, deleting) where ours has one, puts overrides of a secondary base's functions
 //      into the primary table, and declares overloads in source order where ours groups them in reverse. The `ret N`
 //      of each of our slots must agree with the argument list of the name it gets.
-// Stages 3 and 4 add pairs, so 2-4 run again until nothing changes.
+//   5. a paired class's one constructor and one destructor, by name (classes.tsv lists ours by class).
+// Stages 3-5 add pairs, so 2-5 run again until nothing changes.
 //
 //   obname --win-feat F --win-slots F --win-shapes F --win-classes F
 //          --mac-feat F --mac-funcs F --mac-vtables F --out DIR
 //          [--truth-lib libraries.tsv] [--truth-known known.tsv] [--bsim bsim.tsv] [--holdout N]
+//          [--seed-vtables seeds.tsv]
 //
 // Inputs: obfeat's feat.tsv for our program; scratch/classes/{slots,shapes,classes}.tsv (obclass, obshape);
 // tools/names/mac-features.sh and mac-tables.sh output for the reference build. Writes to DIR:
 //   functions.tsv  addr  name  how  mac-addr      how: F features, G call graph, B call graph + BSim, S vtable slot
-//                  (s: by position only);
+//                  (s: by position only), c constructor / destructor of a paired class;
 //                  mac-addr = the reference function the name comes from
 //   slots.tsv      vtable  index  name  how
 //   classes.tsv    primary-vtable  class  votes  runner-up-votes  slots  named-slots
 //   vtables.tsv    vtable  mac-class  part  votes                 (every paired vtable, secondary ones too)
 // --truth-*: functions/classes whose names are known some other way; the precision of each stage against them is
-// printed (a pairing nothing checks is a guess). --holdout N undoes every Nth stage-1 pair and scores what the
+// printed (a pairing nothing checks is a guess). OBNAME_OWNSTATS=1 prints, per paired table, how many aligned slots differ in
+// ownership (own vs inherited); OBNAME_DEBUG=<our vtable> traces the choice of its reference table. --holdout N undoes every Nth stage-1 pair and scores what the
 // later stages make of those functions (a control of stages 2, 2b and 4).
 #include <algorithm>
 #include <cmath>
@@ -447,12 +450,20 @@ struct VtPair { uint32_t mac = 0; int part = -1; double votes = 0, second = 0; c
 std::map<uint32_t, VtPair> vtPairs;
 std::set<std::pair<uint32_t, int>> macUsed;  // reference-build tables already given to one of ours
 std::map<std::pair<uint32_t, int>, std::pair<std::string, char>> slotNames;  // (vtable, index) → (name, how)
+std::set<std::pair<uint32_t, int>> slotSilent;  // (vtable, index) aligned with a slot the reference data lost
 std::map<std::pair<uint32_t, int>, uint32_t> slotMac;  // (vtable, index) → the reference function named after
 std::unordered_map<uint32_t, int> ownSlots;  // our function → how many own slots hold it (more than one: folded twins)
 uint32_t purecall = 0x5d4a10;  // the pure-virtual stub (hook/stubs.txt)
 std::map<uint32_t, std::vector<uint32_t>> wLayout;  // our primary vtable → its secondary vtables, in offset order
 std::map<uint32_t, std::set<uint32_t>> mBase;       // reference vtable → its direct base's (longest proper prefix)
 std::map<uint32_t, std::vector<uint32_t>> mChildren;
+
+int firstPart(uint32_t mac) {
+    const auto& parts = mVt[mac].parts;
+    int part = 0;
+    while (part + 1 < int(parts.size()) && parts[size_t(part)].empty()) ++part;
+    return part;
+}
 
 void addPair(uint32_t vt, uint32_t mac, int part, double votes, double second, char how) {
     VtPair p;
@@ -509,6 +520,27 @@ std::pair<int, int> sizeDisagreement(uint32_t vt, uint32_t mac, int part) {
     return best;
 }
 
+// Ownership disagreement of one of our tables with a reference table (aligned): slots our class declares itself
+// whose reference slot holds a base's function, or the other way round. Two siblings overriding different methods
+// align name for name and differ only here.
+std::pair<int, int> ownDisagreement(uint32_t vt, uint32_t mac, int part) {
+    const MVt& mv = mVt[mac];
+    const auto& ws = wVt[vt];
+    auto ms = msvcOrder(mv, part, false);
+    Align a = align(ws, ms);
+    std::string own = mv.cls + "::";
+    int tot = 0, bad = 0;
+    for (size_t i = 0; i < ws.size(); ++i) {
+        if (a.map[i] < 0 || ws[i].target == purecall) continue;
+        const std::string& n = ms[size_t(a.map[i])].name;
+        if (n == "?") continue;
+        bool mine = n.rfind(own, 0) == 0 || n.find("thunk to " + own) != std::string::npos;
+        ++tot;
+        bad += mine != (ws[i].kind != "inherited");
+    }
+    return {tot, bad};
+}
+
 // Choose among candidate reference tables by fit: the best must clear `floor` and lead the next by 3.
 bool choose(uint32_t vt, const std::vector<std::pair<uint32_t, int>>& cands, double floor, char how) {
     static const char* dbg = std::getenv("OBNAME_DEBUG");
@@ -525,6 +557,13 @@ bool choose(uint32_t vt, const std::vector<std::pair<uint32_t, int>>& cands, dou
     if (how == 'h' || how == 'q') {
         auto [tot, bad] = sizeDisagreement(vt, bc.first, bc.second);
         if (bad >= 2 && 2 * bad >= tot) return false;
+    }
+    if (how == 'h') {  // a guess from the hierarchy alone: a sibling that overrides other methods must not pass
+        auto [tot, bad] = ownDisagreement(vt, bc.first, bc.second);
+        if (bad >= 3 && 5 * bad >= tot) {
+            if (show) std::fprintf(stderr, "  %x h refused: %d of %d slots differ in ownership\n", vt, bad, tot);
+            return false;
+        }
     }
     addPair(vt, bc.first, bc.second, b, s, how);
     return true;
@@ -657,18 +696,83 @@ int pairVtables() {
         choose(b, {{*mBase[p->second.mac].begin(), 0}}, 0.3 * double(wVt[b].size()), 'u');
     }
     // (e) a paired class's secondary tables, among the reference table's other parts
+    //     (the primary is the reference table's first part with slots: 20 tables have no part 0, see mac-tables.sh)
     for (auto& [prim, secs] : wLayout) {
         auto p = vtPairs.find(prim);
-        if (p == vtPairs.end() || p->second.part != 0) continue;
+        if (p == vtPairs.end() || p->second.part != firstPart(p->second.mac)) continue;
         for (uint32_t s : secs) {
             if (vtPairs.count(s)) continue;
             std::vector<std::pair<uint32_t, int>> cands;
-            for (int part = 1; part < int(mVt[p->second.mac].parts.size()); ++part) 
+            for (int part = p->second.part + 1; part < int(mVt[p->second.mac].parts.size()); ++part) 
                 if (msvcOrder(mVt[p->second.mac], part, false).size() == wVt[s].size()) cands.push_back({p->second.mac, part});
             choose(s, cands, 0, '2');
         }
     }
     return int(vtPairs.size() - before);
+}
+
+// Stage 5: a paired class's constructor and destructor. Ours lists them by class (classes.tsv); when a class has one
+// of each kind and the reference build one signature of it (its complete and base-object copies share the name), the
+// two pair, and the call graph goes on from there.
+std::map<uint32_t, std::vector<uint32_t>> wCtors, wDtors;  // our primary vtable -> its constructors / destructors
+std::set<uint32_t> ctorMisfits;  // class pairs whose constructor or destructor sizes disagree (printed once)
+int stageCtors() {
+    static std::map<std::string, std::vector<int>> byName;  // reference function name up to '(' -> functions
+    if (byName.empty())
+        for (size_t m = 0; m < M.name.size(); ++m) {
+            const std::string& n = M.name[m];
+            size_t par = n.find('(');
+            if (par != std::string::npos) byName[n.substr(0, par)].push_back(int(m));
+        }
+    int added = 0;
+    for (auto& [vt, p] : vtPairs) {
+        if (p.part != firstPart(p.mac)) continue;
+        std::string cls = mVt[p.mac].cls;
+        if (cls.find('<') != std::string::npos) continue;
+        std::string shortName = cls.substr(cls.rfind("::") == std::string::npos ? 0 : cls.rfind("::") + 2);
+        for (bool dtor : {false, true}) {
+            const auto& ours = dtor ? wDtors[vt] : wCtors[vt];
+            if (ours.size() != 1) continue;
+            auto it = byName.find(cls + "::" + (dtor ? "~" : "") + shortName);
+            if (it == byName.end()) continue;
+            std::set<std::string> sigs;
+            bool taken = false;
+            for (int m : it->second) {
+                sigs.insert(M.name[size_t(m)]);
+                taken |= M.partner[size_t(m)] >= 0;
+            }
+            if (sigs.size() != 1 || taken) continue;
+            int wi = W.get(ours[0]);
+            // which copy: the one whose callers and callees are most often the partners of ours (the call graph
+            // then continues from the copy the code actually calls); ties go to the first
+            int free = it->second[0], bestLinks = -1;
+            for (int m : it->second) {
+                int links = 0;
+                for (int c : M.callers[size_t(m)])
+                    if (M.partner[size_t(c)] >= 0)
+                        for (int wc : W.callers[size_t(wi)]) links += M.partner[size_t(c)] == wc;
+                for (int c : M.callees[size_t(m)])
+                    if (M.partner[size_t(c)] >= 0)
+                        for (int wc : W.callees[size_t(wi)]) links += M.partner[size_t(c)] == wc;
+                if (links > bestLinks) { bestLinks = links; free = m; }
+            }
+            if (W.partner[size_t(wi)] >= 0) continue;
+            // sizes must agree: a constructor that does not fit says the class pair itself is wrong (two siblings)
+            int a = W.ninst[size_t(wi)], b = M.ninst[size_t(free)];
+            if (std::min(a, b) > 0 && std::max(a, b) > 40 && 4 * std::min(a, b) < std::max(a, b)) {
+                if (ctorMisfits.insert(vt).second)
+                    std::fprintf(stderr, "  class %x = %s? its %s %x has %d instructions, the reference's %d\n", vt,
+                                 cls.c_str(), dtor ? "destructor" : "constructor", ours[0], a, b);
+                continue;
+            }
+            pair(wi, free, 'c');
+            // the reference build's other copies (complete / base-object / deleting) are this one function on our
+            // side: taken too, so the call graph sees the same callee paired on both sides
+            for (int m : it->second) if (M.partner[size_t(m)] < 0) M.partner[size_t(m)] = wi;
+            ++added;
+        }
+    }
+    return added;
 }
 
 int nameSlots() {
@@ -685,6 +789,7 @@ int nameSlots() {
         }
         for (size_t i = 0; i < ws.size(); ++i) {
             int j = ba.map[i];
+            if (j >= 0 && best[size_t(j)].name == "?") slotSilent.insert({vt, int(i)});
             if (j < 0 || best[size_t(j)].name == "?") continue;
             const WSlot& w = ws[i];
             if (w.target == purecall) continue;
@@ -786,6 +891,10 @@ int main(int argc, char** argv) {
                 auto q = split(b, ':');
                 if (q.size() == 2 && q[0] == "0") wBase0[prim] = hexv(q[1]);
             }
+            if (p.size() >= 7) {
+                for (auto& c : split(p[5], ',')) if (c != "-" && !c.empty()) wCtors[prim].push_back(hexv(c));
+                for (auto& c : split(p[6], ',')) if (c != "-" && !c.empty()) wDtors[prim].push_back(hexv(c));
+            }
         }
     }
     {
@@ -844,15 +953,44 @@ int main(int argc, char** argv) {
             }
         std::fprintf(stderr, "held out %zu stage-1 pairs\n", heldOut.size());
     }
+    // --seed-vtables FILE: hand-confirmed class pairs (our primary vtable, the reference class name; '#' lines are
+    // notes), paired before the rounds; stage 4 then names their slots and stage 3e pairs their secondary tables. For a
+    // class the votes cannot reach: one whose slots hold no function stage 1 or 2 paired.
+    if (opt.count("--seed-vtables")) {
+        std::ifstream sf(opt["--seed-vtables"]);
+        int n = 0;
+        while (std::getline(sf, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            auto p = split(line);
+            if (p.size() < 2) continue;
+            uint32_t vt = hexv(p[0]), mac = 0;
+            int found = 0;
+            for (auto& [a, mv] : mVt) if (mv.cls == p[1]) { mac = a; ++found; }
+            if (found != 1 || !wVt.count(vt) || vtPairs.count(vt)) {
+                std::fprintf(stderr, "seed %s %s: not used (%d reference tables, ours %s)\n", p[0].c_str(), p[1].c_str(),
+                             found, wVt.count(vt) ? (vtPairs.count(vt) ? "already paired" : "known") : "unknown");
+                continue;
+            }
+            addPair(vt, mac, firstPart(mac), 0, 0, 'k');
+            ++n;
+        }
+        std::fprintf(stderr, "seeded %d vtables\n", n);
+    }
     for (int round = 1; round <= 12; ++round) {
         int g = stageGraph();
         int b = stageBSim();
         int v = pairVtables();
         int s = nameSlots();
+        int c = stageCtors();
         std::fprintf(stderr, "round %d: %d by call graph, %d by call graph + BSim, %d vtables paired (+%d), %d pairs "
-                     "from slots\n", round, g, b, int(vtPairs.size()), v, s);
-        if (!g && !b && !s && !v) break;
+                     "from slots, %d constructors / destructors\n", round, g, b, int(vtPairs.size()), v, s, c);
+        if (!g && !b && !s && !v && !c) break;
     }
+    if (std::getenv("OBNAME_OWNSTATS"))
+        for (auto& [vt, p] : vtPairs) {
+            auto [tot, bad] = ownDisagreement(vt, p.mac, p.part);
+            std::printf("own\t%x\t%s\t%d\t%c\t%d\t%d\n", vt, mVt[p.mac].cls.c_str(), p.part, p.how, tot, bad);
+        }
     if (!heldOut.empty()) {
         std::map<char, std::pair<int, int>> r;  // how → (right, wrong)
         int none = 0;
@@ -871,18 +1009,28 @@ int main(int argc, char** argv) {
     // several methods) get no single name; their slots keep theirs.
     std::map<uint32_t, std::pair<std::string, char>> names;
     std::map<uint32_t, uint32_t> namedAfter;  // our function → the reference function its name comes from
+    // A function in several slots (an override reached through a secondary base's thunk too) is one function when
+    // every one of its slots is named (or aligned with a slot the reference data lost) and they all say one name.
     std::map<uint32_t, std::set<std::string>> slotSays;
+    std::map<uint32_t, int> slotsNamed;
     for (auto& [k, n] : slotNames) {
         const WSlot& s = wVt[k.first][size_t(k.second)];
         if (s.kind == "inherited") continue;
-        slotSays[s.kind == "thunk" ? s.method : s.target].insert(n.first);
+        uint32_t fn = s.kind == "thunk" ? s.method : s.target;
+        slotSays[fn].insert(n.first);
+        ++slotsNamed[fn];
+    }
+    for (auto& k : slotSilent) {  // aligned with a slot the reference data lost: says nothing either way
+        if (slotNames.count(k)) continue;
+        const WSlot& s = wVt[k.first][size_t(k.second)];
+        if (s.kind != "inherited") ++slotsNamed[s.kind == "thunk" ? s.method : s.target];
     }
     int folded = 0;
     for (auto& [k, n] : slotNames) {
         const WSlot& s = wVt[k.first][size_t(k.second)];
         if (s.kind == "inherited") continue;
         uint32_t fn = s.kind == "thunk" ? s.method : s.target;
-        if (slotSays[fn].size() != 1 || ownSlots[fn] != 1) continue;
+        if (slotSays[fn].size() != 1 || slotsNamed[fn] != ownSlots[fn]) continue;
         auto it = names.find(fn);
         if (it == names.end() || (it->second.second == 's' && n.second == 'S')) { names[fn] = n; namedAfter[fn] = slotMac[k]; }
     }
