@@ -73,7 +73,7 @@ def data_float(x):
 
 TEXT_DATA = (0x401000, 0xbc8000)  # addresses in the exe: code and data, not constants
 TRIVIAL = {0, 1, 2, 3, 4, -1, 0.5, 0xff, 0xffff, 0xffffffff, 0x80000000, 10, 100}
-OFFSET = re.compile(r'(?:\+\s*|\[|-\s*)(0x[0-9a-f]+|\d+)\b', re.I)
+OFFSET = re.compile(r'(?:\+\s*|\[|-\s*)(0x[0-9a-f]+|\d+)\b(?!\.\d)', re.I)  # not the integer part of a decimal literal
 HEX = re.compile(r'\b0x([0-9a-fA-F]+)[uUlL]*\b')
 DEC = re.compile(r'(?<![\w.])(\d+)(?![\w.])')
 FLT = re.compile(r'(?<![\w.])(\d+\.\d*(?:e[+-]?\d+)?|\d*\.\d+(?:e[+-]?\d+)?)[fF]?(?![\w])')
@@ -115,6 +115,9 @@ def win_consts(text):
     for m in DEC.finditer(HEX.sub(' ', stripped)):
         out.add(('i', int(m.group(1))))
     for m in FLT.finditer(stripped):
+        x = float(m.group(1))
+        if abs(x) >= 1e5 and x != int(x):
+            continue   # e.g. -482953.53: Ghidra's reading of an uninitialized stack slot, not a written constant
         v = nice_float(float(m.group(1)))
         if v is not None:
             out.add(('f', v))
