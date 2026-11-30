@@ -103,4 +103,6 @@ awk -F'\t' -v FUNCS="$O/funcs.tsv" -v VPTRS="$O/.vptrs" '
   }
 ' "$O/.syms" "$C/data-references.tsv" >"$O/vtables.tsv"
 rm -f "$O/.syms" "$O/.vptrs"
+# slots without a data reference: read from the binary itself
+python3 -I tools/names/mac-rawslots.py
 echo "mac: $(wc -l <"$O/funcs.tsv") functions, $(cut -f1 "$O/vtables.tsv" | sort -u | wc -l) vtables, $(wc -l <"$O/vtables.tsv") slots ($(awk -F'\t' '$7=="?"' "$O/vtables.tsv" | wc -l) unknown)"
