@@ -46,6 +46,9 @@ public:
     // No target: the first portrait hidden, the second at the pointer, the callout hidden.
     virtual void ShowNoTarget(int x, int y) = 0;
     virtual void HidePortraits() = 0;   // OnMouseExit: both portraits (vslot 0x118)
+    // The change-house tool (Windows 0x00438390): the first portrait's wealth marks above the My Sim's wealth hidden (vslot
+    // 0x118): child 0xcbf33d81 for wealth 1, child 0xcbf33d8c for wealth 1 and 2.
+    virtual void HideWealthMarks(int wealth) = 0;
     virtual void Destroy() = 0;         // Shutdown: the callout hidden, the callout and the portraits taken off the view
 };
 

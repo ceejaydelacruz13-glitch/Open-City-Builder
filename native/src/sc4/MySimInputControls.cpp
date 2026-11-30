@@ -202,6 +202,7 @@ bool cSC4MySimInputControlChangeHouse::Init(cSC4MySim* sim) {
     sim_ = sim;
     agents_ = g_host ? g_host->Agents() : nullptr;
     MakeUi(sim);
+    if (ui_ && sim) ui_->HideWealthMarks(sim->GetWealth());   // Windows 0x00438390 (Mac 0x00484198), vslot 0xb8 GetWealth
     return true;
 }
 

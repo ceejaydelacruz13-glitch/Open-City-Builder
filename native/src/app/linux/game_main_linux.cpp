@@ -1406,6 +1406,8 @@ int RunScenario(const std::string& path) {
             std::string name;
             words >> name;
             native::NativeMySimStartMoveIn(name.empty() ? "Mayor" : name.c_str());
+        } else if (command == "mysimchangehouse") {   // mysimchangehouse: the My Sim panel's move button: the change-house tool on the view
+            native::NativeMySimChangeHouse();
         } else if (command == "mysimmovein") {   // mysimmovein NAME [female]: a MySim moves in (the agent simulator's MoveIn + the move-in tool's SetResidence)
             std::string name, sex;
             words >> name >> sex;

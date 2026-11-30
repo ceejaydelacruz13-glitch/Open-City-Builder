@@ -1312,6 +1312,15 @@ public:
         }
         if (callout_) callout_->AsIGZWin()->HideWindow();
     }
+    void HideWealthMarks(int wealth) override {
+        int hidden = 0;
+        const auto hide = [this, &hidden](std::uint32_t id) {
+            if (cIGZWin* mark = portrait_ ? portrait_->GetChildWindowFromIDRecursive(id) : nullptr) { mark->HideWindow(); ++hidden; }
+        };
+        if (wealth == 1) hide(0xcbf33d81);
+        if (wealth == 1 || wealth == 2) hide(0xcbf33d8c);
+        if (std::getenv("SC4_DEBUG")) std::printf("mysim tool: wealth %d, %d marks hidden\n", wealth, hidden);
+    }
     void HidePortraits() override {
         portrait_->HideWindow();
         if (other_) other_->HideWindow();
@@ -1639,6 +1648,19 @@ void NativeMySimStartMoveIn(const char* name) {
     cRZString simName(name), bio, file;
     agent->MoveIn(static_cast<std::uint8_t>(target->GetID()), simName, true, 1, bio, 0, file);
     std::printf("mysimtool: \"%s\" waits for a home (sim %u, bitmap %u)\n", name, target->GetID(), target->GetBitmapID());
+}
+
+// Kit command `mysimchangehouse`: the My Sim panel's move button (0x2bbaaa79) for the first sim that lives in the city:
+// cSC4MySim::CreateChangeHouseTool puts the change-house tool on the view.
+void NativeMySimChangeHouse() {
+    cSC4MySimAgentSimulator* agent = Agent();
+    cSC4MySim* sim = nullptr;
+    for (int i = 0; agent && i < kMySimAgentOrdinarySlots && !sim; ++i) {
+        cISC4MySim* view = agent->Sim(i);
+        if (view && view->IsActive()) sim = dynamic_cast<cSC4MySim*>(view);
+    }
+    if (!sim) { std::printf("mysimchangehouse: no sim lives here\n"); return; }
+    std::printf("mysimchangehouse: sim %u wealth %d tool %s\n", sim->GetID(), sim->GetWealth(), sim->CreateChangeHouseTool() ? "started" : "FAILED");
 }
 
 // Kit command `mysimmovein NAME`: what the pick-sim window and the move-in tool do for the player, without input. The agent
