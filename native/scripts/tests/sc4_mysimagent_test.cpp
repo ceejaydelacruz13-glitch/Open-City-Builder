@@ -251,13 +251,14 @@ int main() {
     message->SetData3(0x278128a0);
     message->SetVoid1(&building);
     agent->DoMessage(message);
-    CHECK(sims[0].calls == std::vector<std::string>{"added"});
+    // Windows 0x0042efa0: an added building also runs the changed-building body
+    CHECK((sims[0].calls == std::vector<std::string>{"added", "changed"}));
     message->SetData3(0x69d25c5f);
     agent->DoMessage(message);
-    CHECK(sims[0].calls.back() == "fire" && sims[0].calls.size() == 2);
+    CHECK(sims[0].calls.back() == "fire" && sims[0].calls.size() == 3);    // a fire is no building: no changed call
     message->SetData3(99);
     agent->DoMessage(message);
-    CHECK(sims[0].calls.size() == 2);                                      // another occupant kind: ignored
+    CHECK(sims[0].calls.size() == 3);                                      // another occupant kind: ignored
     message->SetType(0x99ef1143);
     message->SetData3(0x278128a0);
     message->SetData4(0);

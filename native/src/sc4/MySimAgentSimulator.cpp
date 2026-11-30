@@ -232,8 +232,10 @@ bool cSC4MySimAgentSimulator::DoMessage(cIGZMessage2* base) {
         case kMySimMsgOccupantAdded: {
             const std::uint64_t kind = message->GetData3();
             auto* occupant = static_cast<cISC4Occupant*>(message->GetVoid1());
-            if (kind == kMySimOccupantTypeFire) DoFireAdded(occupant);
-            else if (kind == kMySimOccupantTypeBuilding) DoBuildingAdded(occupant);
+            if (kind == kMySimOccupantTypeBuilding) DoBuildingAdded(occupant);
+            else if (kind == kMySimOccupantTypeFire) DoFireAdded(occupant);
+            // Windows 0x0042f376: an added occupant then runs the changed-occupant body as well
+            if (message->GetData3() == kMySimOccupantTypeBuilding) DoBuildingChanged(static_cast<cISC4Occupant*>(message->GetVoid1()));
             return true;
         }
         case kMySimMsgOccupantRemoved:
