@@ -1228,6 +1228,7 @@ void cSC4LotDeveloper::ExplodeLot(cSC4Lot* lot, bool burnt) {
     const bool hadBuilding = building != nullptr;
     ClearLotBuildings(lot, 6, false, 4);
     if (g_construction) g_construction->RemoveLotProps(lot);
+    RemoveNetworkConnectionNodes(lot);   // Windows 0x006cc250 calls 0x006c9fb0 here, as StartDemolishLot does
     if (hadBuilding && g_construction) {
         g_construction->AddLotDecal(lot, burnt ? 0x49c80ec7 : 0x2a2ef55d, extent * 2.0f, 0.7f, position);
         AddLotRubbleProps(lot, boxMin, boxMax, burnt);
