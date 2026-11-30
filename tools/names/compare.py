@@ -97,6 +97,14 @@ def win_consts(text):
             v = f4 if f4 is not None else f8
             if v is not None:
                 out.add(('f', v))
+    # switch bisection bounds: MSVC tests "x < case + 1"; a bound whose predecessor the function also has is not a value
+    bounds = set()
+    for m in re.finditer(r'<\s*(0x[0-9a-f]+)', body):
+        v = int(m.group(1), 16)
+        if re.search(r'\b0x0*%x\b' % (v - 1), body):
+            bounds.add(m.group(1))
+    for b in bounds:
+        body = re.sub(r'<\s*' + b + r'\b', '< ', body)
     stripped = OFFSET.sub(' ', body)
     stripped = re.sub(r'\*\*\(code \*\*\)\([^)]*\)', ' ', stripped)  # vtable calls
     stripped = re.sub(r'\b(?:local|[a-z]Stack|piStack|iStack|uStack|pcStack|auStack|in_stack)_[0-9a-f]+', ' ', stripped)
@@ -223,6 +231,16 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, 'native', 'src')):
             all_consts |= cs
 
 
+def f5_any(x):
+    if x[0] == 'f':
+        return float('%.5g' % x[1])
+    v = struct.unpack('<f', struct.pack('<I', x[1]))[0]
+    return float('%.5g' % abs(v)) if math.isfinite(v) and 1e-6 < abs(v) < 1e9 else None
+
+
+all_f5 = {f5_any(x) for x in all_consts if x[0] == 'f'} - {None}
+
+
 def same_stem(path):
     stem = os.path.splitext(path)[0]
     return file_consts.get(stem + '.cpp', set()) | file_consts.get(stem + '.h', set())
@@ -261,20 +279,34 @@ for line in open(os.path.join(N, 'port-windows.tsv'), encoding='utf-8', errors='
     po = {x for x in po if f5(x) not in wf}
     if not wo and not po:
         continue
-    nowhere = {x for x in wo if x not in all_consts}
+    # a run of IDs the port computes from a base in the same file (kBase + i, up to 16) is there too
+    stem_ints = {x[1] for x in same_stem(c[0]) if x[0] == 'i'}
+    wo = {x for x in wo if not (x[0] == 'i' and any(x[1] - k in stem_ints for k in range(1, 17)))}
+    if not wo and not po:
+        continue
+    nowhere = {x for x in wo if x not in all_consts and f5(x) not in all_f5}
     elsewhere = {x for x in wo - nowhere if x not in same_stem(c[0])}
     score = 5 * len(nowhere) + len(elsewhere) + 0.5 * len(po)
     rows.append((score, c[0], c[1], c[2], win, nowhere, elsewhere, po))
 
-rows.sort(key=lambda r: -r[0])
+# rows read by hand (re/names/checked.tsv): their verdict is shown, and they sink below the open ones
+checked = {}
+cpath = os.path.join(N, 'checked.tsv')
+if os.path.exists(cpath):
+    for line in open(cpath, encoding='utf-8'):
+        c = line.rstrip('\n').split('\t')
+        if len(c) >= 2 and not line.startswith('#'):
+            checked[c[0].zfill(8)] = c[1]
+rows.sort(key=lambda r: (r[4] in checked, -r[0]))
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, 'report.tsv'), 'w', encoding='utf-8') as f:
-    f.write('score\tport\tname\twindows\tnowhere in the port\tin another port file\tport only\n')
+    f.write('score\tport\tname\twindows\tnowhere in the port\tin another port file\tport only\tchecked\n')
     for s, path, line, name, win, nw, ew, po in rows:
-        f.write('%.1f\t%s:%s\t%s\t%s\t%s\t%s\t%s\n' % (s, path, line, name, win, ' '.join(map(fmt, sorted(nw))),
-                                                         ' '.join(map(fmt, sorted(ew))), ' '.join(map(fmt, sorted(po)))))
-print('compared %d paired functions; %d differ in constants; %d have Windows values the port has nowhere' % (
-    len(seen), len(rows), sum(1 for r in rows if r[5])))
+        f.write('%.1f\t%s:%s\t%s\t%s\t%s\t%s\t%s\t%s\n' % (s, path, line, name, win, ' '.join(map(fmt, sorted(nw))),
+                                                         ' '.join(map(fmt, sorted(ew))), ' '.join(map(fmt, sorted(po))),
+                                                         checked.get(win, '')))
+print('compared %d paired functions; %d differ in constants; %d have Windows values the port has nowhere (%d checked)' % (
+    len(seen), len(rows), sum(1 for r in rows if r[5]), sum(1 for r in rows if r[5] and r[4] in checked)))
 for s, path, line, name, win, nw, ew, po in rows[:40]:
     print('%5.1f %-50s %s  nowhere[%s] other-file[%s]' % (s, name[:50], win, ' '.join(map(fmt, sorted(nw)))[:70],
                                                        ' '.join(map(fmt, sorted(ew)))[:30]))
