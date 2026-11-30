@@ -27,6 +27,7 @@ declare -a TESTS=(
  "gz_resourcemanager:$T/gz_resourcemanager_test.cpp $S/gz/cGZPersistResourceManager.cpp $S/gz/cGZDBSegmentPackedFile.cpp $S/gz/cGZDBRecords.cpp $S/gz/cGZPersistDBSerialRecord.cpp $S/gz/cGZPersistDBSegment.cpp $S/gz/cGZPersistResourceKeyList.cpp $S/rz/cRZFile.cpp $S/rz/cRZString.cpp $S/rz/cRZFastCompression3.cpp $S/rz/cRZVariant.cpp"
  "sc4_clock:$T/sc4_clock_test.cpp $S/sc4/cSC424HourClock.cpp $S/gz/StreamOps.cpp $S/rz/cRZTimer.cpp $S/rz/cRZStream.cpp $S/rz/cRZString.cpp $S/platform/MacTools.cpp"
  "sc4_demand:$T/sc4_demand_test.cpp $S/sc4/cSC4Demand.cpp $S/rz/cRZStream.cpp $S/rz/cRZString.cpp"
+ "sc4_responsecurve:$T/sc4_responsecurve_test.cpp $S/sc4/cSC4ResponseCurve.cpp"
  "sc4_terrain:$T/sc4_terrain_test.cpp $S/sc4/cSTETerrain.cpp $S/gz/cGZDBSegmentPackedFile.cpp $S/gz/cGZDBRecords.cpp $S/gz/cGZPersistDBSerialRecord.cpp $S/gz/cGZPersistDBSegment.cpp $S/gz/cGZPersistResourceKeyList.cpp $S/rz/cRZFile.cpp $S/rz/cRZString.cpp $S/rz/cRZFastCompression3.cpp $S/rz/cRZVariant.cpp"
  "sc4_simgrid:$T/sc4_simgrid_test.cpp $S/sc4/cSC4SimGrid.cpp $S/rz/cRZStream.cpp $S/rz/cRZString.cpp"
  "dx7_bridge:$T/dx7_bridge_test.cpp $S/render/dx7/dx7_to_metal_bridge.cpp -lpthread"
