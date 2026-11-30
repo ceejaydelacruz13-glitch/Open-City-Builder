@@ -552,6 +552,21 @@ void DumpTree(cIGZWin* window, int depth, int maxDepth) {
     window->EnumChildren(0x22ba0121, [](cIGZWin*, std::uint32_t, void* child, void* c) { auto* x = static_cast<Ctx*>(c); DumpTree(static_cast<cIGZWin*>(child), x->depth, x->max); return true; }, &ctx);
 }
 
+// Script harness: the first window with `id` that is on screen (it and every parent visible), for ids several windows
+// share (the corner mini-map and the hidden map panel's are both 0x4203). Null when none is shown.
+cIGZWin* FindShownWindow(cIGZWin* window, std::uint32_t id) {
+    if (!window->IsVisible()) return nullptr;
+    if (window->GetID() == id) return window;
+    struct Ctx { std::uint32_t id; cIGZWin* found; };
+    Ctx ctx{id, nullptr};
+    window->EnumChildren(0x22ba0121, [](cIGZWin*, std::uint32_t, void* child, void* c) {
+        auto* x = static_cast<Ctx*>(c);
+        x->found = FindShownWindow(static_cast<cIGZWin*>(child), x->id);
+        return x->found == nullptr;   // stop at the first
+    }, &ctx);
+    return ctx.found;
+}
+
 // ---- the frame loop ---------------------------------------------------------------------------------------------------------
 native::HostWinSC4App* gAppHost = nullptr;
 std::string gIntroSwitch;   // the game's -intro:<value> switch (scenarios and shots default to off)
@@ -1927,7 +1942,9 @@ int RunScenario(const std::string& path) {
                 }
                 command = "tapid";
             }
-            if (cIGZWin* w = gMgr->GetMainWindow()->GetChildWindowFromIDRecursive(id)) {
+            cIGZWin* w = gMgr->GetMainWindow()->GetChildWindowFromIDRecursive(id);
+            if (cIGZWin* shownOne = FindShownWindow(gMgr->GetMainWindow(), id)) w = shownOne;   // prefer the one on screen
+            if (w) {
                 cRZRect a = w->GetArea();
                 int x = a.left, y = a.top;
                 for (cIGZWin* p = w->GetParentWin(); p; p = p->GetParentWin()) { const cRZRect pa = p->GetArea(); x += pa.left; y += pa.top; }
