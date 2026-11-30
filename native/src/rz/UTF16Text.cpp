@@ -171,7 +171,7 @@ bool UTF16IsAllowedToEndLine(std::uint32_t c) {
 
 bool IsCharWordBreaking(std::uint16_t c) {
     if (c < 0x100) {
-        if (c == 0x20 || c == 0x2d) return true;
+        if (c == 0x20 || c == 0x2d || c == 0x82) return true;   // Windows 0x00911ffe's set holds U+0082 too
         return (c != 0xd) != (c == 10 || c > 0x20);
     }
     static const std::unordered_set<std::uint16_t> set(std::begin(kBreakingCharacters), std::end(kBreakingCharacters));

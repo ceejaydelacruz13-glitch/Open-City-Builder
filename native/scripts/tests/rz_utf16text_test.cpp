@@ -45,6 +45,7 @@ int main() {
     CHECK(IsCharWordBreaking(' ') && IsCharWordBreaking('-') && IsCharWordBreaking(0x2003) && IsCharWordBreaking(0x3000));
     CHECK(!IsCharWordBreaking('a') && !IsCharWordBreaking('\n') && !IsCharWordBreaking('\r') && IsCharWordBreaking('\t'));
     CHECK(!IsCharWordBreaking(0x4e00) && IsCharWordBreaking(0xfe31));
+    CHECK(IsCharWordBreaking(0x82) && !IsCharWordBreaking(0x81));   // Windows 0x00911ffe
 
     // words
     auto word = [](const char16_t* s, std::uint32_t n) { return UTF16GetWord(reinterpret_cast<const std::uint16_t*>(s), n); };
