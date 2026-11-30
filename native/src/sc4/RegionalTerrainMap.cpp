@@ -21,8 +21,9 @@ void cSC4RegionalTerrainMap::GetVertex(std::int32_t index, std::int32_t& x, std:
 
 bool cSC4RegionalTerrainMap::LocationIsInBounds(float x, float z) const {
     if (!(0.0f <= x) || !(0.0f <= z)) return false;
-    if (static_cast<float>(cellsX_) <= x / cellWidth_) return false;
-    return z / cellWidth_ < static_cast<float>(cellsZ_);
+    const float inverse = 1.0f / cellWidth_;   // Windows 0x007aa350 multiplies by the reciprocal
+    if (static_cast<float>(cellsX_) <= x * inverse) return false;
+    return z * inverse < static_cast<float>(cellsZ_);
 }
 
 namespace {
@@ -56,7 +57,7 @@ void cSC4RegionalTerrainMap::GetCellCornerAltitudes(std::uint32_t, std::uint32_t
 // the next integer up (+0x4b3fffff) that one is returned.
 std::int32_t cSC4RegionalTerrainMap::GetTerrainGridIndex(float x, float z) const {
     auto index = [this](float v) -> std::int32_t {
-        const float t = v / cellWidth_;
+        const float t = v * (1.0f / cellWidth_);   // Windows 0x007aad60 multiplies by the reciprocal
         float f = t + -0.5f;
         f = f + 12582912.0f;
         std::uint32_t bits;
