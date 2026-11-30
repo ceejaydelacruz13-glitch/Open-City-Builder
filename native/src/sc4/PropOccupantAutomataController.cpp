@@ -89,8 +89,9 @@ bool cSC4PropOccupantAutomataController::Read(cIGZIStream& stream) {
 }
 
 void cSC4PropOccupantAutomataController::SetState(std::uint32_t state) {
+    // Mac i386 0x00103b64 (Mac only: no Windows pair yet): store the byte and restart; no state message, no model update
     if (GetState() == static_cast<std::uint8_t>(state)) return;
-    cSC4PropOccupant::SetState(state);   // see PROPCTRL-1: the original only stores the byte
+    SetStateRaw(static_cast<std::uint8_t>(state));
     RestartController();
 }
 

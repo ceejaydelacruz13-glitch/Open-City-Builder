@@ -9,8 +9,8 @@
 // Quirks kept: RestartController re-creates the controller from the manager every time and re-applies the old active flag;
 // Init only looks at the properties when the occupant is not initialised yet; the manager is assumed present when a new
 // controller is created (null in the original crashes); SetOrientation clamps to 0..3.
-// Partial: the original SetState writes the state byte without posting the "prop state changed" message; cSC4PropOccupant's
-// state_ is private so we run its SetState (which posts the message while initialised) - see PROPCTRL-1.
+// SetState writes only the state byte (no "prop state changed" message, no model update) and restarts the controller, as
+// the original does (Mac i386 0x00103b64; no Windows pair yet).
 #pragma once
 #include "sc4/AutomataController.h"
 #include "sc4/PropOccupant.h"
