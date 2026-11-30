@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "gz/DrawContext.h"
@@ -427,13 +429,11 @@ void cSC4WinMiniMap::CenterOnMapPoint(int x, int y) {   // 0x1005c506e
     const int rotation = camera->Rotation();   // camera control +0x114
     const float ax = static_cast<float>(x) / static_cast<float>(GetW()) - 0.5f;
     const float by = static_cast<float>(y) / static_cast<float>(GetH()) - 0.5f;
-    float u, v;
+    // Windows 0x007a72b0: map point -> world, the inverse of the view rectangle's mapping in GZPaint
+    float u = ax, v = by;
     if ((rotation & 1) != 0) {
         u = -by;
         v = ax;
-    } else {
-        u = ax;
-        v = -by;
     }
     if ((rotation & 2) != 0) {
         u = -u;
@@ -448,6 +448,10 @@ void cSC4WinMiniMap::CenterOnMapPoint(int x, int y) {   // 0x1005c506e
     position.z = host->CitySizeZ() * v;
     position.y = 0.0f;
     if (IMiniMapTerrain* terrain = host->Terrain()) position.y = terrain->Altitude(position.x, position.z);
+    static const bool trace = std::getenv("SC4_MINIMAPDEBUG") != nullptr;   // dev switch: where a map click sends the camera
+    if (trace)
+        std::fprintf(stderr, "minimap: click %d,%d of %dx%d rotation %d -> target %.0f %.0f (city %.0f %.0f)\n", x, y, GetW(), GetH(),
+                     rotation, position.x, position.z, host->CitySizeX(), host->CitySizeZ());
     camera->SetViewTargetPosition(position);
 }
 
@@ -963,13 +967,11 @@ bool cSC4WinMiniMap::GZPaint() {   // 0x1005c6a38
             for (int i = 0; i < 4; ++i) {
                 const float ax = corners[i].x / sizeX - 0.5f;
                 const float by = corners[i].z / sizeZ - 0.5f;
-                float u, v;
+                // Windows 0x007a7cb0..0x007a7d09: world -> map point (the situation marker below maps the same way)
+                float u = ax, v = by;
                 if ((rotation & 1) != 0) {
-                    u = -by;
-                    v = ax;
-                } else {
-                    u = ax;
-                    v = -by;
+                    u = by;
+                    v = -ax;
                 }
                 if ((rotation & 2) != 0) {
                     u = -u;
@@ -979,6 +981,11 @@ bool cSC4WinMiniMap::GZPaint() {   // 0x1005c6a38
                 px[i] = static_cast<float>(static_cast<int>(std::floor((u + 0.5f) * last)) + drawArea_.left);
                 py[i] = static_cast<float>(static_cast<int>(std::floor((v + 0.5f) * last)) + drawArea_.top);
             }
+            static const bool trace = std::getenv("SC4_MINIMAPDEBUG") != nullptr;
+            if (trace)
+                std::fprintf(stderr, "minimap: view rectangle center %.1f,%.1f of map %d (rotation %d)\n",
+                             (px[0] + px[1] + px[2] + px[3]) / 4.0f - drawArea_.left, (py[0] + py[1] + py[2] + py[3]) / 4.0f - drawArea_.top,
+                             mapSize_, rotation);
             if (drawBuffer_ && host) {
                 const std::uint32_t white = drawBuffer_->MakeNativeColor(0xff, 0xff, 0xff);
                 for (int i = 1; i <= 4; ++i) {

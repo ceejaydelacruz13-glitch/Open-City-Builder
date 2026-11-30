@@ -460,8 +460,8 @@ int main() {
         CHECK(std::fabs(f.host.cameraControl.target.z - f.host.citySizeZ * 0.5f) < 0.5f);
         CHECK(f.window->GZOnMouseMove(0, 0, 0));
         CHECK(f.host.cameraControl.sets == 2);
-        CHECK(f.host.cameraControl.target.x == 0.0f);   // clamped to the top-left corner
-        CHECK(std::fabs(f.host.cameraControl.target.z - f.host.citySizeZ) < 0.5f);
+        CHECK(f.host.cameraControl.target.x == 0.0f);   // the map's top-left corner is the city's x 0, z 0
+        CHECK(f.host.cameraControl.target.z == 0.0f);   // (Windows 0x007a72b0, rotation 0)
         CHECK(f.window->GZOnMouseUpL(0, 0, 0));
         CHECK(!f.window->Dragging());
         CHECK(f.mgr.capture == nullptr);
@@ -486,9 +486,10 @@ int main() {
             f.window->GZOnMouseDownL(48, 8, 0);   // normalised (0.25, -0.375)
             float ex = 0.0f, ez = 0.0f;
             switch (rotation) {
-                case 0: ex = 0.75f; ez = 0.875f; break;
+                // Windows 0x007a72b0: rotation 0 keeps the map's vertical axis as z (no mirror)
+                case 0: ex = 0.75f; ez = 0.125f; break;
                 case 1: ex = 0.875f; ez = 0.75f; break;
-                case 2: ex = 0.25f; ez = 0.125f; break;
+                case 2: ex = 0.25f; ez = 0.875f; break;
                 default: ex = 0.125f; ez = 0.25f; break;
             }
             const float size = f.host.citySizeX;
@@ -976,13 +977,14 @@ int main() {
         CHECK(f.host.renderer.pickCalls == 4);
         CHECK(f.host.lines.size() == 4);
         if (f.host.lines.size() == 4) {
-            // The z axis is flipped by the projection (v = -normalised z): z = 0 lands on the bottom edge.
-            CHECK(f.host.lines[0].x0 == 0 && f.host.lines[0].y0 == 15);
-            CHECK(f.host.lines[0].x1 == 15 && f.host.lines[0].y1 == 15);
-            CHECK(f.host.lines[1].x0 == 15 && f.host.lines[1].y0 == 15);
-            CHECK(f.host.lines[1].x1 == 15 && f.host.lines[1].y1 == 0);
-            CHECK(f.host.lines[2].x1 == 0 && f.host.lines[2].y1 == 0);
-            CHECK(f.host.lines[3].x1 == 0 && f.host.lines[3].y1 == 15);
+            // Windows 0x007a7cb0: rotation 0 maps world x to map x and world z to map y (z = 0 on the top edge),
+            // as the situation marker and the click do
+            CHECK(f.host.lines[0].x0 == 0 && f.host.lines[0].y0 == 0);
+            CHECK(f.host.lines[0].x1 == 15 && f.host.lines[0].y1 == 0);
+            CHECK(f.host.lines[1].x0 == 15 && f.host.lines[1].y0 == 0);
+            CHECK(f.host.lines[1].x1 == 15 && f.host.lines[1].y1 == 15);
+            CHECK(f.host.lines[2].x1 == 0 && f.host.lines[2].y1 == 15);
+            CHECK(f.host.lines[3].x1 == 0 && f.host.lines[3].y1 == 0);
             CHECK(f.host.lines[0].color == 0xffffffffu);
             CHECK(f.host.lines[0].target == &f.drawBuffer);
         }
@@ -1006,6 +1008,11 @@ int main() {
         f.host.lines.clear();
         CHECK(f.window->GZPaint());
         CHECK(f.host.lines.size() == 4);
+        // rotation 1: map x from z, map y from -x (Windows 0x007a7cf3)
+        if (f.host.lines.size() == 4) {
+            CHECK(f.host.lines[0].x0 == 3 && f.host.lines[0].y0 == 7);
+            CHECK(f.host.lines[0].x1 == 3 && f.host.lines[0].y1 == 11);
+        }
     }
 
     // GZPaint's situation marker: a blinking 3x3 fill at the target position.

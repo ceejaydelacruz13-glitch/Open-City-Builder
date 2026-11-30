@@ -1903,6 +1903,8 @@ int RunScenario(const std::string& path) {
             std::string hex;
             words >> hex;
             const std::uint32_t id = std::uint32_t(std::strtoul(hex.c_str(), nullptr, 16));
+            int atX = 50, atY = 50;   // tapid HEXID [PX PY]: the click point in percent of the window (default its center)
+            if (command == "tapid") { if (!(words >> atX >> atY)) { atX = 50; atY = 50; } }
             if (command == "tapvia") {
                 cIGZWin* target = gMgr->GetMainWindow()->GetChildWindowFromIDRecursive(id);
                 bool shown = target && target->IsVisible();
@@ -1929,7 +1931,7 @@ int RunScenario(const std::string& path) {
                 cRZRect a = w->GetArea();
                 int x = a.left, y = a.top;
                 for (cIGZWin* p = w->GetParentWin(); p; p = p->GetParentWin()) { const cRZRect pa = p->GetArea(); x += pa.left; y += pa.top; }
-                const int cx = x + (a.right - a.left) / 2, cy = y + (a.bottom - a.top) / 2;
+                const int cx = x + (a.right - a.left) * atX / 100, cy = y + (a.bottom - a.top) * atY / 100;
                 bool shown = w->IsVisible();   // shown on screen: the window and every parent visible
                 for (cIGZWin* p = w->GetParentWin(); p && shown; p = p->GetParentWin()) shown = p->IsVisible();
                 std::printf("%s %08x: %d,%d %dx%d visible=%d shown=%d enabled=%d center %d,%d\n", command.c_str(), id, x, y, a.right - a.left,
