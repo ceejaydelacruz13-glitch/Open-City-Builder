@@ -713,18 +713,16 @@ void cSC4MySim::init_balloons() {
         balloon->Release();                                                   // QueryInterface's reference
     }
 
-    // Rebuild the event -> balloon index map from the base class's event -> advice map; events whose advice is not a
-    // balloon advice are erased from the base map (kept quirk).
-    std::vector<int> eraseEvents;
+    // Windows 0x0042c0e0 (asm 0x0042c364): the base event -> advice entries whose advice is a balloon advice move to the
+    // event -> balloon map and leave the base map, so the base event walk no longer handles them; the other entries stay.
+    std::vector<std::pair<int, int>> moved;
     for (const std::pair<const int, int>& entry : EventAdvices()) {
         std::map<int, int>::const_iterator found = adviceToBalloon.find(entry.second);
-        if (found != adviceToBalloon.end()) {
-            eventBalloons_[entry.first] = found->second;
-        } else {
-            eraseEvents.push_back(entry.first);
-        }
+        if (found == adviceToBalloon.end()) continue;
+        eventBalloons_[entry.first] = found->second;
+        moved.push_back(entry);
     }
-    for (int eventId : eraseEvents) EraseEventAdvice(eventId);
+    for (const std::pair<int, int>& entry : moved) EraseEventAdvice(entry.first, entry.second);
 
     if (!balloonsInitialized_) {
         if (!dispatch_ && host) dispatch_ = host->CreateDispatch(this);
@@ -1732,7 +1730,8 @@ void cSC4MySim::QuitJob() {
     if (!job_) {
         if (neighborJob_) {
             neighborJob_ = nullptr;
-            jobCell_[2] = 0;                                             // 0x198
+            jobCell_[0] = 0;                                             // Windows 0x0042c050: +0xe8 and +0xec
+            jobCell_[1] = 0;
         }
     } else {
         ReturnHome();                                                    // vslot 0x210
@@ -2372,10 +2371,16 @@ bool cSC4MySim::DispatchToolLockPylon(bool lock) {
             location.SetByOccupant(building->AsOccupant());
         }
         const MySimLocation& destination = dispatch_->GetCurrentDestination();
-        bool go = true;
+        // Windows 0x00427120 (asm 0x004271df): no trip when one location names an occupant and the other does not; a trip
+        // to another cell; on the same cell only between two different, present occupants.
+        bool go = false;
         if (location.hasOccupant == destination.hasOccupant) {
-            if (location.cellX == destination.cellX && location.cellZ == destination.cellZ) {
-                go = location.occupant.get() != destination.occupant.get();
+            if (location.cellX != destination.cellX || location.cellZ != destination.cellZ) {
+                go = true;
+            } else {
+                cISC4Occupant* here = location.occupant.get();
+                cISC4Occupant* there = destination.occupant.get();
+                go = here != there && here && there;
             }
         }
         if (go) {

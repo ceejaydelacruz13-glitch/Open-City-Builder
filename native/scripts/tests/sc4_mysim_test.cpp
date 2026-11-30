@@ -1394,6 +1394,14 @@ int main() {
         CHECK(host.pylonLog.bitmaps == 1);
         CHECK(sim->DispatchToolGetPylon() != nullptr);
         host.dispatchLog.goToResult = true;
+        // Windows 0x00427120: on the same cell a trip needs two present, different occupants; the current destination
+        // here has none, so locking the pylon there sends no trip ...
+        CHECK(sim->DispatchToolLockPylon(true));
+        CHECK(host.dispatchLog.goTo == 0);
+        // ... and a destination on another cell does
+        host.dispatchLog.destination.cellX = 777;
+        host.dispatchLog.destination.hasOccupant = true;   // both name an occupant (when they differ there is no trip)
+        sim->DispatchToolLockPylon(false);
         CHECK(sim->DispatchToolLockPylon(true));
         CHECK(sim->DispatchToolIsPylonLocked());
         CHECK(host.dispatchLog.goTo == 1);
