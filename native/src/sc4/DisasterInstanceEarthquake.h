@@ -84,6 +84,9 @@ public:
     virtual void RemoveTickable(cIGZMessageTarget2* target, std::uint32_t priority) = 0;   // slot 0x18
     virtual double RandomRange(double lo, double hi) = 0;                       // the class's own cRZRandom
     virtual const cISCPropertyHolder* TuningExemplar() = 0;                     // {0x6534284a, 0x29b6c670, 2}
+    // SL::spSS slot 0x28 (Windows 0x00575c40 / Mac 0x0033fa9c StartDeformation, Mac 0x0033fed0 Shutdown): a sound-system
+    // event: 0xea451903 start a looped sound (sound, handle), 0xca45190f place it (handle, x, y, z), 0x6a451908 stop it.
+    virtual void PostSoundEvent(std::uint32_t event, std::uint32_t a, std::uint32_t b, std::uint32_t c, std::uint32_t d) = 0;
 };
 IEarthquakeHost* EarthquakeHost();
 void SetEarthquakeHost(IEarthquakeHost* host);
@@ -127,6 +130,7 @@ private:
     void ResetFaultLineIterator(float step);                          // @ 0x0033ee7e
     bool GetNextPointsOnFaultLine(PointOnFaultLine& a, PointOnFaultLine& b);   // @ 0x0033f3b4
     void StartDeformation();                                          // @ 0x0033fa9c
+    std::uint32_t SoundHandle(int which) const;                       // the rumble loops' handles (this, this + 1)
     void EndEarthquakeAction();                                       // @ 0x0033f13a
     void PlaceAutomataRepulsors();                                    // @ 0x00340392
     void ReleaseAutomataRepulsors();                                  // @ 0x0033f934

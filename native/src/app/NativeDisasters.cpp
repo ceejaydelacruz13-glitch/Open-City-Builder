@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "app/NativeAnimationTicks.h"
+#include "app/NativeAudio.h"
 #include "app/NativeCity.h"
 #include "app/NativeDemolition.h"
 #include "app/NativeEffects.h"
@@ -256,6 +257,9 @@ public:
     }
     double RandomRange(double lo, double hi) override { return random_.RandomDoubleRangeUniform(lo, hi); }
     const cISCPropertyHolder* TuningExemplar() override { return HeldExemplar(kEarthquakeTuningKey); }
+    void PostSoundEvent(std::uint32_t event, std::uint32_t a, std::uint32_t b, std::uint32_t c, std::uint32_t d) override {
+        PostSoundSystemEvent(event, a, b, c, d);
+    }
 private:
     cRZRandom random_{0xffffffffu};
     int brushes_ = 0, moved_ = 0;

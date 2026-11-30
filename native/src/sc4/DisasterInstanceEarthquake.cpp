@@ -115,7 +115,10 @@ bool cSC4DisasterInstanceEarthquake::Shutdown() {
         if (effect && g_host) g_host->ReleaseEffect(effect);
         effect = nullptr;
     }
-    if (g_host) g_host->RemoveTickable(this, kEarthquakeTickPriority);
+    if (g_host) {
+        g_host->RemoveTickable(this, kEarthquakeTickPriority);
+        for (int i = 0; i < 2; ++i) g_host->PostSoundEvent(0x6a451908, SoundHandle(i), 0, 0, 0);   // Mac 0x0033fed0
+    }
     if (manager_) {
         cISC4DisasterManager* manager = manager_;
         manager_ = nullptr;
@@ -290,7 +293,23 @@ void cSC4DisasterInstanceEarthquake::StartDeformation() {
     effect_[1] = CreateParticleEffect("Quaker", epicenter_, true);
     sinceEffect_[0] = sinceEffect_[1] = 0.0f;
     ResetFaultLineIterator(kEarthquakeStep);
-    if (g_host) g_host->BeginLongTerrainOperation();
+    if (g_host) {
+        g_host->BeginLongTerrainOperation();
+        // the two rumble loops at the epicenter (Windows 0x00575c40): this and this + 1 are their handles; the position is
+        // x, the terrain's height there, z, each clamped at 0 and passed as unsigned integers
+        const float height = g_host->Altitude(epicenter_.x, epicenter_.y);
+        const auto clamp = [](float v) { return static_cast<std::uint32_t>(v <= 0.0f ? 0.0f : v); };
+        constexpr std::uint32_t kSounds[2] = {0x2a3836f0, 0xca383686};
+        for (int i = 0; i < 2; ++i) {
+            g_host->PostSoundEvent(0xea451903, kSounds[i], SoundHandle(i), 0, 0);
+            g_host->PostSoundEvent(0xca45190f, SoundHandle(i), clamp(epicenter_.x), clamp(height), clamp(epicenter_.y));
+        }
+    }
+}
+
+// The sound loops' handles: the instance's address and the next byte, as the original passes this and this + 1.
+std::uint32_t cSC4DisasterInstanceEarthquake::SoundHandle(int which) const {
+    return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(this)) + static_cast<std::uint32_t>(which);
 }
 
 // 0x0033f4ac: the brushes advance by the distance the elapsed time allows, a step at a time: each step both brushes are
