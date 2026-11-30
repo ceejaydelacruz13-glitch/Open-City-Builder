@@ -282,8 +282,9 @@ bool cSC4GameDataRegistry::VisitDepthFirst(EntryId from, EntryVisitFn fn, void* 
         cEntry* entry = stack.back();
         stack.pop_back();
         if (!fn(AsId(entry), context)) return false;
+        // Windows 0x00474de0 pushes the children last to first, so they are visited in registration order
         if (entry->isNode && entry->children) {
-            for (cEntry* child : *entry->children) stack.push_back(child);
+            for (auto it = entry->children->rbegin(); it != entry->children->rend(); ++it) stack.push_back(*it);
         }
     }
     return true;

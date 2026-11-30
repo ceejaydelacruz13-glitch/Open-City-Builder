@@ -86,7 +86,8 @@ int main() {
     visited.clear(); reg->VisitBreadthFirst(root, &Record, nullptr);
     CHECK((visited == std::vector<std::string>{"__root__", "city", "sim", "funds", "ro", "go"}));
     visited.clear(); reg->VisitDepthFirst(cityId, &Record, nullptr);
-    CHECK(visited.size() == 5 && visited[0] == "city" && visited[1] == "sim" && visited[2] == "go");     // last child first
+    // pre-order, siblings in registration order (Windows 0x00474de0)
+    CHECK((visited == std::vector<std::string>{"city", "sim", "funds", "ro", "go"}));
     visited.clear(); reg->VisitImmediateChildren(simId, &Record, nullptr);
     CHECK((visited == std::vector<std::string>{"funds", "ro", "go"}));
     visited.clear(); reg->VisitBreadthFirstReverse(cityId, &Record, nullptr);
