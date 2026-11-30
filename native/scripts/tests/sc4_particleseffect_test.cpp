@@ -1165,6 +1165,21 @@ void TestGlobalParamsAndTarget() {
     particle = AsParticle(effect.CreateParticle());
     CHECK_NEAR(particle->size, 1.0, 1e-6);
     effect.DestroyParticle(reinterpret_cast<cSCParticle*>(particle));
+    // Description flag bit 22 scales the size by the effect transform's scale (Windows 0x005b7580); bit 14, the
+    // height based emission, does not.
+    {
+        cS3DTransform scaled{};
+        scaled.scale = 3.0f;
+        effect.SetTransforms(scaled, cS3DTransform{});
+        particle = AsParticle(effect.CreateParticle());
+        CHECK_NEAR(particle->size, 1.0, 1e-6);
+        effect.DestroyParticle(reinterpret_cast<cSCParticle*>(particle));
+        description.flags |= 0x400000;
+        particle = AsParticle(effect.CreateParticle());
+        CHECK_NEAR(particle->size, 3.0, 1e-6);
+        effect.DestroyParticle(reinterpret_cast<cSCParticle*>(particle));
+        description.flags &= ~0x400000ull;
+    }
     // SetTarget rebuilds the effect rotation from the direction to the target.
     effect.SetTransforms(cS3DTransform{}, cS3DTransform{});
     effect.SetTarget(cS3DVector3{10.0f, 0.0f, 0.0f});

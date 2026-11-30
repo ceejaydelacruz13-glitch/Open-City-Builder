@@ -1322,7 +1322,7 @@ void cSC4ParticlesEffect::InitEffectsParticle(cSC4EffectsParticle* particle) {
         particle->size *= globalParams_ ? globalParams_->sizeScale : 1.0f;
         desc = description_;
     }
-    if ((desc->flags & 0x4000) != 0) {
+    if ((desc->flags & 0x400000) != 0) {   // bit 22 (Windows 0x005b7580: flags >> 0x16 & 1)
         particle->size *= effectTransform_.scale;
         desc = description_;
     }
