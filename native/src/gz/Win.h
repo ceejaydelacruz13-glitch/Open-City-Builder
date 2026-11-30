@@ -251,7 +251,9 @@ public:
     bool GZOnCaptureChanged(cIGZWin*, cIGZWin*) override { return false; }
     bool GZOnMouseEnter(cIGZWin*) override { return false; }
     bool GZOnMouseExit(cIGZWin*) override { return false; }
-    bool GZOnCommand(std::uint32_t, std::uint64_t) override { return false; }
+    // Windows 0x00682230: a button command (0x287259f6) with the id 0x24c93018 (Done) or 0x24c93019 (Cancel) ends the
+    // dialog through the window manager (EndDialog(0xf, this, 0 / 1)); anything else is not handled.
+    bool GZOnCommand(std::uint32_t command, std::uint64_t param) override;
     bool SendMsg(cIGZWin* target, cGZMessage& message) override;
     bool SendMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) override;
     bool PostMsg(cIGZWin* target, cGZMessage& message) override;

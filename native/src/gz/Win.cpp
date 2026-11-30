@@ -5,6 +5,7 @@
 
 #include "gz/Buffer.h"
 #include "gz/DrawContext.h"
+#include "gz/SmallObjects.h"   // kDialogEndCode
 #include "rz/cRZVariant.h"
 
 static IWinGraphics* g_graphics = nullptr;
@@ -1259,5 +1260,14 @@ bool cGZWin::add_delayedplot_windows(cIGZWin*, std::uint32_t, void* child, void*
             static_cast<cIGZWinMgr*>(manager)->AppendToPlotStrategy(win);
         }
     }
+    return true;
+}
+
+bool cGZWin::GZOnCommand(std::uint32_t command, std::uint64_t param) {   // Windows 0x00682230
+    constexpr std::uint32_t kButtonCommand = 0x287259f6, kDoneId = 0x24c93018, kCancelId = 0x24c93019;
+    if (command != kButtonCommand || (param != kDoneId && param != kCancelId)) return false;
+    cIGZWinMgr* manager = GetWindowManager();
+    if (!manager) return false;
+    manager->EndDialog(gz::kDialogEndCode, this, param == kCancelId ? 1 : 0);
     return true;
 }

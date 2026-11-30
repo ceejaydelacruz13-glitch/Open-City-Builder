@@ -36,6 +36,8 @@ struct FakeMgr final : cIGZWinMgr {
     cIGZWin* GZGetFocus() override { return focus; }
     void GZSetFocus(cIGZWin* w) override { focus = w; }
     cIGZKeyboard* GetKeyboard() override { return nullptr; }
+    std::vector<std::int64_t> endDialogs;
+    void EndDialog(std::uint32_t code, cIGZWin*, std::int64_t result) override { if (code == 0xf) endDialogs.push_back(result); }
 };
 
 struct TestWin : cGZWin {
@@ -104,6 +106,11 @@ int main() {
     CHECK(Order(*root) == (std::vector<std::uint32_t>{3, 2, 1}));   // newest in front
     CHECK(root->GetChildCount() == 3 && a->GetParentWin() == root && a->GetNotificationTarget() == root && a->GetFlag(kWinInitialized));
     CHECK(root->ChildExists(a) && root->ChildExists(2u) && !root->ChildExists(77u));
+
+    // the base command handler (Windows 0x00682230): Done / Cancel button ids end the dialog with 0 / 1
+    CHECK(a->cGZWin::GZOnCommand(0x287259f6, 0x24c93018) && a->cGZWin::GZOnCommand(0x287259f6, 0x24c93019));
+    CHECK(!a->cGZWin::GZOnCommand(0x287259f6, 0x1234) && !a->cGZWin::GZOnCommand(0x287259f7, 0x24c93018));
+    CHECK(mgr.endDialogs == (std::vector<std::int64_t>{0, 1}));
 
     // z-order
     CHECK(root->ChildToFront(a));
