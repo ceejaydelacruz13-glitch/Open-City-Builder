@@ -1,5 +1,7 @@
 #include "sc4/PropOccupant.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <mutex>
 #include <vector>
@@ -198,7 +200,31 @@ void cSC4PropOccupant::SetState(std::uint32_t state) {
         if (cIGZMessageServer2* server = DBSegmentMessageServer()) server->MessagePost(message, false);
         message->Release();
     }
-    // (the original also forwards the state to the placeable object's effect children, iid 0xa818edd8)
+    // Windows 0x005ed290: a prop whose exemplar has 0x4a70d491 (left out of the animation coordinator: the stoplight poles
+    // and consoles) shows its state as the frame of its animated models (cIS3DModelInstanceAnimated, iid 0xa818edd8,
+    // SetFrame): the signal's lamps follow the intersection's phase.
+    cISCPropertyHolder* holder = AsPropertyHolder();
+    if (!holder || !holder->HasProperty(0x4a70d491)) return;
+    cISC43DPlaceableObject* placeable = GetPlaceableObject();
+    if (!placeable) return;
+    placeable->AddRef();
+    std::uint32_t count = static_cast<std::uint32_t>(placeable->GetModelCount());
+    if (count != 0) {
+        std::vector<cIS3DModelInstance*> models(count, nullptr);
+        placeable->GetModels(models.data(), count);
+        for (cIS3DModelInstance* model : models) {
+            void* raw = nullptr;
+            if (model && model->QueryInterface(s3d::kGZIID_cIS3DModelInstanceAnimated, &raw) && raw) {
+                auto* animated = static_cast<s3d::cIS3DModelInstanceAnimated*>(raw);
+                animated->SetFrame(static_cast<int>(state));
+                static int traced = 0;
+                if (std::getenv("SC4_PROPSTATEDEBUG") && traced++ < 40)
+                    std::printf("prop state: %p frame %u of %d -> %d\n", static_cast<void*>(this), state, animated->GetFrameCount(), animated->GetFrame());
+                animated->Release();
+            }
+        }
+    }
+    placeable->Release();
 }
 
 void cSC4PropOccupant::SetTimeOfDayRange(float start, float end) {
