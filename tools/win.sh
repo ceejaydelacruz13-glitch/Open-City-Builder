@@ -4,7 +4,7 @@
 #   ADDR  a Windows address (hex, 0x optional): the transferred name, the port functions paired with it
 # Prints, per match: the Windows address, the pairing method (re/names: S vtable slot, B BSim, F features, G call graph,
 # s slot position; port table: name / addr / argc; C = confirmed by hand, re/names/confirmed.tsv), the Mac i386 address, the port file:line, the decompile file and
-# the disassembly line range. -c also prints the decompile. Read-only. Inputs: re/names/{functions,port-windows}.tsv
+# the disassembly line range. -c also prints the decompile (the named one from tools/names/win-named.sh when made). Read-only. Inputs: re/names/{functions,port-windows}.tsv
 # (re/ is gitignored) and the Windows export in scratch/downloads/sc4-research-win (local, never committed).
 set -u
 R="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +30,8 @@ else
 fi
 for a in $addrs; do
   file="$W/functions/$a.c"
+  # the named decompile (tools/names/win-named.sh) when made: names of the locked map applied
+  [ -f "$R/scratch/win-named/functions/$a.c" ] && file="$R/scratch/win-named/functions/$a.c"
   [ -f "$file" ] || continue
   size=$(awk -F'\t' -v a="$a" '$1 == a { print $3 }' "$W/functions.tsv")
   end=$(printf '%08x' $(( 0x$a + ${size:-1} - 1 )))
