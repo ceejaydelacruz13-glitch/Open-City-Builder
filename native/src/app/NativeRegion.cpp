@@ -129,6 +129,10 @@ template <class Developer> void PortPointsOfInterest(cIGZUnknown* service, std::
     if (!developer) return;
     std::vector<sc4::cSC4Lot*> lots;
     developer->GetAllPortLots(lots);
+    if (std::getenv("SC4_REGIONDEBUG"))
+        for (sc4::cSC4Lot* lot : lots)
+            std::printf("region record: port lot state %d condition %d livable %d\n", int(lot->GetState()), int(lot->GetCondition()),
+                        lot->IsInLivableState() ? 1 : 0);
     for (sc4::cSC4Lot* lot : lots) {
         if (lot->IsInLivableState()) {
             float xyz[3] = {0.0f, 0.0f, 0.0f};

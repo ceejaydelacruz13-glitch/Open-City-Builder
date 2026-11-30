@@ -152,7 +152,16 @@ public:
     double GetBudget() const override { return Concrete(city_)->GetBudget(); }
     int GetTutorialGUID() const override { return Concrete(city_)->GetTutorialGUID(); }
     bool IsTutorial() const override { return Concrete(city_)->IsTutorial(); }
-    void GetPointsOfInterest(int, std::vector<RegionalCityPointOfInterest>&) override {}
+    // cISC4RegionalCity vslot 0x240: the city's airport (0) or seaport (1) points, as the city saved them; untouched when it has none.
+    void GetPointsOfInterest(int type, std::vector<RegionalCityPointOfInterest>& out) override {
+        std::vector<cISC4RegionalCity::PointOfInterest> points;
+        Concrete(city_)->GetPointsOfInterest(static_cast<cISC4RegionalCity::PointOfInterestType>(type), points);
+        for (const auto& point : points) out.push_back(RegionalCityPointOfInterest{point.x, point.y, point.z});
+        if (std::getenv("SC4_REGIONDEBUG"))
+            std::printf("region: city %s has %zu %s point(s), first %.0f,%.0f,%.0f\n", SavePath().c_str(), points.size(),
+                        type == 0 ? "airport" : "seaport", points.empty() ? 0.f : points[0].x, points.empty() ? 0.f : points[0].y,
+                        points.empty() ? 0.f : points[0].z);
+    }
     RegionCityRef* Ref() { return &ref_; }
     std::string SavePath() const { cRZString path; city_->GetCitySaveFilePath(path); return path.ToChar(); }
     void Adopt() { ref_ = static_cast<IRegionalCity*>(this); }
