@@ -42,7 +42,7 @@
 //    temporary cRZString and drops it; it returns the last manager it probed (null when the city has none).
 //  * AdjustCountForAutomaton only ever removes one automaton, and only when the *count is at its limit* and the automaton
 //    with the lowest priority is below the caller's priority byte.
-//  * SetMaxCount removes automata without checking the priority and stops at the first automaton that has flag 0x200000.
+//  * SetMaxCount removes automata down to the count, skipping those with flag 0x200000 or priority 0xff (Windows 0x0050aa60).
 //  * SetMaxCount clamps to [0, 5000] and never goes below 0 (a negative count means 0, not "unlimited").
 //  * MaxCount 0 therefore removes every automaton that is not flagged 0x200000.
 //  * RemoveAutomaton(force = false) "retires" the automaton instead of removing it: it sends state 2, sets flag 0x4000000,

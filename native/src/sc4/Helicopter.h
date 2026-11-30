@@ -41,8 +41,8 @@
 //  * PlaceSelf draws its random spawn from the *middle* of the city (0.5..0.75 of cellCount*cellSize) and then computes
 //    a heading with GetNewDirection (Windows vslot 0x20c) that it throws away (only the position is stored).
 //  * PhysicsInit truncates the spawn x/z to int16 before storing the "last position" (+0x14/+0x18).
-//  * PhysicsInit only initialises two of the ten rotors' rotations up front (the rest keep their constructor identity)
-//    and leaves rotor +0xc8's position unset.
+//  * PhysicsInit resets eight transforms up front (six rotors, the body and the blade; Windows 0x00535d80); the rest keep
+//    their constructor identity, and rotor +0xc8's position stays unset.
 //  * The rotor links at +0x00 and +0x08 of every HELI_ROTOR are written with the same successor (the original builds
 //    the list twice into two adjacent pointers).
 //  * NextFrame's state 5 transition happens only through the int at +0xf8 < 0 and the landing check compares
@@ -54,7 +54,7 @@
 //  * AI_ControlHover's error term adds the *already-accumulated* vertical speed back, so it over/under-shoots.
 //  * AI_ControlMoveXZ moves each control at most delta x 100 per call; with the request behind and the helicopter at speed
 //    it only brakes, and flying fast across the request it chases the velocity in the rotor frame (documented in the .cpp).
-//  * UpdateSpotlight keeps the aim at (0,-1,1)/sqrt2 unless the "fx_00_spotlight" registered effect is on the stack and
+//  * UpdateSpotlight keeps the aim at (0,-1,1)/sqrt2 unless the "fx_00_searchlight" registered effect is on the stack and
 //    the engine is enabled at zoom 1, and only then rotates it towards the tracked position.
 //  * DetectCollisions (i386 0x004ae364) asks IAircraftHost::FindCollider for buildings, the aircraft manager's filter,
 //    then type 0xc772bf98, clips the obstacle -> helicopter segment against the hit's box and pushes out along the

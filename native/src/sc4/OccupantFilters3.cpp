@@ -52,7 +52,7 @@ bool cSC4AudioAmbienceManagerOccupantFilter::IsOccupantTypeIncluded(std::uint32_
     }
 }
 
-bool cSC4FloraBlockingOccupantFilter::IsOccupantIncluded(cISC4Occupant* occupant) {
+bool cSC4FloraBlockingOccupantFilter::IsOccupantIncluded(cISC4Occupant* occupant) {   // Windows 0x006afd10 (same set)
     switch (occupant->GetType()) {
         case kOccupantTypeProp: case 0x278128a0: case 0x6a11bd2b: case 0x74758926:
             return true;

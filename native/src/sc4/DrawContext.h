@@ -38,7 +38,8 @@
 //  * DrawPrimsIndexed(prim, first, count) offsets the index pointer by first * 2 bytes; the "first" argument is a
 //    byte/vertex offset, not an index count.
 //  * SetIndexBuffer stores the pointer and ignores the count.
-//  * SetTexEnvMode / SetTexCombiner only touch texture stage 0 unless cSC4RenderProperties::kUseSecondStage is set.
+//  * SetTexEnvMode only touches texture stage 0 unless cSC4RenderProperties::kUseSecondStage is set; SetTexCombiner sets
+//    every stage (Windows 0x007d40b0 / 0x007d3030).
 //  * SetTexTransform4 stores the matrix only for stage 1 (stage 0 still gets TexStageMatrix).
 //  * Init takes the stage count from the *video mode* record (dword +0x24 of the 0x34-byte mode), which is 0 in
 //    this build, so the count is clamped up to 2. Bytes +0x29 / +0x2a of the same record land in +0xd0 / +0xd1.

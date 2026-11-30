@@ -69,8 +69,8 @@
 //    to the renderer (0x10017b0xx).
 //  * CreateCrane starts the crane at yaw `-yawMin * 0.5 + yawMax + yawMin` (0x100179e50), which is neither the
 //    yaw min nor the yaw max SetLot sets up.
-//  * The construction prop entries are built from the prop profile's size[0] and size[2] only; the seven inverted
-//    tuning properties divide one by the property value at load time.
+//  * The construction prop entries are built from the prop profile's size[0] and size[2] only; the five inverted
+//    tuning properties (0x8989ec26..0x8989ec2a) divide one by the property value at load time (Windows 0x005ced80).
 #pragma once
 #include <cstdint>
 #include <list>
