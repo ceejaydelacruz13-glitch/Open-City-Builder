@@ -1096,7 +1096,7 @@ bool cSC4Vehicle::DoPullOverTick(float milliseconds) {
     if (trace && ((timer == 0.0f) || (timer < 1000.0f && timer + milliseconds >= 1000.0f)))
         std::fprintf(stderr, "pull over: vehicle %p at (%.1f, %.1f) %s\n", static_cast<void*>(this), position_.x, position_.z, timer == 0.0f ? "starts" : "stands at the side");
     if (timer == 0.0f && !std::isnan(timer)) {
-        SetSpeed(GetDefaultSpeed(), 0.0f);
+        SetSpeed(15.0f * kAutomatonSpeedScale, 1.0f);   // Windows 0x0055e550: 15 km/h (0x3b88888a) over one second
         state->orientation3c = SafeNormalize(orientation_, MakeVector(0.0f, 0.0f, 1.0f));
         state->direction48 = MakeVector(-state->orientation3c.z, state->orientation3c.y, state->orientation3c.x);
         if (state->controller) {

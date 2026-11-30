@@ -1313,6 +1313,8 @@ void TestStateMachine() {
     auto* pullOver = static_cast<tAutomataStatePullOver*>(vehicle->GetState());
     CHECK(vehicle->DoStateTick(16.0f));
     CHECK_NEAR(pullOver->value38, 16.0f);
+    // the first tick slows to 15 km/h over one second (Windows 0x0055e550: SetSpeed(0x3b88888a, 1.0))
+    CHECK(vehicle->SpeedTween().desired == 15.0f * kAutomatonSpeedScale && vehicle->SpeedTween().duration > 0.0f);
     CHECK(vehicle->DoStateTick(16.0f));
     CHECK_NEAR(pullOver->value38, 32.0f);
     // SkipTown rolls a cell lifespan in 0..49 and answers nothing.
