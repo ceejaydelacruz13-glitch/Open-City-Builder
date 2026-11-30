@@ -342,6 +342,12 @@ public:
     virtual float ShadowViewScale() { return 1.0f; }
     // The terrain's overlay manager `index` (terrain vslot 0x210 -> vslot 0x90): the land (0) overlay that receives shadows.
     virtual IShadowOverlay* ShadowOverlay(int index) { (void)index; return nullptr; }
+    // LoadModelsCommon for a building (Windows 0x00490c70, the lot developer at +0x6c): when the lot developer finds no
+    // foundation of usage 2 nor of usage 1 at the occupant's x, z (vslot 0xc8) and the occupant needs one (vslot 0xe0),
+    // AddBuildingFoundation(building, null) (vslot 0xec). `building` is borrowed.
+    virtual void EnsureBuildingFoundation(cISC4Occupant* occupant, cISC4BuildingOccupant* building, float x, float z) {
+        (void)occupant; (void)building; (void)x; (void)z;
+    }
 };
 IModelMakerHost* ModelMakerHost();
 void SetModelMakerHost(IModelMakerHost* host);

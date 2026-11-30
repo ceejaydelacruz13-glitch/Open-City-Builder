@@ -181,7 +181,13 @@ struct FakeOccupant final : cISC4Occupant {
     bool createdPlaceable = false;
     int refCount = 1;
 
+    sc4::cISC4BuildingOccupant* asBuilding = nullptr;   // answered for 0x87dda3a9 when set (borrowed)
     bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid == sc4::kGZIID_cISC4BuildingOccupant && asBuilding) {
+            *out = asBuilding;
+            asBuilding->AddRef();
+            return true;
+        }
         if (iid != 1 && iid != sc4::kGZIID_cISC4Occupant) return false;
         *out = this;
         ++refCount;
@@ -619,6 +625,13 @@ struct FakeMessageServer final : cIGZMessageServer2 {
 
 // The host seam: every value scripted, every call recorded.
 struct FakeHost final : sc4::IModelMakerHost {
+    int foundationCalls = 0;
+    float foundationX = 0.0f, foundationZ = 0.0f;
+    void EnsureBuildingFoundation(sc4::cISC4Occupant*, sc4::cISC4BuildingOccupant*, float x, float z) override {
+        ++foundationCalls;
+        foundationX = x;
+        foundationZ = z;
+    }
     FakeMessageServer messages;
     FakeMessageServer* tick = nullptr;
     FakeOccupantManager* occupantManager = nullptr;
@@ -1269,7 +1282,12 @@ int main() {
         occupant->position[2] = 200.0f;
         occupant->flags = sc4::kOccupantFlagVisible;
 
+        FakeBuildingOccupant foundationBuilding;   // LoadModelsCommon asks the lot developer for its foundation (0x00490c70)
+        foundationBuilding.occupant = occupant;
+        occupant->asBuilding = &foundationBuilding;
         CHECK(maker->AddModels(occupant, 2, 1, sc4::kModelOccupantTypeBuilding, false));
+        CHECK(host.foundationCalls == 1 && host.foundationX == 100.0f && host.foundationZ == 200.0f);
+        occupant->asBuilding = nullptr;
         CHECK(utility.instanceIdsCalls == 1);
         CHECK(utility.lastZoom == 2);
         CHECK(utility.lastRotation == 1);

@@ -1280,6 +1280,7 @@ bool cSC4ModelMaker::LoadModelsCommon(cISC4Occupant* occupant, int zoom, int rot
             void* raw = nullptr;
             if (occupant->QueryInterface(kGZIID_cISC4BuildingOccupant, &raw)) {
                 auto* building = static_cast<cISC4BuildingOccupant*>(raw);
+                if (g_host) g_host->EnsureBuildingFoundation(occupant, building, position[0], position[2]);
                 building->Release();
             }
             instance->SetProperties(instance->GetProperties() | 0x40);

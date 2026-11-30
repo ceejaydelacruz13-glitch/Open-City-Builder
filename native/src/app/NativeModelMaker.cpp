@@ -13,6 +13,7 @@
 #include <memory>
 #include <vector>
 
+#include "sc4/LotDeveloper.h"
 #include "sc4/Render3D.h"
 #include "app/NativeAnimationCoordinator.h"
 #include "app/NativeDecalOverlay.h"
@@ -731,6 +732,19 @@ constexpr std::uint32_t kShadowModelThreshold = native::kRenderShadowModelThresh
 
 class ModelMakerHost final : public sc4::IModelMakerHost {
 public:
+    void EnsureBuildingFoundation(sc4::cISC4Occupant* occupant, sc4::cISC4BuildingOccupant* building, float x, float z) override {
+        cIGZUnknown* object = CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::LotDeveloper) : nullptr;
+        void* raw = nullptr;
+        if (!object || !object->QueryInterface(0xe4fda3d4, &raw) || !raw) return;
+        auto* serializable = static_cast<cIGZSerializable*>(raw);
+        auto* developer = serializable->GetGZCLSID() == sc4::kGZCLSID_cSC4LotDeveloper
+                              ? dynamic_cast<sc4::cSC4LotDeveloper*>(serializable) : nullptr;
+        serializable->Release();
+        if (!developer) return;
+        if (!developer->GetFoundationByPosition(2, x, z) && !developer->GetFoundationByPosition(1, x, z) &&
+            developer->IsLotObjectFoundationRequired(occupant))
+            developer->AddBuildingFoundation(building, static_cast<sc4::cSC4LotConfiguration*>(nullptr));
+    }
     cIGZUnknown* Renderer() override { return static_cast<cIGZUnknown*>(static_cast<cISC43DRender*>(g_render)); }
     cIGZMessageServer2* MessageServer() override { return SL::spMS2; }
     cIGZMessageServer2* AnimationTickManager() override { return nullptr; }
