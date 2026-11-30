@@ -2247,14 +2247,14 @@ void cSTETerrain::MarkCliff(std::int32_t index, bool evenIsCliff, bool oddIsClif
         const float b = vertices_[base + 1].altitude;
         const float c = vertices_[base + vertsX].altitude;
         const float d = vertices_[base + vertsX + 1].altitude;
-        // The two diagonal normals: A/B/C = (x,z), (x+1,z), (x,z+1); the first uses the (C-A, C-B) edges
-        // and the second the (D-A, D-B) edges (MOVSLDUP/INSERTPS in the packed original).
-        const float firstLengthSquared =
-            65536.0f + 256.0f * ((c - a) * (c - a) + (c - b) * (c - b));
-        const float secondLengthSquared =
-            65536.0f + 256.0f * ((d - a) * (d - a) + (d - b) * (d - b));
-        const float y1 = 256.0f / std::sqrt(firstLengthSquared);
-        const float y2 = 256.0f / std::sqrt(secondLengthSquared);
+        // The two triangle normals, as Windows 0x00742fc0 computes them relative to C (x,z+1): the first from
+        // (A-C, B-C), x = (B-C)*-16 - (A-C)*-16, z = (A-C)*16 - (B-C)*0; the second from (D-C, B-C), x = (D-C)*-16 -
+        // (B-C)*0, z = (B-C)*16 - (D-C)*16; each y = (1 / sqrt(x*x + z*z + 65536)) * 256.
+        const float ac = a - c, bc = b - c, dc = d - c;
+        const float x1 = bc * -16.0f - ac * -16.0f, z1 = ac * 16.0f - bc * 0.0f;
+        const float x2 = dc * -16.0f - bc * 0.0f, z2 = bc * 16.0f - dc * 16.0f;
+        const float y1 = std::fabs((1.0f / std::sqrt(x1 * x1 + z1 * z1 + 65536.0f)) * 256.0f);
+        const float y2 = std::fabs((1.0f / std::sqrt(x2 * x2 + z2 * z2 + 65536.0f)) * 256.0f);
         if (maxNormalY <= y1 || maxNormalY <= y2) {
             FlipInternalTriangulation(static_cast<std::uint32_t>(index) % vertsX,
                                       static_cast<std::uint32_t>(index) / vertsX, true);
