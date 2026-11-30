@@ -171,7 +171,7 @@ public:
                                         std::uint32_t* outB) = 0;                       // 0x1002c04ac
     virtual bool OccupantUsesBuildingStyleModels(cISC4Occupant* occupant) = 0;          // 0x1002c0ce0
     virtual bool FoundationOccupantUsesBuildingStyleModels(cISC4Occupant* occupant) = 0;   // 0x1002c0ca4
-    virtual std::uint32_t GetModelProperty1Instance(std::uint32_t baseId, int rotation, int index) = 0;   // 0x1002c03c8
+    virtual std::uint32_t GetModelProperty1Instance(std::uint32_t baseId, int zoom, int index) = 0;   // 0x1002c03c8
     virtual bool GetAnimatedModelFromResourceKey(const cGZPersistResourceKey& key,
                                                  s3d::cIS3DModelInstanceAnimated** out) = 0;   // 0x1001a6fb7
 };

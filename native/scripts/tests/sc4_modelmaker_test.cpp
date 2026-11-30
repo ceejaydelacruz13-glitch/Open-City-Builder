@@ -884,7 +884,10 @@ struct FakeUtility final : sc4::IModelMakerUtility {
     }
     bool OccupantUsesBuildingStyleModels(cISC4Occupant*) override { return usesBuildingStyle; }
     bool FoundationOccupantUsesBuildingStyleModels(cISC4Occupant*) override { return foundationUsesBuildingStyle; }
-    std::uint32_t GetModelProperty1Instance(std::uint32_t, int, int) override { return propertyInstance; }
+    bool property1Formula = false;   // answer the real utility's base + zoom * 0x100 + index * 0x10
+    std::uint32_t GetModelProperty1Instance(std::uint32_t base, int zoom, int index) override {
+        return property1Formula ? base + static_cast<std::uint32_t>(zoom * 0x100 + index * 0x10) : propertyInstance;
+    }
     bool GetAnimatedModelFromResourceKey(const cGZPersistResourceKey&,
                                          s3d::cIS3DModelInstanceAnimated**) override {
         return false;
@@ -1992,6 +1995,34 @@ int main() {
         auto* occupant = new FakeOccupant();
         CHECK(maker->CreatePlaceHolderModelInstance(occupant, 2, 1, 0, false) == nullptr);
         maker->Release();
+
+        // Windows 0x0048f920: base by the footprint's longer side, + zoom * 0x100 + ((rotation * 3 + facing) % 4) * 0x10;
+        // a model that turns with its object leaves the facing out.
+        FakeUtility utility;
+        utility.property1Formula = true;
+        sc4::SetModelMakerUtility(&utility);
+        SL::spRM = &resources;
+        maker = new sc4::cSC4ModelMaker();
+        maker->Init();
+        struct Case { int sizeX, sizeZ, zoom, rotation, facing; bool lit; std::uint32_t instance; };
+        const Case cases[] = {
+            {0, 0, 0, 0, 0, false, 0x2a0e0000}, {1, 0, 4, 0, 0, false, 0x2a0e0400}, {2, 1, 3, 0, 0, false, 0x2a0c0300},
+            {1, 3, 2, 0, 0, false, 0x2a0b0200}, {4, 4, 1, 0, 0, false, 0x2a0a0100}, {9, 2, 0, 0, 0, false, 0x2a0a0000},
+            {0, 0, 2, 1, 0, false, 0x2a0e0230}, {0, 0, 2, 1, 2, false, 0x2a0e0210}, {0, 0, 2, 1, 2, true, 0x2a0e0230},
+            {0, 0, 5, 3, 3, false, 0x2a0e0500}, {0, 0, 5, 2, 1, true, 0x2a0e0520},
+        };
+        for (const Case& c : cases) {
+            occupant->cells = SC4CellRect{10, 20, 10 + c.sizeX, 20 + c.sizeZ};
+            s3d::cIS3DModelInstance* instance =
+                maker->CreatePlaceHolderModelInstance(occupant, c.zoom, c.rotation, c.facing, c.lit);
+            CHECK(instance != nullptr);
+            if (instance) instance->Release();
+            CHECK(resources.lastKey.type == 0x5ad0e817 && resources.lastKey.group == 0xbadb57f1);
+            CHECK(resources.lastKey.instance == c.instance);
+        }
+        maker->Release();
+        SL::spRM = nullptr;
+        sc4::SetModelMakerUtility(nullptr);
         occupant->Release();
         delete resource;
         sc4::SetModelMakerHost(nullptr);

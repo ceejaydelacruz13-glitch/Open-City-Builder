@@ -2055,9 +2055,9 @@ void cSC4ModelMaker::UnloadUnnecessaryModels() {
 
 s3d::cIS3DModelInstance* cSC4ModelMaker::CreatePlaceHolderModelInstance(cISC4Occupant* occupant, int zoom,
                                                                          int rotation, int facing, bool lit) {
-    // The footprint's longer side picks the placeholder base instance id (table at 0x100a1d140): one cell uses
-    // 0x2a0e0000, 2..4 cells the table, five cells or more 0x2a0a0000. The id then goes through the model-property-1
-    // lookup with (facing + rotation * 3) % 4.
+    // Windows 0x0048f920. The footprint's longer side picks the placeholder base instance id: up to 1 uses 0x2a0e0000,
+    // 2..4 the table, 5 or more 0x2a0a0000. The instance is then base + zoom * 0x100 + index * 0x10 (0x00496590),
+    // index = (rotation * 3 + facing) % 4, the facing left out for a model that turns with its object.
     static const std::uint32_t kBaseInstIDs[5] = {0x2a0e0000, 0x2a0d0000, 0x2a0c0000, 0x2a0b0000, 0x2a0a0000};
     if (!occupant || !resourceManager_) return nullptr;
     SC4CellRect cells{};
@@ -2068,9 +2068,9 @@ s3d::cIS3DModelInstance* cSC4ModelMaker::CreatePlaceHolderModelInstance(cISC4Occ
     std::uint32_t base = 0x2a0e0000;
     if (longer > 1) base = 0x2a0a0000;
     if (longer > 1 && longer < 5) base = kBaseInstIDs[longer];
-    const int effectiveRotation = lit ? 0 : rotation;
+    const int index = (rotation * 3 + (lit ? 0 : facing)) % 4;
     std::uint32_t instanceId = base;
-    if (g_utility) instanceId = g_utility->GetModelProperty1Instance(base, effectiveRotation, (facing + effectiveRotation * 3) % 4);
+    if (g_utility) instanceId = g_utility->GetModelProperty1Instance(base, zoom, index);
     const cGZPersistResourceKey key{0x5ad0e817, 0xbadb57f1, instanceId};   // the standard model group
     void* raw = nullptr;
     if (!resourceManager_->GetResource(key, 0x9ad0e7e3, &raw, 0, nullptr) || !raw) return nullptr;
@@ -2078,7 +2078,6 @@ s3d::cIS3DModelInstance* cSC4ModelMaker::CreatePlaceHolderModelInstance(cISC4Occ
     s3d::cIS3DModelInstance* instance = nullptr;
     resource->CreateModelInstance(0, &instance);
     static_cast<cIGZUnknown*>(raw)->Release();
-    (void)zoom;
     return instance;
 }
 

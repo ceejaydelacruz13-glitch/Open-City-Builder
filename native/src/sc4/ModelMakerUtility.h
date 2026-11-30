@@ -20,7 +20,7 @@ public:
                                 std::uint32_t* outA, std::uint32_t* outB) override;         // @ 0x1002c04ac
     bool OccupantUsesBuildingStyleModels(cISC4Occupant* occupant) override;                  // @ 0x1002c0ce0
     bool FoundationOccupantUsesBuildingStyleModels(cISC4Occupant* occupant) override;        // @ 0x1002c0ca4
-    std::uint32_t GetModelProperty1Instance(std::uint32_t baseId, int rotation, int index) override { return rotation * 0x100 + baseId + index * 0x10; }   // @ 0x1002c03c8
+    std::uint32_t GetModelProperty1Instance(std::uint32_t baseId, int zoom, int index) override { return zoom * 0x100 + baseId + index * 0x10; }   // @ 0x1002c03c8
     bool GetAnimatedModelFromResourceKey(const cGZPersistResourceKey&, s3d::cIS3DModelInstanceAnimated**) override { return false; }
 
     // The property-holder form (@ 0x1002c053c).
