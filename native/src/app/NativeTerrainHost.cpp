@@ -514,7 +514,8 @@ struct NativeTerrainHost final : ITerrainHost {
     // dialogs): the app's regional city (vslot 0x1c0) and region (vslot 0x118), the region cities' place and size, and each
     // neighbour's save game opened for its edge altitudes (SC4OpenSaveGame / SC4CloseSaveGame).
     cISC4RegionalCity* RegionalCity() override { return NativeCurrentRegionalCity(); }
-    bool CityLoadInProgress() override { return {}; }
+    // RZ::WM() vslot 0x150 (IsModal, Windows 0x0074a470): the edge reconcile waits while a modal window is up
+    bool CityLoadInProgress() override { WinMgr* manager = ActiveWinMgr(); return manager && manager->IsModal(); }
     cIGZMessageTarget2* TerrainMessageTarget() override { return &g_terrainTarget; }
     cISC4Region* Region() override { cSC4App* app = BootApplication(); return app ? app->GetRegion() : nullptr; }
     void RegionalCityPosition(const cISC4RegionalCity& city, std::int32_t& x, std::int32_t& z) override {
