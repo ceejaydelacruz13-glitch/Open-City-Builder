@@ -862,11 +862,12 @@ void cSC4EffectsManager::StartAncilliary(cSC4VisualEffect* effect) {
     cS3DTransform s;
     effect->GetEffectTransform(t);
     effect->GetSourceTransform(s);
-    // The original's asymmetric dot products: row 0 of the effect transform for x, column 2 for y.
-    const float x = (t.rotation[0][2] * s.translation[2] + t.rotation[0][1] * s.translation[1] +
-                     t.rotation[0][0] * s.translation[0]) * t.scale + t.translation[0];
-    const float y = (s.translation[2] * t.rotation[2][2] + s.translation[1] * t.rotation[1][2] +
-                     s.translation[0] * t.rotation[0][2]) * t.scale + t.translation[1];
+    // Windows 0x005908a0: the source position through rows 0 and 2 of the effect transform, scaled, plus the
+    // translation's x and z (a point on the ground plane).
+    const float x = (s.translation[0] * t.rotation[0][0] + s.translation[1] * t.rotation[0][1] +
+                     s.translation[2] * t.rotation[0][2]) * t.scale + t.translation[0];
+    const float y = t.scale * (s.translation[0] * t.rotation[2][0] + s.translation[1] * t.rotation[2][1] +
+                               s.translation[2] * t.rotation[2][2]) + t.translation[2];
     effect->SetAncilliaryHandle(0);
     const int slot = effect->Slot();
     if (slot < 0 || static_cast<std::size_t>(slot) >= collection_.Effects().size()) return;
