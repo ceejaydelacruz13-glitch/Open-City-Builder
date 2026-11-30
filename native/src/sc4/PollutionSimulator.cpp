@@ -426,7 +426,7 @@ int cSC4PollutionSimulator::GetRequestedShare(int x0, int z0, int x1, int z1) co
         }
     }
     const std::uint32_t area = static_cast<std::uint32_t>(((z1 + 1) - z0) * ((x1 + 1) - x0));
-    const float average = static_cast<float>(static_cast<std::uint64_t>(total) / area) / 32767.0f;
+    const float average = static_cast<float>(static_cast<std::uint64_t>(total) / area) * (1.0f / 32767.0f);   // Windows 0x006e3c49 multiplies
     return RoundToEven(propRequestCurve_.GetOutputValue(average));
 }
 

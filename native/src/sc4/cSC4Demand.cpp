@@ -71,7 +71,7 @@ void cSC4Demand::CalculateActiveDemand(bool smooth) {
     if (min <= ceiling) result = ceiling;
 
     if (smooth) {
-        float step = ((max - min) * 7.0f) / 100.0f;
+        float step = (max - min) * 0.07f;   // Windows 0x005d4f19
         float current = active_;
         float delta = result - current;
         if (step <= delta || delta <= -step) {

@@ -179,7 +179,7 @@ bool cSC4PatrolCar::DoArrestTick(float milliseconds) {
             std::int32_t index = 0;
             float competence = 0.0f;
             if (dispatchSource_ != nullptr && patrolHost_->PoliceCompetence(dispatchSource_, competence))
-                index = static_cast<std::int32_t>((competence * 100.0f) / 40.0f);
+                index = static_cast<std::int32_t>(competence * 2.5f);   // Windows 0x005441a9
             if (index < 0) index = 0;                               // (the original indexes past its 4-entry table for a competence above 1.6)
             if (index > 3) index = 3;
             key.instance = kArrestAnimationInstance[index];

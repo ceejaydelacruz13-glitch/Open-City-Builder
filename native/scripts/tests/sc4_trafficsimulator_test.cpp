@@ -316,8 +316,11 @@ int main() {
     CHECK(sim.ReadSimulatorTunableValues(&exemplar));
     const TrafficTunables& t = sim.Tunables();
     CHECK(t.value_bcc == 2.5f);
-    // 60 km/h at 16 m cells: 60*1000/60/16 = 62.5 cells per minute
-    CHECK(t.cellsPerMinute[0][0] == 62.5f && t.inverseMaximumSpeed[0][0] == 1.0f / 62.5f);
+    // 60 km/h at 16 m cells: 62.5 cells per minute, less one bit: the original multiplies by the float 1000 / 60
+    // (Windows 0x00716bf9)
+    const float perMinute = (60.0f * 16.666666f) / 16.0f;
+    CHECK(perMinute < 62.5f && perMinute > 62.4999f);
+    CHECK(t.cellsPerMinute[0][0] == perMinute && t.inverseMaximumSpeed[0][0] == 1.0f / perMinute);
     CHECK(t.cellsPerMinute[0][1] == 0.0f && t.inverseMaximumSpeed[0][1] == FLT_MAX);
     CHECK(t.inverseMaximumSpeed[0][2] == 1.0f / (30.0f * 1000.0f / 60.0f / 16.0f));
     CHECK(t.inverseMaximumSpeed[0][3] == FLT_MAX && t.inverseMaximumSpeed[4][0] == FLT_MAX);

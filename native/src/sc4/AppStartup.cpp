@@ -443,7 +443,7 @@ void cSC4App::DoPreferencesChanged(bool initial) {
     if (cISC4City* city = GetCity()) {
         (void)city;
         static constexpr std::uint32_t kTickTable[8] = {5, 10, 15, 20, 30, 45, 60, 80};
-        int index = static_cast<int>((preferences_.Get<float>(sc4::prefs::kSimulatorParameter) * 8.0f) / 101.0f);
+        int index = static_cast<int>(preferences_.Get<float>(sc4::prefs::kSimulatorParameter) * 0.07920792f);   // Windows 0x0044d13e: one constant, 8 / 101
         index = index < 0 ? 0 : index;
         if (startupHooks_.setSimulatorTickInterval) startupHooks_.setSimulatorTickInterval(kTickTable[index < 8 ? index : 7]);
     }

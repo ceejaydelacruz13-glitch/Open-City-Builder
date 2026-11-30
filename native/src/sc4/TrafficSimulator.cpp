@@ -627,7 +627,7 @@ bool cSC4TrafficSimulator::ReadSimulatorTunableValues(const cISCPropertyHolder* 
                     perMinute[i] = 0.0f;
                     inverse[i] = FLT_MAX;
                 } else {
-                    perMinute[i] = ((speeds[i] * 1000.0f) / 60.0f) / host_->CityCellSize();
+                    perMinute[i] = (speeds[i] * 16.666666f) / host_->CityCellSize();   // Windows 0x00716bf9: one constant, 1000 / 60
                     inverse[i] = 1.0f / perMinute[i];
                 }
             }
