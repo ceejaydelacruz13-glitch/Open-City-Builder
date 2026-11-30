@@ -33,7 +33,10 @@ int main() {
 
     // kinsoku
     CHECK(!UTF16IsAllowedToBeginLine(0x3001) && !UTF16IsAllowedToBeginLine(0xb0) && !UTF16IsAllowedToBeginLine(0xf7));
-    CHECK(UTF16IsAllowedToBeginLine('a') && UTF16IsAllowedToBeginLine(0x4e00) && UTF16IsAllowedToBeginLine(0x21) && !UTF16IsAllowedToBeginLine(0x3002));   // Latin-1 uses its own rule
+    CHECK(UTF16IsAllowedToBeginLine('a') && UTF16IsAllowedToBeginLine(0x4e00) && !UTF16IsAllowedToBeginLine(0x3002));
+    // Windows 0x00911d4a: the universal table applies to Latin-1 too, so ! % ) , . : ; ? ] } may not begin a line
+    for (char c : {'!', '%', ')', ',', '.', ':', ';', '?', ']', '}'}) CHECK(!UTF16IsAllowedToBeginLine(static_cast<std::uint32_t>(c)));
+    CHECK(UTF16IsAllowedToBeginLine('(') && UTF16IsAllowedToBeginLine('-'));
     CHECK(!UTF16IsAllowedToEndLine(0x24) && !UTF16IsAllowedToEndLine(0x28) && !UTF16IsAllowedToEndLine(0xa5));
     CHECK(!UTF16IsAllowedToEndLine(0x201c) && !UTF16IsAllowedToEndLine(0x3008) && UTF16IsAllowedToEndLine('a'));
     CHECK(UTF16IsAllowedToEndLine(0x4e00) && !UTF16IsAllowedToEndLine(0xff08));
@@ -52,6 +55,10 @@ int main() {
     CHECK(word(u"\nb", 2) == 1);
     CHECK(word(u"ๆก", 2) == 1);                    // maiyamok ends a word by itself
     CHECK(word(u"กๆข", 3) == 2);
+    // Windows 0x0091227b: ideographic text breaks between characters; punctuation that may not begin a line stays with its word
+    CHECK(word(u"\u4e00\u4e8c\u4e09", 3) == 1);
+    CHECK(word(u"ab\u4e00", 3) == 2);
+    CHECK(word(u"end). next", 10) == 6);
     std::printf(failures ? "FAILED\n" : "OK\n");
     return failures != 0;
 }

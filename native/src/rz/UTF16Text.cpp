@@ -154,12 +154,9 @@ int UTF16GetThaiCharLevel(std::uint32_t character, std::uint32_t previous, std::
     }
 }
 
+// Windows 0x00911d4a looks every character up in the five tables, Latin-1 included: ! % ) , . : ; ? ] } (the universal
+// table) may not begin a line in any language.
 bool UTF16IsAllowedToBeginLine(std::uint32_t c) {
-    if (static_cast<std::int8_t>(c >> 8) == 0) {
-        // Latin-1: U+00A8, U+00B0, U+00B1, U+00B7 and U+00F7 may not begin a line
-        if (c - 0xa8 < 0x10 && ((0x8301u >> (c - 0xa8)) & 1)) return false;
-        return c != 0xf7;
-    }
     return IllegalBeginLineSet().count(static_cast<std::uint16_t>(c)) == 0;
 }
 
@@ -199,7 +196,9 @@ int UTF16GetWord(const std::uint16_t* text, std::uint32_t count) {
         const bool nextIdeographic = IsIdeographic(next);
         if (isBreak || nextBreak) return length;
         if (canEnd && canBegin) {
-            // a word-breaking character followed by a non-breaking one ends the word
+            // Windows 0x0091227b: where a break is allowed, an ideographic character on either side ends the word (CJK and
+            // full-width text wraps per character), and so does a word-breaking character followed by a non-breaking one
+            if (ideographic || nextIdeographic) return length;
             if (wordBreaking && !nextWordBreaking) return length;
         }
         ++length;
@@ -209,6 +208,5 @@ int UTF16GetWord(const std::uint16_t* text, std::uint32_t count) {
         ideographic = nextIdeographic;
         wordBreaking = nextWordBreaking;
     }
-    (void)ideographic;
     return length;
 }
