@@ -3,8 +3,8 @@
 #   python3 -I tools/names/coverage.py [REPORT_DIR]             prints the table and writes REPORT_DIR/coverage.txt
 #   python3 -I tools/names/coverage.py --import FILE...         adds audit verdicts to re/names/checked.tsv first
 # Each out-of-line port definition in re/names/port-windows.tsv falls in exactly one class:
-#   checked    read against its Windows function by hand or by a verified audit (re/names/checked.tsv: same, fixed,
-#              platform, verified; a `different` or `open` verdict there is not checked)
+#   checked    read against its Windows function by hand or by a verified audit, or explained value by value by
+#              tools/names/triage.py (re/names/checked.tsv: same, fixed, platform, verified, auto; a `different` or `open` verdict there is not checked)
 #   agree      paired, and tools/names/compare.py finds no constant that differs (not in report.tsv)
 #   open       paired, its constants differ (a report.tsv row), not read yet
 #   unpaired   no Windows function: port-only code (app/, render/, experimental_host/, runtime/: the native host, our
@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 N = os.path.join(ROOT, 're', 'names')
 CHECKED = os.path.join(N, 'checked.tsv')
 PORT_ONLY = ('app', 'render', 'experimental_host', 'runtime')
-DONE = ('same', 'fixed', 'platform', 'verified')
+DONE = ('same', 'fixed', 'platform', 'verified', 'auto')
 
 
 def load_checked():
@@ -100,7 +100,7 @@ recovered = defs - total['port-only']
 lines.append('%-18s %6d %8d %7d %6d %9d %10d %8.1f' % ('total', defs, *(total[k] for k in cols), 100.0 * paired / recovered))
 lines.append('')
 lines.append('recovered code (all but port-only): %d definitions; paired with a Windows function %d (%.1f%%); of the paired, '
-             'checked by hand %d, constants agree %d, open %d (%.1f%% of the paired settled)' % (
+             'checked (hand, audit or triage) %d, constants agree %d, open %d (%.1f%% of the paired settled)' % (
                  recovered, paired, 100.0 * paired / recovered, total['checked'], total['agree'], total['open'],
                  100.0 * (total['checked'] + total['agree']) / paired if paired else 0.0))
 text = '\n'.join(lines) + '\n'
