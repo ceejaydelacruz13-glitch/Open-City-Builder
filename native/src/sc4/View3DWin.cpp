@@ -149,6 +149,13 @@ cSC4View3DWin::cSC4View3DWin(cIGZWinMgr* mgr) : cGZWin(mgr) {
     // +0x168..+0x6aa in this same order and leaves the rest of the GUI blocks at +0x270..+0x4d0
     // (bzero 0xb8 at +0x270, the seven panel vectors at +0x298, the five windows at +0x328, the
     // panel ids at +0x3e4..+0x430) for AddGUI, which is not recovered.
+    // Windows 0x007f0a70 seeds the item each catalog menu shows selected the first time it opens (the Mac build leaves
+    // them 0, so the menus opened with nothing selected): the three zone menus their low-density zone, the lot menus and
+    // the five landscape menus one tool each.
+    static constexpr std::pair<int, std::uint32_t> kDefaultSelection[] = {
+        {0, 1}, {1, 4}, {2, 7}, {13, 0x8c329937u}, {14, 0x31u}, {15, 0x29u}, {16, 0x299237bfu},
+        {19, 0x6a33e1bau}, {20, 0x2a33e1a3u}, {21, 0xea353064u}, {22, 0x2a312f97u}, {23, 0x0a5242dfu}};
+    for (const auto& [state, item] : kDefaultSelection) catalogStates_[state].selected = item;
     if (host_) host_->OnView3DCreate(this);
 }
 

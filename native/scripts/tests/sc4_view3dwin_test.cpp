@@ -27,6 +27,7 @@ namespace sc4 {
 // Access to the members the surviving game code sets from the GUI paths that are not recovered.
 struct View3DWinTestAccess {
     static bool& PaintEnabled(cSC4View3DWin& v) { return v.paintEnabled_; }
+    static std::uint32_t CatalogSelected(cSC4View3DWin& v, int i) { return v.catalogStates_[i].selected; }
     static float& FrameTimeThreshold(cSC4View3DWin& v) { return v.frameTimeThreshold_; }
     static std::list<cRZAutoRefCount<cIGZMessage2>>& Deferred(cSC4View3DWin& v) { return v.deferredMessages_; }
     static std::vector<cSC4ViewInputControl*>& Tools(cSC4View3DWin& v) { return v.tools_; }
@@ -1236,6 +1237,10 @@ int main() {
     CHECK(View3DWinTestAccess::Unknown1c8(*view) == 0x0100);
     CHECK(View3DWinTestAccess::ViewLevel(*view) == 1);
     CHECK(View3DWinTestAccess::ZoomMin(*view) == 0 && View3DWinTestAccess::ZoomMax(*view) == 5);
+    // the catalog menus' first selection (Windows 0x007f0a70): low-density zones, a lot tool, a landscape tool
+    CHECK(View3DWinTestAccess::CatalogSelected(*view, 0) == 1 && View3DWinTestAccess::CatalogSelected(*view, 2) == 7);
+    CHECK(View3DWinTestAccess::CatalogSelected(*view, 16) == 0x299237bfu && View3DWinTestAccess::CatalogSelected(*view, 20) == 0x2a33e1a3u);
+    CHECK(View3DWinTestAccess::CatalogSelected(*view, 24) == 0 && View3DWinTestAccess::CatalogSelected(*view, 12) == 0);
     View3DWinTestAccess::Coverage(*view) = &host.coverage;
 
     // ------------------------------------------------------------------ Init
