@@ -58,9 +58,8 @@
 // Quirks kept (each asserted in scripts/tests/sc4_constructionoccupant_test.cpp, address in the comment):
 //  * SetPosition does nothing (a 6-byte body: `ret`, 0x10017cbfe).
 //  * GetPosition returns the centre of the bounding box, Y included (0x10017cb4e); GetBoundingBox copies the box.
-//  * Init creates texture bindings for rows 0..4 only (0x1001779fd compares the row counter with 5), so the girders
-//    (row 5, drawn at 0x10017c7a1) never get a binding; the original would dereference a null row. The port draws
-//    the girders with the same texture only when the row exists and otherwise skips them (0x10017c7a1).
+//  * Init creates texture bindings for all six rows, the girders included (Windows 0x005d1300; the Mac build stopped at
+//    row 4 and left the girders unbound).
 //  * StaticInit seeds the process-wide random generator from the wall clock (0x100177a46) and reads all tuning
 //    values from exemplar 0x6534284a / 0x2989fd57 / 0x8989dbe3; a missing exemplar leaves the defaults
 //    (segment height 3, post width 1, ...).

@@ -176,8 +176,8 @@ bool cSC4ConstructionOccupant::Init() {
         host->AddTickNotification(this, kAnimationTickChannel);
         if (textures_.empty()) {
             textures_.assign(kScaffoldTextureRows, std::vector<IConstructionTexture*>(kScaffoldTextureFrames, nullptr));
-            // Quirk kept: rows 0..4 only (0x1001779fd), the girder row never gets a binding.
-            for (std::uint32_t row = 0; row + 1 < kScaffoldTextureRows; ++row) {
+            // Windows 0x005d1300: all six rows, the girder row 0x696f5000 included (the Mac build stopped at row 4).
+            for (std::uint32_t row = 0; row < kScaffoldTextureRows; ++row) {
                 for (std::uint32_t frame = 0; frame < kScaffoldTextureFrames; ++frame) {
                     const cGZPersistResourceKey key{kTextureBindingType, kTextureBindingGroup,
                                                    kScaffoldTextureResId[row] + frame};

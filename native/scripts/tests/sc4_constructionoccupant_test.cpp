@@ -695,7 +695,7 @@ int main() {
         CHECK(occupant->IsInitialized());
         CHECK(host.messages.added.size() == 4);
         CHECK(host.tickAdded == 1);
-        CHECK(host.textures.size() == 25);   // 5 rows x 5 zoom levels (the girder row is never filled)
+        CHECK(host.textures.size() == 30);   // 6 rows x 5 zoom levels, the girders included (Windows 0x005d1300)
         CHECK(occupant->IsOccupantGroup(kOccupantGroupConstruction));
         std::uint32_t sort = 0;
         occupant->GetSortValue(sort);
@@ -717,7 +717,7 @@ int main() {
         CHECK_NEAR(sfCraneFrontArmLength[0], 3.0f);
         CHECK_NEAR(sfCraneBackArmLength[0], 3.0f);
         CHECK(occupant->Init());             // idempotent
-        CHECK(host.textures.size() == 25);
+        CHECK(host.textures.size() == 30);
     }
 
     // ---- SetLot: the model, the lots, the props, the crew and the effects ----------------------------------
@@ -844,13 +844,13 @@ int main() {
         context.SetZoomAndRotation(0, 1);   // rotation 1: the side order is 2, 0, 3, 1
         const int before = driver.drawArrayCalls;
         CHECK(occupant->Draw(&context, false) == 1);
-        // Four sides, the planks, the posts and the crane base = 7 draw calls (the girder row has no binding).
-        CHECK(driver.drawArrayCalls == before + 7);
+        // Four sides, the planks, the girders, the posts and the crane base = 8 draw calls.
+        CHECK(driver.drawArrayCalls == before + 8);
         CHECK(driver.lastPrimitive == 6);
         CHECK(driver.lastDrawCount == 0x10);
         CHECK(host.projected > 0);
         CHECK(occupant->Draw(&context, true) == 1);   // the shadow pass does nothing
-        CHECK(driver.drawArrayCalls == before + 7);
+        CHECK(driver.drawArrayCalls == before + 8);
     }
 
     // ---- AddToRenderer with a view filter -------------------------------------------------------------------
