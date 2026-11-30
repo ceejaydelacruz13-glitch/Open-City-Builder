@@ -1,5 +1,6 @@
 #include "sc4/ViewInputControlZone.h"
 
+#include <bit>
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
@@ -106,7 +107,8 @@ bool cSC4ViewInputControlZone::DoMessage(cIGZMessage2* message) {
     } else if (type == kZoneToolMsgTick) {
         void* standard = nullptr;
         if (message->QueryInterface(kGZIID_cIGZMessage2Standard, &standard) && standard) {
-            restMs_ += static_cast<float>(static_cast<cIGZMessage2Standard*>(standard)->GetData3());   // vslot 0x98
+            // Windows 0x004dc13e: data 3 holds the bits of a float, the tick's milliseconds (the animation tick manager's layout)
+            restMs_ += std::bit_cast<float>(static_cast<std::uint32_t>(static_cast<cIGZMessage2Standard*>(standard)->GetData3()));
             static_cast<cIGZMessage2Standard*>(standard)->Release();
         }
         DoCursorUpdate();

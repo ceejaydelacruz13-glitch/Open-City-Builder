@@ -1,5 +1,6 @@
 #include "app/NativeZoneTool.h"
 
+#include <bit>
 #include <algorithm>
 #include <cstdio>
 #include <vector>
@@ -245,7 +246,9 @@ void PumpToolTicks(int elapsedMs) {
     auto* message = new cRZMessage2Standard();
     message->AddRef();
     message->SetType(0x86ad10ee);
-    message->SetData3(static_cast<std::uint64_t>(elapsedMs));
+    // the animation tick manager's layout: data 2 = microseconds, data 3 = the bits of the milliseconds as a float
+    message->SetData2(static_cast<std::uint64_t>(elapsedMs) * 1000u);
+    message->SetData3(std::bit_cast<std::uint32_t>(static_cast<float>(elapsedMs)));
     const std::vector<Tick> targets = g_ticks;
     for (const Tick& t : targets) t.target->DoMessage(message);
     message->Release();
