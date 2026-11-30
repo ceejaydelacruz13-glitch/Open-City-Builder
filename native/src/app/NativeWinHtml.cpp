@@ -374,15 +374,11 @@ public:
     html::IHtmlFontSystem* Fonts() override { return &fonts_; }
     html::IHtmlImageDecoder* Images() override { return &images_; }
     html::IHtmlWebSystem* WebSystem() override { return &web_; }
-    // cHTMLDocument::CreateBullet: a size x size picture, the background colour with a disc or a square of the text colour.
+    // cHTMLDocument::CreateBullet: the (size + 4) x (size + 2) picture DrawHtmlBullet draws.
     html::IHtmlBitmap* CreateBullet(int size, html::Color background, html::Color foreground, bool disc) override {
         if (size <= 0) return nullptr;
-        cGZBuffer* pixels = NewPixels(size, size);
-        pixels->Fill(background | 0xff000000u, nullptr);   // the window colours carry no alpha
-        const float c = (size - 1) * 0.5f, r2 = (size * 0.5f) * (size * 0.5f);
-        for (int y = 0; y < size; ++y)
-            for (int x = 0; x < size; ++x)
-                if (!disc || (x - c) * (x - c) + (y - c) * (y - c) <= r2) pixels->SetPixel(std::uint32_t(x), std::uint32_t(y), foreground | 0xff000000u);
+        cGZBuffer* pixels = NewPixels(size + 4, size + 2);
+        DrawHtmlBullet(pixels, size, background | 0xff000000u, foreground | 0xff000000u, disc);   // the window colours carry no alpha
         return new HtmlBitmap(pixels);
     }
 

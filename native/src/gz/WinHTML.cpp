@@ -1,6 +1,7 @@
 // cGZWinHTML — see gz/WinHTML.h for the layout, the interface ids, the quirks and the seams.
 #include "gz/WinHTML.h"
 
+#include "gz/RZDraw.h"
 #include "gz/WinCtrlFactory.h"
 #include "rz/cRZFile.h"
 
@@ -972,4 +973,17 @@ void cGZWinHTML::Invalidate() { InvalidateSelfAndParents(); }
 
 html::Color cGZWinHTML::MakeColor(std::uint8_t r, std::uint8_t g, std::uint8_t b) {
     return MakeFillColor(r, g, b);
+}
+
+void DrawHtmlBullet(cIGZBuffer* pixels, int size, std::uint32_t background, std::uint32_t foreground, bool disc) {
+    constexpr auto kFillLock = static_cast<cIGZBuffer::eLockFlags>(0x8001);
+    constexpr auto kCircleLock = static_cast<cIGZBuffer::eLockFlags>(0x8100);
+    if (pixels->Lock(kFillLock)) {
+        pixels->Fill(background, nullptr);
+        pixels->Unlock(kFillLock);
+    }
+    if (disc && pixels->Lock(kCircleLock)) {
+        RZDrawDrawCircle(pixels, 0, 0, size - 1, size - 1, foreground, 1);
+        pixels->Unlock(kCircleLock);
+    }
 }

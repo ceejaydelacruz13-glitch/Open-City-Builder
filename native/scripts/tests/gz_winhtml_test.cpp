@@ -852,6 +852,34 @@ int main() {
     SetWinHtmlHost(nullptr);
     gz::SetWinCtrlFactory(nullptr);
 
+    // DrawHtmlBullet (Windows cHTMLDocument::CreateBullet 0x008ff8ab): size 6 -> a 10 x 8 picture; a disc is the one-pixel
+    // circle of diameter 5 at the top left: radius 2 around 2,2 = offsets (2,0) (1,2) and mirrors, 12 pixels.
+    {
+        constexpr std::uint32_t bg = 0xff102030u, fg = 0xffa0b0c0u;
+        auto picture = [&](bool disc) {
+            auto* b = new cGZBuffer();
+            b->AddRef();
+            CHECK(b->Init(10, 8, cGZBufferColorType{kBufferColorARGB8888, 32}));
+            DrawHtmlBullet(b, 6, bg, fg, disc);
+            return b;
+        };
+        cGZBuffer* disc = picture(true);
+        int ink = 0, ground = 0;
+        for (std::uint32_t y = 0; y < 8; ++y)
+            for (std::uint32_t x = 0; x < 10; ++x) {
+                ink += disc->GetPixel(x, y) == fg;
+                ground += disc->GetPixel(x, y) == bg;
+            }
+        CHECK(ink == 12 && ground == 80 - 12);
+        CHECK(disc->GetPixel(4, 2) == fg && disc->GetPixel(2, 0) == fg && disc->GetPixel(0, 1) == fg && disc->GetPixel(3, 4) == fg);
+        CHECK(disc->GetPixel(2, 2) == bg && disc->GetPixel(4, 4) == bg);   // hollow; the corner is outside
+        cGZBuffer* square = picture(false);                               // other styles: background only
+        bool plain = true;
+        for (std::uint32_t y = 0; y < 8; ++y) for (std::uint32_t x = 0; x < 10; ++x) plain = plain && square->GetPixel(x, y) == bg;
+        CHECK(plain);
+        disc->Release(); square->Release();
+    }
+
     if (failures != 0) {
         std::printf("%d failure(s)\n", failures);
         return 1;

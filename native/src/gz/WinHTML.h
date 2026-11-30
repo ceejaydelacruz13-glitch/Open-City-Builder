@@ -110,7 +110,7 @@ public:
     virtual html::IHtmlFontSystem* Fonts() = 0;          // RZ::FS() (cIGZFontSys service 0x20673960), vslot 0x48
     virtual html::IHtmlImageDecoder* Images() = 0;       // one reference from GZCOM 0xa2ffb5d3 / iid 0x2ffbb60
     virtual html::IHtmlWebSystem* WebSystem() = 0;       // framework service 0x449b1939 / iid 0x449b1912
-    // cHTMLDocument::CreateBullet (the original draws it with RZ::GS()); null omits list bullets.
+    // cHTMLDocument::CreateBullet (the original draws it with RZ::GS(), see DrawHtmlBullet); null omits list bullets.
     virtual html::IHtmlBitmap* CreateBullet(int size, html::Color background, html::Color foreground, bool disc) {
         (void)size; (void)background; (void)foreground; (void)disc; return nullptr;
     }
@@ -277,3 +277,8 @@ private:
     std::uint32_t pageJob_ = 0;                                 // port-only: the page download StartJob answered
     bool OnDownloaded(bool succeeded, const html::tDownloadedJob* job);   // DoMessage's body
 };
+
+// cHTMLDocument::CreateBullet's picture (Windows 0x008ff8ab): `pixels` is (size + 4) x (size + 2) and is filled with the
+// background; a disc bullet adds the one-pixel circle of diameter size - 1 at its top left in the text colour
+// (RZDrawDrawCircle), any other style stays plain background. Colours are the buffer's own.
+void DrawHtmlBullet(cIGZBuffer* pixels, int size, std::uint32_t background, std::uint32_t foreground, bool disc);
