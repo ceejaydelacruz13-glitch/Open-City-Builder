@@ -11,7 +11,10 @@ constexpr const char* kReservedNames[23] = {
     "con", "prn", "aux", "clock$", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
     "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
 
-bool IsInvalidNameChar(unsigned char c) { return c == '"' || c == '*' || c == '/' || c == '?' || c == '|'; }
+// Windows 0x009180d4: the characters a file name may not hold (the Mac build's set lacks < > : \).
+bool IsInvalidNameChar(unsigned char c) {
+    return c == '<' || c == '>' || c == ':' || c == '\\' || c == '/' || c == '"' || c == '|' || c == '*' || c == '?';
+}
 }  // namespace
 
 bool IsFullPath(const cRZString& path) {

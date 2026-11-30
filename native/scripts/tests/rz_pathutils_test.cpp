@@ -40,6 +40,13 @@ int main() {
     CHECK(!IsFileNameValid(a, nullptr));
     a.AssignFromCString("my|bad*name?.txt");
     CHECK(MakeFileNameValid(a, out, nullptr) && std::strcmp(out.ToChar(), "mybadname.txt") == 0);
+    // the Windows set (0x009180d4) also holds < > : \ (a city named "Port: <New>" saves as "Port New")
+    for (const char* bad : {"a<b", "a>b", "a:b", "a\\b"}) {
+        a.AssignFromCString(bad);
+        CHECK(!IsFileNameValid(a, nullptr));
+    }
+    a.AssignFromCString("Port: <New>");
+    CHECK(MakeFileNameValid(a, out, nullptr) && std::strcmp(out.ToChar(), "Port New") == 0);
 
     CHECK(MatchPattern("hello.txt", "*.txt") && MatchPattern("hello.txt", "h?llo.*") && !MatchPattern("hello.txt", "*.dat"));
     CHECK(MatchPattern("abc", "a*") && MatchPattern("", "*") && !MatchPattern("abc", "abcd"));
