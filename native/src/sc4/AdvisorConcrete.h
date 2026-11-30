@@ -138,6 +138,11 @@ public:
     // spSeaportDeveloper, spPowerSim, spWaterSim, ...) and then set the g_*/l_* globals; the port routes the whole
     // update through this seam until those simulators are recovered. advisorClassId selects the concrete advisor.
     virtual void UpdateSimulatorStatistics(std::uint32_t advisorClassId) = 0;
+    // cSC4AdvisorUtility::Init / Shutdown (Windows 0x004229c0 / 0x00422aa0): SL::spStringDetokenizer vslot 0x1c adds
+    // (or removes) gNeighborDealAdviceDetokenizerFunction with the city's advisor system as its context.
+    virtual void NeighborDealDetokenizer(bool add) { (void)add; }
+    // Init: SL::spSC4 GetRegionalCity -> SetUtilityAdvisorName(the advisor's personal name).
+    virtual void SetRegionalUtilityAdvisorName(const cIGZString& name) { (void)name; }
 };
 IAdvisorConcreteHost* AdvisorConcreteHost();
 void SetAdvisorConcreteHost(IAdvisorConcreteHost* host);

@@ -180,6 +180,10 @@ struct ConcreteHost final : IAdvisorConcreteHost {
     std::uint32_t developmentType = 0;
     bool civicAllowsLinks = true;
     float tractBest = 0, tractWorst = 0; int tractBestX = 0, tractBestZ = 0, tractWorstX = 0, tractWorstZ = 0;
+    std::vector<bool> detokenizerCalls;   // NeighborDealDetokenizer(add)
+    std::string utilityName = "(unset)";
+    void NeighborDealDetokenizer(bool add) override { detokenizerCalls.push_back(add); }
+    void SetRegionalUtilityAdvisorName(const cIGZString& name) override { utilityName.assign(name.ToChar(), name.Strlen()); }
 
     cIGZMessageServer2* Messages() override { return messages; }
     void SetGlobal(const char* name, double value) override { globals[name] = value; }
@@ -421,7 +425,11 @@ int main() {
     {
         cSC4AdvisorUtility* a = new cSC4AdvisorUtility();
         a->AddRef();
+        concrete.detokenizerCalls.clear();
         CHECK(a->Init(1) && a->SubscribedToMessages());
+        // Windows 0x004229c0: the neighbour-deal detokenizer is added and the regional city learns the advisor's name
+        CHECK(concrete.detokenizerCalls.size() == 1 && concrete.detokenizerCalls[0]);
+        CHECK(concrete.utilityName == std::string(a->GetPersonalName().ToChar(), a->GetPersonalName().Strlen()));
         CHECK(AddedCount(messages, 0xea418d8f) == 1 && AddedCount(messages, 0xca358f85) == 1 && AddedCount(messages, 0xca358f9c) == 1);
         cRZMessage2Standard strikeOn;
         strikeOn.SetType(0xca358f85);
@@ -442,6 +450,7 @@ int main() {
         CHECK(concrete.pushedEvents.size() == events + 1);
         CHECK(concrete.pushedEvents.back().first == static_cast<int>(0x3a383059));
         CHECK(a->Shutdown() && !a->SubscribedToMessages());
+        CHECK(concrete.detokenizerCalls.size() == 2 && !concrete.detokenizerCalls[1]);   // removed (Windows 0x00422aa0)
         a->Release();
     }
 

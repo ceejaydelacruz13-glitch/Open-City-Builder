@@ -14,6 +14,7 @@
 #include "rz/cRZString.h"
 #include "sc4/Advice.h"
 #include "sc4/AdviceDetokenizer.h"
+#include "sc4/NeighborDeal.h"
 #include "sc4/AdviceSubject.h"
 #include "sc4/Advisor.h"
 #include "sc4/AdvisorSystem.h"
@@ -47,8 +48,9 @@ struct FakeSubject final : cISC4AdviceSubject {
     float GetLocationX() override { return 0; }
     float GetLocationZ() override { return 0; }
     bool HasLocation() override { return false; }
-    bool SetObject(cIGZUnknown*) override { return false; }
-    cIGZUnknown* GetObjectA() override { return nullptr; }
+    cIGZUnknown* object = nullptr;
+    bool SetObject(cIGZUnknown* o) override { object = o; return true; }
+    cIGZUnknown* GetObjectA() override { return object; }
     std::uint32_t GetData1() const override { return data1; }
     void SetData1(std::uint32_t v) override { data1 = v; }
     std::uint32_t GetData2() const override { return data2; }
@@ -60,7 +62,12 @@ struct FakeAdvice final : cISC4Advice {
     int advisorId = 0, guid = 0, session = 0;
     FakeSubject* subject = nullptr;
     cRZString text;
-    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    bool neighborDeal = false;   // answers cISC4AdviceNeighborDeal (0xea3848ba)
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (!neighborDeal || iid != 0xea3848ba) return false;
+        *out = this;
+        return true;
+    }
     std::uint32_t AddRef() override { return 1; }
     std::uint32_t Release() override { return 1; }
     bool Init(int) override { return true; }
@@ -90,6 +97,60 @@ struct FakeAdvice final : cISC4Advice {
     int GetCommandID() override { return 0; }
     bool UpdateText() override { return true; }
     bool IsCurrent() const override { return true; }
+};
+
+// A neighbour deal (cISC4NeighborDeal, iid 0x773fef1) holding a city, an amount and a cost.
+struct FakeDeal final : cISC4NeighborDeal {
+    void* city = nullptr;
+    int amount = 0;
+    std::int64_t cost = 0;
+    int refs = 1;
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid != kGZIID_cISC4NeighborDeal) return false;
+        *out = static_cast<cISC4NeighborDeal*>(this);
+        ++refs;
+        return true;
+    }
+    std::uint32_t AddRef() override { return static_cast<std::uint32_t>(++refs); }
+    std::uint32_t Release() override { return static_cast<std::uint32_t>(--refs); }
+    void SetRegionCellOnCitySideOfConnection(int, int) override {}
+    void GetRegionCellOnCitySideOfConnection(int&, int&) const override {}
+    void SetRegionCellOnOtherSideOfConnection(int, int) override {}
+    void GetRegionCellOnOtherSideOfConnection(int&, int&) const override {}
+    void* GetCityOnOtherSideOfConnection() const override { return city; }
+    std::uint32_t GetType() const override { return {}; }
+    void SetType(std::uint32_t) override {}
+    int GetAmount() const override { return amount; }
+    void SetAmount(int) override {}
+    int GetLastAmount() const override { return {}; }
+    void SetLastAmount(int) override {}
+    int GetLastIncAmount() const override { return {}; }
+    void SetLastIncAmount(int) override {}
+    int GetIncAmount() const override { return {}; }
+    void SetIncAmount(int) override {}
+    int GetIncAmount2() const override { return {}; }
+    void SetIncAmount2(int) override {}
+    int GetAmountUsed() const override { return {}; }
+    void SetAmountUsed(int) override {}
+    std::int64_t GetCost() const override { return cost; }
+    void UpdateCost() override {}
+    void GetStartDate(cIGZDate&) const override {}
+    void SetStartDate(const cIGZDate&) override {}
+    void GetExpirationDate(cIGZDate&) const override {}
+    void SetExpirationDate(const cIGZDate&) override {}
+    void GetCurrentDate(cIGZDate&) const override {}
+    void SetCurrentDate(const cIGZDate&) override {}
+    void GetSuspensionDate(cIGZDate&) const override {}
+    void SetSuspensionDate(const cIGZDate&) override {}
+    void Copy(const cISC4NeighborDeal&) override {}
+    void UpdateState() override {}
+    void Cancel() override {}
+    bool Activate() override { return {}; }
+    std::uint32_t GetFlags() const override { return {}; }
+    std::uint32_t SetFlags(std::uint32_t, bool) override { return {}; }
+    bool CheckFlagsAnd(std::uint32_t) const override { return {}; }
+    bool CheckFlagsOr(std::uint32_t) const override { return {}; }
+    bool Clone(cISC4NeighborDeal**, bool) const override { return {}; }
 };
 
 struct FakeAdvisor final : cISC4Advisor {
@@ -243,7 +304,51 @@ struct Host final : IAdviceDetokenizerHost {
     FakeSystem* system = nullptr;
     cSC4CitySituationManager* SituationManager() override { return nullptr; }
     cISC4AdvisorSystem* System(void* context) override { return static_cast<FakeSystem*>(context); }
+    bool RegionalCityName(void* city, cIGZString& out) override {
+        if (!city) return false;
+        out.AssignFromCString(static_cast<const char*>(city));
+        return true;
+    }
 };
+
+// gNeighborDealAdviceDetokenizerFunction (Windows 0x00421880): nd_city / nd_amount / nd_cost of the deal the context
+// advice's event subject holds; nothing for other advices or tokens.
+void TestNeighborDealTokens() {
+    Host host;
+    FakeSystem system;
+    host.system = &system;
+    SetAdviceDetokenizerHost(&host);
+    FakeDeal deal;
+    static const char kCity[] = "Fulham";
+    deal.city = const_cast<char*>(kCity);
+    deal.amount = 1500;
+    deal.cost = 4200;
+    FakeSubject subject;
+    subject.object = &deal;
+    FakeAdvice advice;
+    advice.subject = &subject;
+    system.context = &advice;
+    auto run = [&](const char* token, bool* answered) {
+        cRZString out;
+        *answered = NeighborDealAdviceDetokenizerFunction(cRZString(token), out, &system);
+        return std::string(out.ToChar(), out.Strlen());
+    };
+    bool ok = true;
+    run("nd_city", &ok);
+    CHECK(!ok);                                   // not a neighbour-deal advice
+    advice.neighborDeal = true;
+    CHECK(run("nd_city", &ok) == "Fulham" && ok);
+    CHECK(run("ND_Cost", &ok) == "$4200" && ok);  // compared without case
+    run("nd_amount", &ok);
+    CHECK(ok);                                    // answered (the language's number string; no language here)
+    run("nd_other", &ok);
+    CHECK(!ok);
+    CHECK(deal.refs == 1);                        // the query's reference is given back
+    subject.object = nullptr;
+    run("nd_city", &ok);
+    CHECK(!ok);                                   // no deal on the subject
+    SetAdviceDetokenizerHost(nullptr);
+}
 
 std::string Run(FakeSystem& system, const char* token, bool* answered = nullptr) {
     cRZString out;
@@ -335,6 +440,7 @@ void TestTokens() {
 
 int main() {
     TestTokens();
+    TestNeighborDealTokens();
     if (failures) {
         std::printf("sc4_advicedetokenizer: %d FAILED\n", failures);
         return 1;

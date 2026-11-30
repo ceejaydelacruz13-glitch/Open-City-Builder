@@ -36,11 +36,20 @@ public:
     virtual cSC4CitySituationManager* SituationManager() = 0;
     // The context the method was registered with (the cSC4AdvisorSystem's `this`) as its cISC4AdvisorSystem view.
     virtual cISC4AdvisorSystem* System(void* context) = 0;
+    // A neighbour deal's other city (cISC4NeighborDeal::GetCityOnOtherSideOfConnection, a regional city): its name
+    // (regional city vslot 0x84 GetCityName). False without one.
+    virtual bool RegionalCityName(void* city, cIGZString& out) { (void)city; (void)out; return false; }
 };
 IAdviceDetokenizerHost* AdviceDetokenizerHost();
 void SetAdviceDetokenizerHost(IAdviceDetokenizerHost* host);
 
 // The method itself (a DetokenizeMethod); `context` is the cSC4AdvisorSystem.
 bool AdviceDetokenizerFunction(const cIGZString& token, cIGZString& out, void* context);
+
+// gNeighborDealAdviceDetokenizerFunction (Windows 0x00421880; registered by cSC4AdvisorUtility::Init, Windows
+// 0x004229c0): for the context advice of a neighbour deal (iid 0xea3848ba) whose event subject holds the deal (iid
+// 0x773fef1), "nd_city" is the other city's name, "nd_amount" the amount in the language's number format and "nd_cost"
+// the money string of the deal's cost. Anything else answers false. `context` is the cSC4AdvisorSystem.
+bool NeighborDealAdviceDetokenizerFunction(const cIGZString& token, cIGZString& out, void* context);
 
 }  // namespace sc4

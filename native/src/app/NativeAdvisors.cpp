@@ -694,6 +694,12 @@ public:
     cISC4AdvisorSystem* System(void* context) override {
         return static_cast<cISC4AdvisorSystem*>(static_cast<cSC4AdvisorSystem*>(context));
     }
+    bool RegionalCityName(void* city, cIGZString& out) override {
+        auto* regional = city ? dynamic_cast<cSC4RegionalCity*>(static_cast<cISC4RegionalCity*>(city)) : nullptr;
+        if (!regional) return false;
+        regional->GetCityName(out);
+        return true;
+    }
 };
 
 // ---- the hosts
@@ -953,6 +959,14 @@ public:
         return !status || (status->state & 2u) == 0;
     }
     void UpdateSimulatorStatistics(std::uint32_t advisorClassId) override { UpdateAdvisorStatistics(advisorClassId); }
+    void NeighborDealDetokenizer(bool add) override {
+        if (sc4::cSCStringDetokenizer* detokenizer = NativeDetokenizer())
+            detokenizer->AddUnknownTokenReplacementMethod(&sc4::NeighborDealAdviceDetokenizerFunction, System(), add);
+    }
+    void SetRegionalUtilityAdvisorName(const cIGZString& name) override {
+        cISC4App* app = SL::spSC4;
+        if (auto* city = app ? dynamic_cast<cSC4RegionalCity*>(app->GetRegionalCity()) : nullptr) city->SetUtilityAdvisorName(name);
+    }
 };
 
 }  // namespace

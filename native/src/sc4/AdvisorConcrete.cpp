@@ -308,6 +308,10 @@ bool cSC4AdvisorUtility::Init(int advisorType) {
             messages->AddNotification(this, kAdvisorUtilityMessagePowerStrikeOn);
             messages->AddNotification(this, kAdvisorUtilityMessagePowerStrikeOff);
         }
+        if (g_host) {   // Windows 0x004229c0
+            g_host->SetRegionalUtilityAdvisorName(GetPersonalName());
+            g_host->NeighborDealDetokenizer(true);
+        }
         subscribed_ = true;
     }
     return true;
@@ -321,6 +325,7 @@ bool cSC4AdvisorUtility::Shutdown() {
             messages->RemoveNotification(this, kAdvisorUtilityMessagePowerStrikeOn);
             messages->RemoveNotification(this, kAdvisorUtilityMessagePowerStrikeOff);
         }
+        if (g_host) g_host->NeighborDealDetokenizer(false);   // Windows 0x00422aa0
         subscribed_ = false;
     }
     return cSC4AdvisorBase::Shutdown();

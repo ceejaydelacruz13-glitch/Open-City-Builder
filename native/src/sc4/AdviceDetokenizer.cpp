@@ -18,6 +18,8 @@
 #include "sc4/AdvisorSystem.h"
 #include "sc4/CitySituationAdvice.h"
 #include "sc4/CitySituationManager.h"
+#include "sc4/AdviceNeighborDeal.h"
+#include "sc4/NeighborDeal.h"
 #include "sc4/SC4Utilities.h"
 
 namespace sc4 {
@@ -227,6 +229,35 @@ bool AdviceDetokenizerFunction(const cIGZString& tokenIn, cIGZString& out, void*
     }
     out.Sprintf("%%UNKNOWN TOKEN --%s--%%", token.ToChar());
     return false;
+}
+
+bool NeighborDealAdviceDetokenizerFunction(const cIGZString& token, cIGZString& out, void* context) {
+    IAdviceDetokenizerHost* host = AdviceDetokenizerHost();
+    cISC4AdvisorSystem* system = host ? host->System(context) : nullptr;
+    cISC4Advice* advice = system ? system->GetContextAdvice() : nullptr;
+    if (!advice) return false;
+    void* raw = nullptr;
+    if (!advice->QueryInterface(kGZIID_cISC4AdviceNeighborDeal, &raw) || !raw) return false;
+    static_cast<cIGZUnknown*>(raw)->Release();   // only the type is asked for
+    cISC4AdviceSubject* subject = advice->GetEventSubject();
+    cIGZUnknown* object = subject ? subject->GetObjectA() : nullptr;
+    void* dealRaw = nullptr;
+    if (!object || !object->QueryInterface(kGZIID_cISC4NeighborDeal, &dealRaw) || !dealRaw) return false;
+    auto* deal = static_cast<cISC4NeighborDeal*>(dealRaw);
+    bool answered = false;   // the original lowercases the token, then compares
+    if (token.IsEqualToChars("nd_city", 7, false)) {
+        answered = host->RegionalCityName(deal->GetCityOnOtherSideOfConnection(), out);
+    } else if (token.IsEqualToChars("nd_amount", 9, false)) {
+        cIGZLanguageManager* languages = RZ::LM();
+        cIGZLanguageUtility* language = languages ? languages->GetLanguageUtility(0) : nullptr;
+        if (language) language->MakeNumberString(static_cast<std::int64_t>(deal->GetAmount()), out);
+        answered = true;
+    } else if (token.IsEqualToChars("nd_cost", 7, false)) {
+        SC4MakeMoneyString(deal->GetCost(), out);
+        answered = true;
+    }
+    deal->Release();
+    return answered;
 }
 
 }  // namespace sc4
