@@ -24,7 +24,6 @@
 //    string per station), appends '/' to each listed entry in place, and matches the "*.mp3,*.wav,..." filter with a
 //    single fnmatch (RZFileFindFirst does not split on commas), so DoesAtLeastOneSoundEntryExistForTheGivenDirectory
 //    always answers false - the language fallback below therefore runs for every non-English language.
-//  * PlaySong_Internal leaks the cIGZSndDataSourceHolder reference: the local is only released on the unwind path.
 //  * Mute() checks the volume before the subsystems, so muting at volume 0 still increments the mute count.
 #pragma once
 #include <cstddef>

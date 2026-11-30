@@ -554,10 +554,8 @@ bool cRZRadio::GetCurrentSong(cRZString& out) {
 // @ 0x1004c8346
 void cRZRadio::SetCurrentSong(const cRZString& song) { currentSong_.str() = song.str(); }
 
-// @ 0x1004c8372: the data-source holder reference is leaked (only released on the unwind path in the original).
+// @ 0x1004c8372 (Windows 0x008d3132): the data-source holder reference is released at the end.
 void cRZRadio::PlaySong_Internal(const cRZString& song) {
-    // The holder query's answer is assumed to be a cRZString (SendPlayMessage put one in the event); the reference
-    // it takes is never dropped here, only in the original's unwind path.
     cIGZSndDataSourceHolder* holder = nullptr;
     if (radioSound_->QueryInterface(kGZIID_cIGZSndDataSourceHolder, reinterpret_cast<void**>(&holder))) {
         holder->SetDataSource(nullptr, kRZRadioDataSourceStreaming);
@@ -565,6 +563,7 @@ void cRZRadio::PlaySong_Internal(const cRZString& song) {
     radioSound_->SetSoundFileFromString(song, kRZRadioSoundFileStreaming);
     radioSound_->PlayWithVolumeAndLoop(volume_, false, 1);
     SetCurrentSong(song);
+    if (holder) holder->Release();
 }
 
 // @ 0x1004c842c
