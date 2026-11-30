@@ -771,6 +771,15 @@ void Close(cGZDBSegmentPackedFile* segment) {
 }  // namespace
 
 int main() {
+    // ---- the surface cover table (Windows 0x0074d5a0): a temperature row takes 16 moisture columns ------------------------
+    {
+        cSTETerrain::AddTemperatureAndMoistureToSurfaceCoverEntry(cRZString("5"),
+            cRZString("0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x19,0x1a,0x1b,0x1c,0x1d,0x1e,0x1f"),
+            reinterpret_cast<void*>(std::uintptr_t{2}));
+        CHECK(cSTETerrain::SurfaceCoverMapEntry(2, 5, 0) == 0x10);
+        CHECK(cSTETerrain::SurfaceCoverMapEntry(2, 5, 14) == 0x1e);
+        CHECK(cSTETerrain::SurfaceCoverMapEntry(2, 5, 15) == 0x1f);   // the Mac build stopped at 15 columns
+    }
     FakeHost host;
     SetTerrainHost(&host);
     CHECK(TerrainHost() == &host);
@@ -1278,10 +1287,10 @@ int main() {
         CHECK(host.city.refs == 0 && host.simulator.refs == 0 && host.surfaceWater.refs == 0);
         CHECK(host.landSim.refs == 0 && host.floraSim.refs == 0 && host.effects.refs == 0);
         CHECK(host.simulatorUnregistrations == 1 && host.automataRemoves == 1);
-        CHECK(host.removedNotifications.size() == 10);
-        // (sic) Shutdown removes 0xc4a6af3 (never added by Init) and leaves 0xc4a6af6 subscribed.
+        CHECK(host.removedNotifications.size() == 11);
+        // (sic) Shutdown removes 0xc4a6af3 (never added by Init); Windows 0x007435c0 removes 0xc4a6af6 last.
         CHECK(host.removedNotifications[7] == 0xc4a6af3);
-        for (std::uint32_t removed : host.removedNotifications) CHECK(removed != 0xc4a6af6);
+        CHECK(host.removedNotifications[10] == 0xc4a6af6);
         CHECK(host.commands.unregistered.size() == 7);
         CHECK(city.Vertices().empty());                          // the vertex block is freed (+0x88)
         CHECK(city.Shutdown());                                  // idempotent

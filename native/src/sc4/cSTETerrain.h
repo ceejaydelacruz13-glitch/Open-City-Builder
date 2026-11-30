@@ -224,9 +224,9 @@ struct TerrainSurfaceCoverInfo {
 constexpr std::uint32_t kTerrainMessageTypes[10] = {0x26d31ec1, 0x470bd214, 0x6716a4e6, 0xa6b79602, 0xc4a6af0,
                                                     0xc4a6af1, 0xc4a6af2, 0xc4a6af4, 0xc4a6af5, 0xc4a6af6};
 // The ten types Shutdown removes (the original also removes 0xc4a6af3, which Init does not add: kept quirk).
-constexpr std::uint32_t kTerrainShutdownMessageTypes[10] = {0x26d31ec1, 0xa6b79602, 0x470bd214, 0x6716a4e6,
+constexpr std::uint32_t kTerrainShutdownMessageTypes[11] = {0x26d31ec1, 0xa6b79602, 0x470bd214, 0x6716a4e6,
                                                             0xc4a6af0, 0xc4a6af1, 0xc4a6af2, 0xc4a6af3,
-                                                            0xc4a6af4, 0xc4a6af5};
+                                                            0xc4a6af4, 0xc4a6af5, 0xc4a6af6};   // Windows 0x007435c0
 // The seven scripting commands (name strings from the .rodata the registration in Init walks).
 struct TerrainScriptCommand {
     std::uint32_t id;
@@ -741,6 +741,8 @@ public:
     static void AddTemperatureAndMoistureToSurfaceCoverEntry(const cRZString& key, const cRZString& value,
                                                              void* terrainType);
     static void AddToTerrainTypeTextureList(std::int32_t terrainType, std::uint32_t textureId);   // 0x10073159e
+    // sSurfaceCoverMap[terrainType][temperature][moisture] (tests read it to verify the ini parse).
+    static std::uint32_t SurfaceCoverMapEntry(std::uint32_t terrainType, std::uint32_t temperature, std::uint32_t moisture);
     static void DetermineTextureFamilyMembersForGridCells();         // 0x100737430
     // The per-texture tuning map (sSurfaceCoverTextures). Tests read it to verify the exemplar parse.
     static std::map<std::uint32_t, TerrainSurfaceCoverInfo>& SurfaceCoverTextures();

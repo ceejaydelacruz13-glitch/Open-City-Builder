@@ -992,15 +992,15 @@ void cSTETerrain::AddToTerrainTypeTextureList(std::int32_t terrainType, std::uin
 
 void cSTETerrain::AddTemperatureAndMoistureToSurfaceCoverEntry(const cRZString& key, const cRZString& value,
                                                                void* terrainTypePointer) {
-    // 0x100731418: the key is the temperature row (0..31); the value is up to 15 comma-separated texture ids for the moisture
-    // columns 0..14 (cRZString::SplitToken on ','; the first token lands on the map base, 0x100b714b0). The context selects the
-    // terrain type.
+    // Windows 0x0074d5a0 (Mac 0x100731418): the key is the temperature row (0..31); the value is up to 16 comma-separated
+    // texture ids for the moisture columns 0..15 (cRZString::SplitToken on ','; the Mac build stops at 15). The context
+    // selects the terrain type.
     const std::uint32_t temperature = ParseTerrainUint(key.ToChar()) & 0xfffffff;
     const std::uint32_t terrainType =
         static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(terrainTypePointer)) & 0x7fffff;
     std::array<std::uint32_t, 512>& table = SurfaceCoverMapSlot()[terrainType < 4 ? terrainType : 0];
     const char* cursor = value.ToChar();
-    for (std::uint32_t token = 0; token < 15; ++token) {
+    for (std::uint32_t token = 0; token < 16; ++token) {
         while (*cursor == ' ' || *cursor == '\t') ++cursor;
         char text[64];
         std::size_t length = 0;
@@ -1012,6 +1012,10 @@ void cSTETerrain::AddTemperatureAndMoistureToSurfaceCoverEntry(const cRZString& 
         table[(temperature & 31) * 16 + token] = textureId;
         AddToTerrainTypeTextureList(static_cast<std::int32_t>(terrainType), textureId);
     }
+}
+
+std::uint32_t cSTETerrain::SurfaceCoverMapEntry(std::uint32_t terrainType, std::uint32_t temperature, std::uint32_t moisture) {
+    return SurfaceCoverMapSlot()[terrainType & 3][(temperature & 31) * 16 + (moisture & 15)];
 }
 
 void cSTETerrain::DetermineTextureFamilyMembersForGridCells() {
@@ -1319,7 +1323,7 @@ bool cSTETerrain::Shutdown() {
             simulator_->Release();
             simulator_ = nullptr;
         }
-        // (sic) Shutdown removes 0xc4a6af3, which Init does not add, and leaves 0xc4a6af6 subscribed.
+        // (sic) Shutdown removes 0xc4a6af3, which Init does not add; Windows 0x007435c0 also removes 0xc4a6af6.
         for (std::uint32_t type : kTerrainShutdownMessageTypes) host->RemoveTerrainNotification(this, type);
         if (cIGZCommandServer* commands = host->CommandServer()) {
             for (const TerrainScriptCommand& command : kTerrainScriptCommands) commands->UnregisterCommand(command.id);
