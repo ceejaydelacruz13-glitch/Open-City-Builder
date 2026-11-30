@@ -120,7 +120,7 @@ int main() {
     CHECK(s->GZOnKeyDown(0x28, 0) && s->GetValue() == 0);
     CHECK(s->GZOnKeyDown(0x23, 0) && s->GetValue() == 10);
     const size_t before = parent->got.size();
-    CHECK(!s->GZOnKeyDown(0x41, 2) && parent->got.size() == before + 1 && parent->got.back().type == 5 &&
+    CHECK(s->GZOnKeyDown(0x41, 2) /* the parent handled it: its answer (Windows 0x009c47d2) */ && parent->got.size() == before + 1 && parent->got.back().type == 5 &&
           parent->got.back().param1 == 0x41 && parent->got.back().param2 == 2);
     CHECK(!s->GZOnKeyUp(0x41, 2) && parent->got.back().type == 6);
 

@@ -242,7 +242,7 @@ public:
     virtual bool GZOnMouseExit(cIGZWin* to) = 0;                                         // [142]
     virtual bool GZOnCommand(std::uint32_t command, std::uint64_t param) = 0;            // [143]
     virtual bool SendMsg(cIGZWin* target, cGZMessage& message) = 0;                      // [144]
-    virtual void SendMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) = 0;   // [145]
+    virtual bool SendMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) = 0;   // [145] the target's answer
     virtual bool PostMsg(cIGZWin* target, cGZMessage& message) = 0;                      // [146]
     virtual void PostMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) = 0;   // [147]
     // [148],[149] destructors

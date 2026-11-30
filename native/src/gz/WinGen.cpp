@@ -500,17 +500,14 @@ bool cGZWinGen::GZOnKeyDown(std::uint32_t key, std::uint32_t modifiers) {   // 0
         kill_self(0x42b7c353);
         return true;
     }
-    if (!GetWinGenFlag(kGenDialog)) {
-        SendMsg(notify_, kGZMsgKeyDown, key, modifiers, 0);
-        return true;
-    }
+    // Windows 0x00999832: the notify target's answer, so a key nobody handles keeps travelling
+    if (!GetWinGenFlag(kGenDialog)) return SendMsg(notify_, kGZMsgKeyDown, key, modifiers, 0);
     return false;
 }
 
 bool cGZWinGen::GZOnKeyUp(std::uint32_t key, std::uint32_t modifiers) {   // 0x10024f260
     if (GetWinGenFlag(kGenDialog)) return false;
-    SendMsg(notify_, kGZMsgKeyUp, key, modifiers, 0);
-    return true;
+    return SendMsg(notify_, kGZMsgKeyUp, key, modifiers, 0);   // Windows 0x00999004
 }
 
 int cGZWinGen::calc_size_mode(int x, int y) {   // 0x10024f314

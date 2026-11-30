@@ -238,6 +238,10 @@ int main() {
     CHECK(mgr.dialogs.size() == 1 && mgr.dialogs[0].code == 0xf && mgr.dialogs[0].result == 0x42b7c353);
     CHECK(!gen->GZOnKeyUp(0x41, 0));
     gen->SetWinGenFlag(0x1000, false);
+    // a plain window forwards other keys and answers what its notify target answered (Windows 0x00999832 / 0x00999004):
+    // with no target nobody handled the key, so it keeps travelling
+    CHECK(!gen->GZOnKeyDown(0x41, 0));
+    CHECK(!gen->GZOnKeyUp(0x41, 0));
 
     // Window procedure: it gets the creation message and can veto Init's success.
     Proc proc;

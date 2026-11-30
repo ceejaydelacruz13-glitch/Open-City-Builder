@@ -253,7 +253,7 @@ public:
     bool GZOnMouseExit(cIGZWin*) override { return false; }
     bool GZOnCommand(std::uint32_t, std::uint64_t) override { return false; }
     bool SendMsg(cIGZWin* target, cGZMessage& message) override;
-    void SendMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) override;
+    bool SendMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) override;
     bool PostMsg(cIGZWin* target, cGZMessage& message) override;
     void PostMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) override;
     bool is_point_transparent(int x, int y) const override;

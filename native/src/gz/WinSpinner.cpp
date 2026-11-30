@@ -335,7 +335,7 @@ bool cGZWinSpinner::GZOnKeyDown(std::uint32_t key, std::uint32_t modifiers) {   
         case kKeyHome: SetValue(min_); return true;
         case kKeyUp: SetValue(step_ + value_); return true;
         case kKeyDown: SetValue(value_ - step_); return true;
-        default: SendMsg(notify_, kMsgKeyDown, key, modifiers, 0); return false;
+        default: return SendMsg(notify_, kMsgKeyDown, key, modifiers, 0);   // Windows 0x009c47d2: the target's answer
     }
 }
 

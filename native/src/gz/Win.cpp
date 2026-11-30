@@ -607,10 +607,11 @@ bool cGZWin::SendMsg(cIGZWin* target, cGZMessage& message) {
     return mgr_->IsWindowValid(target) ? target->DoMessage(message) : false;
 }
 
-void cGZWin::SendMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) {
+// Windows: callers use the answer (cGZWinGen::GZOnKeyDown 0x00999832 returns it).
+bool cGZWin::SendMsg(cIGZWin* target, std::uint32_t type, std::uint64_t p1, std::uint64_t p2, std::uint64_t p3) {
     cGZMessage m;
     m.type = type; m.param1 = p1; m.param2 = p2; m.param3 = p3;
-    SendMsg(target, m);
+    return SendMsg(target, m);
 }
 
 bool cGZWin::PostMsg(cIGZWin* target, cGZMessage& message) {
