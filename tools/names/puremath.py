@@ -74,8 +74,9 @@ def classify(body):
             ma = re.match(r'0x([0-9a-f]+)$', e)
             if ma:
                 v = int(ma.group(1), 16)
-                if not (RDATA[0] <= v < RDATA[1]) or m.group(0) in dst:
-                    return None
+                fpu_read = op.startswith('F') and op not in ('FST', 'FSTP', 'FIST', 'FISTP', 'FNSTSW', 'FNSTCW', 'FSTCW', 'FBSTP')
+                if not (RDATA[0] <= v < RDATA[1]) or (m.group(0) in dst and not fpu_read):
+                    return None   # a store to a global (one-operand FPU arithmetic reads its operand)
                 continue
             if base and ptr.get(base.group(1)):
                 if ptr[base.group(1)] == 'this':

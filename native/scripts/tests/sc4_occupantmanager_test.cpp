@@ -1,4 +1,6 @@
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 #include "rz/PortMemoryStreams.h"
 #include "sc4/OccupantManager.h"
@@ -29,6 +31,39 @@ int main() {
     CHECK(m->Init());
     CHECK(!m->SetCitySize(2048, 2048));
     int cx, cz;
+    {   // every conversion against the Windows build's answers (sc4_occupantmanager_windows.inc)
+        struct Case { int fn; std::uint32_t a, b, outA, outB; };
+        static const Case kCases[] = {
+#include "sc4_occupantmanager_windows.inc"
+        };
+        int mismatches = 0;
+        for (const Case& c : kCases) {
+            std::int32_t ia, ib, oa = 0, ob = 0;
+            float fa, fb, ga = 0.0f, gb = 0.0f;
+            std::memcpy(&ia, &c.a, 4); std::memcpy(&ib, &c.b, 4);
+            std::memcpy(&fa, &c.a, 4); std::memcpy(&fb, &c.b, 4);
+            switch (c.fn) {
+                case 0: m->WorldCellToOccupantManagerCell(ia, ib, oa, ob); break;
+                case 1: m->OccupantManagerCellToWorldCell(ia, ib, oa, ob); break;
+                case 2: m->WorldCellToStandardCityCell(ia, ib, oa, ob); break;
+                case 3: m->StandardCityCellToWorldCell(ia, ib, oa, ob); break;
+                case 4: m->WorldCellToPosition(ia, ib, ga, gb); break;
+                case 5: m->OccupantManagerCellToPosition(ia, ib, ga, gb); break;
+                case 6: m->StandardCityCellToPosition(ia, ib, ga, gb); break;
+                case 7: m->PositionToWorldCell(fa, fb, oa, ob); break;
+                case 8: m->PositionToOccupantManagerCell(fa, fb, oa, ob); break;
+                case 9: m->PositionToStandardCityCell(fa, fb, oa, ob); break;
+            }
+            std::uint32_t ra, rb;
+            if (c.fn >= 4 && c.fn <= 6) { std::memcpy(&ra, &ga, 4); std::memcpy(&rb, &gb, 4); }
+            else { std::memcpy(&ra, &oa, 4); std::memcpy(&rb, &ob, 4); }
+            if (ra != c.outA || rb != c.outB) {
+                if (++mismatches <= 8)
+                    std::printf("fn %d in %08x %08x: port %08x %08x, Windows %08x %08x\n", c.fn, c.a, c.b, ra, rb, c.outA, c.outB);
+            }
+        }
+        CHECK(mismatches == 0);
+    }
     m->PositionToWorldCell(0, 0, cx, cz);
     CHECK(cx == 64 && cz == 64);
     m->PositionToStandardCityCell(33.0f, 16.0f, cx, cz);
