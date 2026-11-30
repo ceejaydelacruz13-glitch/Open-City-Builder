@@ -180,13 +180,14 @@ void cSC4WinAdviceList::RebuildHTML(bool force) {   // @ 0x1005c82a0
         html.AppendString(title);
         if (!entry.noLink) html.Strcat("</A>");
         html.AppendString(column);
+        // Windows 0x00793810: the right-hand text shows for every entry; only its link depends on noLink
         if (!entry.noLink) {
             cRZString piece;
             piece.Sprintf("<A HREF=\"sc4://action/toggle?item=%d\"><SPAN STYLE=\"text-decoration: none\">", index);
             html.AppendString(piece);
-            html.AppendString(entry.d);
-            html.Strcat("</SPAN></A>");
         }
+        html.AppendString(entry.d);
+        if (!entry.noLink) html.Strcat("</SPAN></A>");
         if (entry.enabled) {
             html.Strcat("<BR>");
             html.AppendString(entry.c);

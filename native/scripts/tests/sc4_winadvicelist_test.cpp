@@ -369,10 +369,11 @@ int main() {
         list->SetbgImage(0);
         list->AddEntry(plain, b, c, d, true, &advice2, e, true, 0);
         list->RebuildHTML(false);
-        // noLink drops the title anchors and the toggle cell, but the close cell is still written
+        // noLink drops the title and toggle anchors; the toggle text and the close cell are still written
+        // (Windows 0x00793810)
         const std::string expectedPlain =
             "<HTML><HEAD></HEAD><BODY BGCOLOR=\"#dee8e3\"><FONT FACE=\"Arta\" SIZE=3><TABLE BORDER=0>"
-            "<TR><TD WIDTH=\"18\">PlainTitle</TD><TD WIDTH=\"139\"><BR>DetailA"
+            "<TR><TD WIDTH=\"18\">PlainTitle</TD><TD WIDTH=\"139\">ToggleA<BR>DetailA"
             "</TD><TD WIDTH=\"18\"><A NAME=\"item0\" HREF=\"sc4://action/close?item=0\">CloseA</A></TD></TR>"
             "</TABLE></FONT></BODY></HTML>";
         if (host.html.document != expectedPlain) {
