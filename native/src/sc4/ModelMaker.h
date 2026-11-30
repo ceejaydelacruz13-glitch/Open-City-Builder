@@ -78,8 +78,9 @@
 //    transform change counter and sets flag 0x100 on every instance (0x10030e218).
 //  * ChangeModels returns false when the occupant has no placeable object, and uses layer 3 for a zero layer
 //    argument (0x100310ea8).
-//  * CommitDeferredOccupantOperations merges a "created" + "destroyed" pair and a "changed" + "shown" pair in
-//    place, and a "destroyed" record cancels an earlier "created" record (0x100311bc2).
+//  * CommitDeferredOccupantOperations first coalesces the queue in place (Windows 0x00494b30): a "destroyed" record blanks
+//    every earlier record of its occupant back to a "created" one (which cancels both), and a "changed" record goes when an
+//    earlier "inserted" record of the occupant exists.
 //  * DoTerrainHidingForOccupantCells would read `local_38` uninitialised when the terrain-hiding filter accepts an
 //    occupant whose QueryInterface fails; the port keeps the "no foundation" answer (0x1003115f2).
 //  * DetermineLoadRadiusAroundVisibleArea rounds with (int)(v - 0.5 + 12582912) - 12582912 and clamps to
@@ -439,6 +440,9 @@ public:
     // a lit building's lot).
     bool IsOccupantLit(cISC4Occupant* occupant);
     void CommitDeferredOccupantOperations();                             // 0x100311bc2
+    void CoalesceDeferredOccupantOperations();                           // its two in-place passes (tests call them alone)
+    void PushDeferredForTest(cISC4Occupant* occupant, DeferredOccupantOperation::OperationType type) { PushDeferred(occupant, type); }
+    void ClearDeferredForTest() { deferred_.clear(); }
     bool OccupantFilterIterationFunction(cISC4Occupant* occupant);       // 0x100311ee4
     bool DoTerrainHidingForCells(const SC4RectT<int>& rect, bool hide);  // 0x10031200e
     void RemoveModelsInappropriateForRotation(int rotation);             // 0x1003127ec
