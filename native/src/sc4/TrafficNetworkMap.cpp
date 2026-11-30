@@ -1303,7 +1303,7 @@ void cSC4TrafficNetworkMap::TickIntersections(float milliseconds) {
         }
         if (SafeGetTileInfoAtCell(cursorX_, cursorZ_)) ++visited;
         ++guard;
-    } while (guard < 0x3f && visited < 4);
+    } while (guard <= 0x3f && visited < 4);   // Windows 0x004b2f70: up to 64 cells a tick
 }
 
 // 0x10029baaa (i386 0x001ed25c). The stoplight intersections joined to this one (a walk over the four neighbour edges, through
