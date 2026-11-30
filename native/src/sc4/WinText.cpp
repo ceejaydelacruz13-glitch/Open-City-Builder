@@ -61,23 +61,18 @@ bool cSC4WinText::GZPaint() {   // @ 0x1005c333c
             const int lineCount = lineHeight > 0 ? (area_.bottom - area_.top) / lineHeight : 0;
             const int wrapWidth = (area_.right - area_.left) - gutterX_ * 2;
             std::vector<cTextLine> lines;
-            bool cut = false;   // rbp-0x38: the last line does not hold the rest of the text
-            if (lineCount >= 1) {
-                const char* cursor = caption_.Data();
-                const char* end = cursor + caption_.Strlen();
-                int left = lineCount;
-                while (true) {
-                    const std::uint32_t available = static_cast<std::uint32_t>(end - cursor);
-                    const std::uint32_t fit = font_->WordsToFitInWidth(cursor, available, wrapWidth, nullptr, 2);
-                    cut = true;
-                    if (fit == 0) break;
-                    lines.push_back(cTextLine{cursor, fit, 0});
-                    if ((left == 1 && fit < available) || left < 2) break;
-                    cut = false;
-                    cursor += fit;
-                    --left;
-                    if (cursor == end) break;
-                }
+            // Windows 0x007be7a0: the text is cut only when nothing fits, or when the last line the area holds leaves
+            // text over; text that fills the last line exactly is drawn whole.
+            bool cut = false;
+            const char* cursor = caption_.Data();
+            const char* end = cursor + caption_.Strlen();
+            for (int left = lineCount; cursor != end && left >= 1; --left) {
+                const std::uint32_t available = static_cast<std::uint32_t>(end - cursor);
+                const std::uint32_t fit = font_->WordsToFitInWidth(cursor, available, wrapWidth, nullptr, 2);
+                if (fit == 0) { cut = true; break; }
+                lines.push_back(cTextLine{cursor, fit, 0});
+                if (fit < available && left == 1) { cut = true; break; }
+                cursor += fit;
             }
 
             // Vertical slack from the window area, the box itself from the draw area (quirk, see the header).

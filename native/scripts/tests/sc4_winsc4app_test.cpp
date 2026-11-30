@@ -395,6 +395,15 @@ void RunTextWindowTests() {
         CHECK(font.draws[1].box == (cRZRect{2, 12, 98, 22}));
     }
 
+    // ---- text that fills the last line exactly is not cut (Windows 0x007be7a0): two lines of five, no ellipsis
+    window->SetCaption(cRZString("abcdefghij"));
+    font.draws.clear();
+    font.charFits = 0;
+    CHECK(window->GZPaint());
+    CHECK(font.draws.size() == 2 && font.charFits == 0);
+    if (font.draws.size() == 2) CHECK(font.draws[1].text == "fghij");
+    window->SetCaption(cRZString("abcdefghijklmno"));
+
     // ---- no room for the ellipsis: the cut line is not drawn at all (0x1005c3817)
     font.textWidthValue = 200;
     font.draws.clear();
