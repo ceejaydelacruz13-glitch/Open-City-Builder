@@ -3629,11 +3629,11 @@ bool cSC4View3DWin::DoMessage(cIGZMessage2* message) {
         UpdateAlertBorder();
     };
     switch (type) {
-        case 0xca1b1e64u:                                               // the disaster ended: the disaster menu closes
+        case 0xca1b1e64u:                                               // a disaster began: the disaster menu closes
             if (secondaryMenuState_ == 0x49923239u) CloseSecondaryMenu();
             alertButton();
             return true;
-        case 0xaa1b2002u: alertButton(); return true;               // a disaster began
+        case 0xaa1b2002u: alertButton(); return true;               // the disaster ended (Windows 0x007f53c0)
         case 0x06cdb65bu: if (renderer_) renderer_->ForceFullRedraw(); return true;   // renderer vslot 0xa0
         case 0x0772fad4u: case 0x08dac3e7u: case 0x08dac3e8u: UpdateBudget(); return true;
         case 0x0ab99380u: UpdateCityName(); return true;
