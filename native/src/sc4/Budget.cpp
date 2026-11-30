@@ -417,8 +417,8 @@ void cSC4DepartmentBudget::RecalculateAllLineItemCurrentExpenses() {
         float percent = (static_cast<float>(currentSum) * 100.0f) / static_cast<float>(idealSum);
         if (std::fabs(percent - fundingPercentage_ * 100.0f) > 0.5f &&
             static_cast<float>(counted) + 2.0f <
-                std::fabs(static_cast<float>(currentSum) +
-                          ((fundingPercentage_ * 100.0f) / -100.0f) * static_cast<float>(idealSum))) {
+                std::fabs(static_cast<float>(currentSum) -   // Windows 0x006abb50: minus ((percent * 100) * 0.01f) * ideal
+                          ((fundingPercentage_ * 100.0f) * 0.01f) * static_cast<float>(idealSum))) {
             float clamped = percent >= 0.0f ? percent : 0.0f;
             const float limit = maxAllowedFundingPercentage_ * 100.0f;
             if (clamped > limit) clamped = limit;

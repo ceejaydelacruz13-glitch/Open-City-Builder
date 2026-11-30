@@ -281,7 +281,20 @@ struct BudgetEnvironment final : sc4::IBudgetSimEnvironment {
         SL::spMS2->MessagePost(message, false);
         message->Release();
     }
-    void NotifyLocalFundingChanged(sc4::cISCPropertyHolder*) override {}   // no funded object answers 0x26bb767e natively yet
+    // Windows 0x006ab940 (cSC4DepartmentBudget::SetLocalFundingPercent): a funded object that is an occupant (interface
+    // 0x26bb767e) goes out as the payload of message 0x6a5fd3fd; the animation coordinator re-evaluates its lot's cells.
+    void NotifyLocalFundingChanged(sc4::cISCPropertyHolder* holder) override {
+        void* occupant = nullptr;
+        if (!holder || !SL::spMS2 || !holder->QueryInterface(0x26bb767e, &occupant) || !occupant) return;
+        auto* unknown = static_cast<cIGZUnknown*>(occupant);
+        auto* message = new cRZMessage2Standard();
+        message->AddRef();
+        message->SetType(sc4::kBudgetMessageLocalFundingChanged);
+        message->SetIGZUnknown(unknown);
+        SL::spMS2->MessagePost(message, false);
+        message->Release();
+        unknown->Release();
+    }
     std::string LoadLocalizedString(std::uint32_t group, std::uint32_t instance) override {
         cRZString text;
         return native::LoadLocalizedString(group, instance, text) ? std::string(text.ToChar()) : std::string();
