@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "gz/GZCOMDirector.h"
+#include "gz/GimexReaderWriter.h"
 #include "gz/RZServices.h"
 #include "rz/cRZFile.h"
 
@@ -445,6 +446,7 @@ bool cGZGimexFactory::SerialRead(cIGZPersistResource& resource, cIGZPersistDBSer
     if (!bufferOf) return false;
     buffer = bufferOf(resource);
     if (!buffer) return false;
+    // kFormatBuffer = find the module from the data (Windows 0x0090b31e passes its library's code for that, 0x32)
     bool result = LoadFromSerialRecord(&record, kFormatBuffer, buffer, colorTypeOf ? colorTypeOf(resource) : 0);
     buffer->Release();
     return result;
@@ -454,7 +456,8 @@ bool cGZGimexFactory::SerialWrite(cIGZPersistResource& resource, cIGZPersistDBSe
     if (resource.GetType() != kGZResourceTypeBuffer || !bufferOf) return false;
     cIGZBuffer* buffer = bufferOf(resource);
     if (!buffer) return false;
-    bool result = SaveToSerialRecord(&record, 3, buffer, 100);
+    // Windows 0x0090b378 names its library's PNG module (4) outright: the buffer resource type is the PNG record type.
+    bool result = SaveToSerialRecord(&record, kGimexModulePng, buffer, 100);
     buffer->Release();
     return result;
 }

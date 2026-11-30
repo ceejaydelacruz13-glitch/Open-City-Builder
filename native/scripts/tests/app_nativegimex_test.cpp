@@ -14,6 +14,7 @@
 #include "gz/GimexFactory.h"
 #include "gz/GimexReaderWriter.h"
 #include "rz/COMDirectors.h"
+#include "rz/cRZFile.h"
 #include "rz/cRZString.h"
 
 namespace gz { void RegisterDirectorMaker(const char*, DirectorMaker) {} }   // the test makes its readers itself
@@ -65,6 +66,27 @@ int main() {
     cGZBuffer* back = Make(1, 1, 9, 32);
     CHECK(factory.LoadFromFile(png, back, 9));
     CHECK(back->Width() == 5 && back->Height() == 3);
+    {
+        // A module named outright (what cGZGimexFactory::SerialWrite does for a record, which has no file name):
+        // kGimexModulePng writes a PNG whatever the file is called; a number the library has no module for fails.
+        const std::string plain = base + "_module.dat";
+        auto* file = new cRZFile(cRZString(plain.c_str()));
+        file->AddRef();
+        CHECK(file->Open(2, 1, 1));
+        CHECK(factory.SaveToFile(static_cast<cIGZFile*>(file), kGimexModulePng, source, 100));
+        file->Close();
+        unsigned char head[8] = {};
+        if (FILE* f = std::fopen(plain.c_str(), "rb")) {
+            CHECK(std::fread(head, 1, 8, f) == 8);
+            std::fclose(f);
+        }
+        CHECK(png_sig_cmp(head, 0, 8) == 0);
+        CHECK(file->Open(2, 1, 1));
+        CHECK(!factory.SaveToFile(static_cast<cIGZFile*>(file), 4, source, 100));
+        file->Close();
+        file->Release();
+        std::remove(plain.c_str());
+    }
     bool same = true;
     for (int y = 0; y < 3; ++y)
         for (int x = 0; x < 5; ++x) same = same && Pixel32(back, x, y) == Pixel32(source, x, y);

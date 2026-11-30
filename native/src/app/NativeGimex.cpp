@@ -26,7 +26,7 @@
 namespace native {
 namespace {
 
-enum Module : int { kNone = 0, kPng = 1, kBmp = 2 };
+enum Module : int { kNone = 0, kPng = kGimexModulePng, kBmp = kGimexModuleBmp };
 
 bool ReadAll(cIGZFile* file, std::vector<std::uint8_t>& out) {
     if (!file || !file->IsOpen()) return false;
