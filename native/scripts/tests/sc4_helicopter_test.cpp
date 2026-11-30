@@ -503,7 +503,7 @@ int main() {
         // Both collections receive exactly one registered effect; group 0x4307 selects the "mheli..." points.
         CHECK(reg.size() == 2);
         if (reg.size() == 2) {
-            CHECK(reg[0] == "fx_00_rotor" && reg[1] == "mhelibladetsill");
+            CHECK(reg[0] == "fx_00_rotor" && reg[1] == "mhelibladestill");
         }
         const std::vector<std::string>& spin = f.heliHost.effectsB.regEffects;
         CHECK(spin.size() == 2);

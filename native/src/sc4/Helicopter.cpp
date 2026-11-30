@@ -404,10 +404,10 @@ bool cSC4Helicopter::Init() {
         rotorStill_->SetModel(model);
         rotorSpin_->SetModel(model);
         if (!IsOccupantGroup(kHelicopterGroupSpinning)) {
-            rotorStill_->AddRegEffect(cRZString("fx_00_rotor"), cRZString("helibladetsill"));
+            rotorStill_->AddRegEffect(cRZString("fx_00_rotor"), cRZString("helibladestill"));
             rotorSpin_->AddRegEffect(cRZString("fx_00_rotor"), cRZString("heliblade"));
         } else {
-            rotorStill_->AddRegEffect(cRZString("fx_00_rotor"), cRZString("mhelibladetsill"));
+            rotorStill_->AddRegEffect(cRZString("fx_00_rotor"), cRZString("mhelibladestill"));
             rotorSpin_->AddRegEffect(cRZString("fx_00_rotor"), cRZString("mheliblade"));
         }
         rotorStill_->Update();

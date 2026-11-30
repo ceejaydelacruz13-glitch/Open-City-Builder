@@ -36,10 +36,10 @@
 //  * Init looks the skywriting-style registration point "fx_00_helipad" up through the first model's reg-point map and
 //    subtracts it rotated by the model heading from the spawn position; the reg point is only used on the first Init
 //    after a fresh construction (+0x30d false).
-//  * Init's rotor registered-effect points are the literal, misspelled model points "helibladetsill"/"heliblade" (and
-//    "mhelibladetsill"/"mheliblade" for occupant group 0x4307) — the binary really contains the "ts" transposition.
+//  * Init's rotor registered-effect points are "helibladestill"/"heliblade" (and "mhelibladestill"/"mheliblade" for
+//    occupant group 0x4307), as the Windows exe spells them (0x0053a410; the Mac build has a "ts" transposition).
 //  * PlaceSelf draws its random spawn from the *middle* of the city (0.5..0.75 of cellCount*cellSize) and then computes
-//    a heading with GetNewDirection that it throws away (only the position is stored).
+//    a heading with GetNewDirection (Windows vslot 0x20c) that it throws away (only the position is stored).
 //  * PhysicsInit truncates the spawn x/z to int16 before storing the "last position" (+0x14/+0x18).
 //  * PhysicsInit only initialises two of the ten rotors' rotations up front (the rest keep their constructor identity)
 //    and leaves rotor +0xc8's position unset.
