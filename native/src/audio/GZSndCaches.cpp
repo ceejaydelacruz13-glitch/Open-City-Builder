@@ -195,7 +195,15 @@ bool cGZSndInstanceCache::HasInstance(std::uint32_t object, std::uint32_t) {
     return list != nullptr && !list->empty();
 }
 
-bool cGZSndInstanceCache::RemoveAllInstances(std::uint32_t) { return true; }
+// Windows 0x0096a6f5: every object's list loses its first entry equal to `instance`.
+bool cGZSndInstanceCache::RemoveAllInstances(std::uint32_t instance) {
+    for (auto& entry : objects_) {
+        std::list<std::uint32_t>& ids = *entry.second;
+        const auto found = std::find(ids.begin(), ids.end(), instance);
+        if (found != ids.end()) ids.erase(found);
+    }
+    return true;
+}
 
 bool cGZSndInstanceCache::FindFirstObjectFromInstance(std::uint32_t instance, std::uint32_t& object) {
     for (auto& entry : objects_) {

@@ -236,7 +236,8 @@ void TestCaches() {
     assert(ic->RemoveInstance(1, 200));                        // removes the FIRST instance (100)
     assert(ic->GetObjectInstanceIdList(1)->front() == 200);
     assert(!ic->RemoveInstance(9, 1));
-    assert(ic->RemoveAllInstances(200) && ic->GetObjectInstanceIdList(1)->size() == 1);
+    assert(ic->RemoveAllInstances(200) && ic->GetObjectInstanceIdList(1)->empty());   // Windows 0x0096a6f5: every object drops it
+    assert(ic->GetObjectInstanceIdList(2)->size() == 1);                                // other ids stay
     assert(ic->RemoveObject(1) && !ic->HasObject(1) && ic->GetObjectInstanceIdList(1) == nullptr);
     assert(ic->QueryInterface(0x3df613a1, &p) && !ic->QueryInterface(3, &p));
     ic->Release();

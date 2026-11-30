@@ -9,7 +9,7 @@
 //
 // Instance cache quirks preserved: HasInstance(object, instance) is true for any object that has
 // at least one instance; RemoveInstance removes the object's FIRST instance whatever its id;
-// RemoveAllInstances is a no-op that always succeeds.
+// RemoveAllInstances drops the instance from every object (Windows 0x0096a6f5; the Mac build's was a no-op).
 #pragma once
 #include <cstdint>
 #include <list>
