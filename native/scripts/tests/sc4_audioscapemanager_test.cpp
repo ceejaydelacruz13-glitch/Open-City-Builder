@@ -471,16 +471,17 @@ void TestInstances() {
     }
     CHECK(sawStale && sawNinetySeven);
 
-    // Removing one instance of the 97.5 group (the original 100 one) recomputes it to (95).
+    // Removing one instance of the 97.5 group (the original 100 one) recomputes it as the remaining sum over the count
+    // before the removal (Windows 0x004f55a0): 95 / 2 = 47.5.
     CHECK(manager->RemoveInstance(1, 3));
     count = 8;
     CHECK(manager->GetGroupPositions(1, out, count, total));
     CHECK(count == 2 && total == 2);
-    bool sawNinetyFive = false;
+    bool sawHalf = false;
     for (int i = 0; i < count; ++i) {
-        sawNinetyFive = sawNinetyFive || NearVec(out[i], cS3DVector3{95, 0, 0});
+        sawHalf = sawHalf || NearVec(out[i], cS3DVector3{47.5f, 0, 0});
     }
-    CHECK(sawNinetyFive);
+    CHECK(sawHalf);
     // Removing the last instance of a group deletes the group.
     CHECK(manager->RemoveInstance(1, 1));
     CHECK(manager->RemoveInstance(1, 2));
@@ -723,11 +724,12 @@ void TestNestedTypes() {
     group.CenterAddPosition(cS3DVector3{2, 4, 6});
     group.CenterAddPosition(cS3DVector3{4, 8, 10});
     CHECK(group.count == 2 && NearVec(group.center, cS3DVector3{3, 6, 8}));
+    // Windows 0x004f55a0 divides the remaining sum by the count before the decrement
     group.CenterRemovePosition(cS3DVector3{2, 4, 6});
-    CHECK(group.count == 1 && NearVec(group.center, cS3DVector3{4, 8, 10}));
+    CHECK(group.count == 1 && NearVec(group.center, cS3DVector3{2, 4, 5}));
     group.CenterRemovePosition(cS3DVector3{4, 8, 10});
     CHECK(group.count == 0);
-    CHECK(std::isnan(group.center.x));   // 1.0f / 0 * 0 quirk: removing the last position leaves NaN
+    CHECK(group.center.x == 0.0f && group.center.y == 0.0f && group.center.z == 0.0f);   // no NaN when the last one leaves
 
     CHECK(group.SetVolume(1, 500) == 0);   // returns lastStartVolume, not the value just stored
     CHECK(group.volume[1] == 500);

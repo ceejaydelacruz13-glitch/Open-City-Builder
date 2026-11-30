@@ -106,10 +106,10 @@ void cSC4AudioScapeManager::tGroup::CenterRemovePosition(const cS3DVector3& posi
     sum.x -= position.x;
     sum.y -= position.y;
     sum.z -= position.z;
-    --count;
-    // The original divides by the *decremented* count, so removing the last position multiplies a zero sum by
-    // infinity: the centre becomes NaN. Kept as-is (ClearLayer uses RemoveAllInstances instead).
+    // Windows 0x004f55a0: 1 over the count BEFORE the decrement (the Mac build divided by the decremented count and made
+    // the centre NaN when the last position left).
     const float scale = 1.0f / static_cast<float>(count);
+    --count;
     center.x = sum.x * scale;
     center.y = sum.y * scale;
     center.z = sum.z * scale;
