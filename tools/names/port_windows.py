@@ -56,7 +56,7 @@ for line in open(MAP, encoding='utf-8', errors='replace'):
     win, full, method, mac = cols[0], cols[1], cols[2], cols[3]
     head, _, rest = full.partition('(')
     params = rest.rsplit(')', 1)[0] if rest else ''
-    entry = (win.zfill(8), method, mac.zfill(8), argc(params))
+    entry = (win.zfill(8), method, mac.zfill(8), argc(params), params)
     by_name[plain(head)].append(entry)
     by_mac[mac.zfill(8).lower()] = entry
 
@@ -89,23 +89,24 @@ for dirpath, _, files in os.walk(SRC):
             for a in macs:
                 e = by_mac.get(a.zfill(8).lower())
                 if e:
-                    win, method, mac, _ = e
+                    win, method, mac, _, _ = e
                     how = 'addr'
                     break
+            mparams = None
             if how == 'none':
                 cands = by_name.get(name, [])
                 if len(cands) == 1:
-                    win, method, mac, _ = cands[0]
+                    win, method, mac, _, mparams = cands[0]
                     how = 'name'
                 elif cands:
                     same = [c for c in cands if c[3] == argc(params)]
                     if len(same) == 1:
-                        win, method, mac, _ = same[0]
+                        win, method, mac, _, mparams = same[0]
                         how = 'argc'
                     else:
                         how = 'ambiguous'
             rel = os.path.relpath(path, ROOT)
-            rows.append((rel, i + 1, name, win, method, mac or (macs[0].zfill(8) if macs else ''), how))
+            rows.append((rel, i + 1, name, win, method, mac or (macs[0].zfill(8) if macs else ''), how, (params, mparams)))
 
 # In-class definitions in headers (phase 6h step 1): the enclosing class from a brace stack, the function by a line in
 # its body that names it and opens its body ("int GetX() const { ... }"). Joined by Class::name like the rest.
@@ -150,17 +151,18 @@ for dirpath, _, files in os.walk(SRC):
                 win = method = mac = ''
                 how = 'none'
                 cands = by_name.get(name, [])
+                mparams = None
                 if len(cands) == 1:
-                    win, method, mac, _ = cands[0]
+                    win, method, mac, _, mparams = cands[0]
                     how = 'name'
                 elif cands:
                     same = [c for c in cands if c[3] == argc(fm.group(2))]
                     if len(same) == 1:
-                        win, method, mac, _ = same[0]
+                        win, method, mac, _, mparams = same[0]
                         how = 'argc'
                     else:
                         how = 'ambiguous'
-                rows.append((os.path.relpath(path, ROOT), i + 1, name, win, method, mac, how))
+                rows.append((os.path.relpath(path, ROOT), i + 1, name, win, method, mac, how, (fm.group(2), mparams)))
             for ch in code:
                 if ch == '{':
                     depth += 1
@@ -173,10 +175,76 @@ for dirpath, _, files in os.walk(SRC):
             if code.strip().endswith(';'):
                 pending = None
 
+
+
+# re/names/port-aliases.tsv (file, port name, windows, why): a port function under another name than the map's (a renamed
+# or split-off function), paired by tools/names/pair_consts.py; it joins rows the name join left without an address.
+ALIASES = os.path.join(ROOT, 're', 'names', 'port-aliases.tsv')
+if os.path.exists(ALIASES):
+    alias = {}
+    for line in open(ALIASES, encoding='utf-8'):
+        c = line.rstrip('\n').split('\t')
+        if len(c) >= 3 and not line.startswith('#'):
+            alias[(c[0], c[1])] = c[2].zfill(8)
+    for k, r in enumerate(rows):
+        a = alias.get((r[0], r[2]))
+        if a and not r[3]:
+            rows[k] = (r[0], r[1], r[2], a, 'A', '', 'alias', r[7])
+
+
+def param_types(params):
+    """a parameter list as its types only: names, defaults, const, class keywords and std:: dropped"""
+    out, depth, cur = [], 0, ''
+    for ch in params + ',':
+        if ch in '<(':
+            depth += 1
+        elif ch in '>)':
+            depth -= 1
+        if ch == ',' and depth == 0:
+            out.append(cur)
+            cur = ''
+        else:
+            cur += ch
+    types = []
+    for p in out:
+        p = p.split('=')[0]
+        p = re.sub(r'\b(const|class|struct|enum|std::|sc4::|gz::|s3d::)\b|std::|sc4::|gz::|s3d::', ' ', p)
+        p = re.sub(r'\s+', ' ', p).strip()
+        # drop a trailing parameter name (an identifier after the type)
+        m = re.match(r'^(.*?[\w>*&\]])\s+([A-Za-z_]\w*)$', p)
+        if m and not m.group(1).endswith(('unsigned', 'signed', 'long', 'short')):
+            p = m.group(1)
+        types.append(re.sub(r'\s*([*&])', r'\1', p).replace(' ', ''))
+    return [t for t in types if t not in ('', 'void')]
+
+
+# Two port definitions of one name joined to the same Windows function by name or argument count are overloads the
+# map names only one of: only the definition whose parameter types are the map's keeps the pair (VehicleManager and
+# WinMapView DoMessage(cGZMessage&) / DoMessage(cIGZMessage2*) both joined the one the map named).
+groups = collections.defaultdict(list)
+for k, r in enumerate(rows):
+    if r[6] in ('name', 'argc'):
+        groups[(r[2], r[3])].append(k)
+split = 0
+for (name, win), ks in groups.items():
+    if len(ks) < 2:
+        continue
+    sigs = {param_types(rows[k][7][0]).__repr__() for k in ks}
+    if len(sigs) < 2:
+        continue  # the same signature twice (a definition under two #if branches): leave them
+    match = [k for k in ks if rows[k][7][1] is not None and param_types(rows[k][7][0]) == param_types(rows[k][7][1])]
+    for k in ks:
+        if len(match) == 1 and k == match[0]:
+            continue
+        r = rows[k]
+        rows[k] = (r[0], r[1], r[2], '', '', '', 'ambiguous', r[7])
+        split += 1
+print('overloads unjoined (the map names another overload):', split)
+
 with open(OUT, 'w', encoding='utf-8') as out:
     out.write('file\tline\tname\twindows\tmethod\tmac_i386\tjoin\n')
     for r in rows:
-        out.write('\t'.join(str(c) for c in r) + '\n')
+        out.write('\t'.join(str(c) for c in r[:7]) + '\n')
 
 per = collections.defaultdict(collections.Counter)
 for r in rows:

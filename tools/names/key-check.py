@@ -58,7 +58,7 @@ for a, names in pairs.items():
     want = next(iter(names))
     if a not in wname:
         unnamed += 1
-    elif bare(wname[a]) == want:
+    elif bare(wname[a]).split('(')[0] == want.split('(')[0]:   # the function's name; a pair made from the port source carries the port's parameter spelling
         agree += 1
     else:
         disagree += 1
