@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Joins the port's functions with the original Windows build (GOG 1.1.641): every out-of-line definition in native/src
-# (Class::Method) gets the Windows address the name map (re/names/functions.tsv, tools/names/run.sh) gives its
+# (Class::Method, or a free function the map names) gets the Windows address the name map (re/names/functions.tsv, tools/names/run.sh) gives its
 # reference-build name. A Mac i386 address in a comment next to the definition ("i386 0x0033...", "(i386 0033...)")
 # joins by address first; otherwise the name joins when it names one Windows function (overloads: by argument count).
 #   python3 -I tools/names/port_windows.py [out.tsv, default re/names/port-windows.tsv]
@@ -17,6 +17,8 @@ MAP = os.path.join(ROOT, 're', 'names', 'functions.tsv')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 're', 'names', 'port-windows.tsv')
 
 DEF = re.compile(r'^(?:[A-Za-z_][\w:<>,*&\s]*?[\s*&])?((?:[A-Za-z_]\w*(?:<[^<>()]*>)?::)+~?[A-Za-z_]\w*)\s*\(')
+# a free function (no class): only a name the map knows counts, so a call or a declaration never does
+FREE = re.compile(r'^(?:static\s+)?[A-Za-z_][\w:<>,*&\s]*?[\s*&]([A-Za-z_]\w*)\s*\(')
 I386 = re.compile(r'i386\s+(?:0x)?([0-9a-fA-F]{6,8})\b')
 SKIP_LEAD = ('return ', 'if ', 'else', 'for ', 'while ', 'switch ', 'case ', 'using ', 'typedef ', 'namespace ', '#', '//', '*')
 DROP_NS = ('sc4::', 'native::', 'nSCRes::', 'SL::')
@@ -70,7 +72,9 @@ for dirpath, _, files in os.walk(SRC):
                 continue
             m = DEF.match(text)
             if not m:
-                continue
+                m = FREE.match(text)
+                if not m or m.group(1) not in by_name:
+                    continue
             # a definition: the body opens on this line or within the next three, before any ';'
             tail = ' '.join(lines[i:i + 4])
             brace, semi = tail.find('{'), tail.find(';')
