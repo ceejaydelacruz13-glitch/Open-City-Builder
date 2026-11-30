@@ -1,7 +1,7 @@
 // tools/names/harness/view_gen.cpp — phase 6h step 6: random cameras and points through the port's SC4ViewUtilities
 // projections, written as a tools/names/winrun.c spec that runs the Windows functions on the same object state (Windows
 // offsets: eye +0x3c, sin/cos yaw +0x448/+0x44c, sin/cos pitch +0x450/+0x454, sub-view left +0x108, high +0x114,
-// near +0x118, scales +0x458..+0x460).
+// near +0x118, scales +0x458..+0x460, inverse scales +0x464..+0x46c).
 //   view_gen N SEED spec.txt port.txt     (port.txt: the three output floats' bits per spec line)
 #include <cmath>
 #include <cstdint>
@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
     FILE* port = std::fopen(argv[4], "w");
     std::uniform_real_distribution<float> wide(-5000.0f, 5000.0f), angle(-3.2f, 3.2f), scale(0.01f, 4.0f), small(-800.0f, 800.0f);
     struct Fn { std::uint32_t addr; int kind; };
-    const Fn fns[] = {{0x007f77d0, 0}, {0x007f6710, 1}, {0x007f66c0, 2}, {0x007f7850, 3}, {0x007f78e0, 4}};
+    const Fn fns[] = {{0x007f77d0, 0}, {0x007f6710, 1}, {0x007f66c0, 2}, {0x007f7850, 3}, {0x007f78e0, 4}, {0x007f79b0, 5}};
     for (int c = 0; c < n; ++c) {
         SC4ViewUtilities v;
         v.eye_ = cS3DVector3{wide(rng), wide(rng) * 0.2f, wide(rng)};
@@ -32,12 +32,14 @@ int main(int argc, char** argv) {
         v.sinYaw_ = std::sin(yaw); v.cosYaw_ = std::cos(yaw); v.sinPitch_ = std::sin(pitch); v.cosPitch_ = std::cos(pitch);
         v.view_.subLeft = small(rng); v.view_.subHigh = small(rng); v.view_.nearPlane = small(rng);
         v.scaleX_ = scale(rng); v.scaleY_ = scale(rng); v.scaleZ_ = scale(rng);
+        v.invScaleX_ = 1.0f / v.scaleX_; v.invScaleY_ = 1.0f / v.scaleY_; v.invScaleZ_ = 1.0f / v.scaleZ_;
         unsigned char obj[0x470] = {};
         auto put = [&](int off, float f) { std::memcpy(obj + off, &f, 4); };
         put(0x3c, v.eye_.x); put(0x40, v.eye_.y); put(0x44, v.eye_.z);
         put(0x448, v.sinYaw_); put(0x44c, v.cosYaw_); put(0x450, v.sinPitch_); put(0x454, v.cosPitch_);
         put(0x108, v.view_.subLeft); put(0x114, v.view_.subHigh); put(0x118, v.view_.nearPlane);
         put(0x458, v.scaleX_); put(0x45c, v.scaleY_); put(0x460, v.scaleZ_);
+        put(0x464, v.invScaleX_); put(0x468, v.invScaleY_); put(0x46c, v.invScaleZ_);
         for (const Fn& f : fns) {
             float p[3] = {wide(rng), wide(rng) * 0.1f, wide(rng)};
             std::fprintf(spec, "%08x thiscall fpu24 this:%zu:", f.addr, sizeof obj);
@@ -52,6 +54,7 @@ int main(int argc, char** argv) {
                 case 2: v.ProjectPointFromViewCoordinatesToViewportCoordinates(p); break;
                 case 3: v.ProjectPointToViewportCoordinates(p); break;
                 case 4: v.ProjectPointToViewportCoordinates2D(p); break;
+                case 5: v.UnProjectPointFromViewportCoordinatesToWorldCoordinates(p); break;
             }
             std::uint32_t b[3];
             std::memcpy(b, p, 12);
