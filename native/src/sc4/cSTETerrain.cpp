@@ -1207,8 +1207,8 @@ void cSTETerrain::ReadTuningParameters() {
     }
     if (ReadPropertyFloatVector(h, 0x48cd7ba0, statics.typicalBrushAngleIncrement))
         for (float& angle : statics.typicalBrushAngleIncrement) angle *= 0.017453292f;
-    ReadPropertyFloat(h, 0x89861864, statics.volcanicAshLifeTime);
-    statics.volcanicAshUpdateInterval = statics.volcanicAshLifeTime / 20.0f;
+    ReadPropertyUint32(h, 0x89861864, statics.volcanicAshLifeTime);   // an unsigned int, as Windows reads it
+    statics.volcanicAshUpdateInterval = statics.volcanicAshLifeTime / 20;
     ReadPropertyUintVector(h, 0x48cd7bf1, statics.numFlowStepsPerWaterErosionBrushApplication);
     ReadPropertyInt32(h, 0x48cd7bf3, statics.numSmoothingIterationsAfterWaterErosion);
     ReadPropertyInt32(h, 0x48cd7c01, statics.edgeReconciliationSmoothingIterations);
@@ -3849,7 +3849,7 @@ void cSTETerrain::SprayVolcanicAsh(const TerrainRect& r) {
     const TerrainSurfaceCoverInfo& info = texture->second;
     const std::uint32_t zoomIndex = zoom_ < 5 ? zoom_ : 4;
     const std::int32_t spread = info.maxSpread[zoomIndex];
-    const float lifetime = Statics().volcanicAshLifeTime;
+    const float lifetime = static_cast<float>(Statics().volcanicAshLifeTime);
     for (const tVolcanicAshRegion& region : volcanicAshRegions_) {
         TerrainRect area{r.left - spread, r.top - spread, r.right + spread, r.bottom + spread};
         if (area.left < 0) area.left = 0;
@@ -3898,7 +3898,7 @@ void cSTETerrain::TickVolcanicAshRegions(std::uint32_t elapsedMs) {
         if (it->age < Statics().volcanicAshLifeTime) {
             const std::uint32_t previousTimer = it->updateTimer;
             it->updateTimer = previousTimer + elapsedMs;
-            if (Statics().volcanicAshUpdateInterval <= static_cast<float>(previousTimer + elapsedMs)) {
+            if (Statics().volcanicAshUpdateInterval <= previousTimer + elapsedMs) {
                 it->updateTimer = 0;
                 UnionRect(dirty, it->rect, dirty);
             }

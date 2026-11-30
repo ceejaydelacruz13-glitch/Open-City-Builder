@@ -158,25 +158,25 @@ struct TerrainStatics {
     float defaultTerrainHeight = 50.0f;                         // 0x100b17644
     float imageImportScaleFactor = 1.5f;                        // 0x100b17648
     std::int32_t numSmoothingIterationsAfterWaterErosion = 1;   // 0x100b1764c
-    std::int32_t minCellsInUsefulFlatArea = 0;                  // 0x100b17650 (tuning exemplar only)
-    float maxHeightChangeToFlattenFactor = 0.0f;                // 0x100b17654
-    float minTerraceAltitudeFactor = 0.0f;                      // 0x100b17658
-    float maxTerraceAltitudeFactor = 0.0f;                      // 0x100b1765c
-    std::int32_t numSmoothingPassesAfterAutoFlattening = 0;     // 0x100b17660
-    std::int32_t autoFlatAreaEdgeSmootheningRadius = 0;         // 0x100b17664
-    bool shoreCliffsUponCreation = false;                       // 0x100b17668
+    std::int32_t minCellsInUsefulFlatArea = 401;                // 0x100b17650 (Windows 0x00b0d5f0)
+    float maxHeightChangeToFlattenFactor = 0.1f;                // 0x100b17654 (Windows 0x00b0d5f4)
+    float minTerraceAltitudeFactor = 0.1f;                      // 0x100b17658 (Windows 0x00b0d5f8)
+    float maxTerraceAltitudeFactor = 0.6f;                      // 0x100b1765c (Windows 0x00b0d5fc)
+    std::int32_t numSmoothingPassesAfterAutoFlattening = 3;     // 0x100b17660 (Windows 0x00b0d600; no property sets it)
+    std::int32_t autoFlatAreaEdgeSmootheningRadius = 4;         // 0x100b17664 (Windows 0x00b0d604)
+    bool shoreCliffsUponCreation = true;                        // 0x100b17668 (Windows 0x00b0d608)
     // The two sizes are read as unsigned ints (GetPropertyValue(..., unsigned int&) at 0x10073dbdd/dbf1):
     // the exemplar property is an integer, not a float.
-    std::uint32_t minShoreCliffSize = 0;                        // 0x100b1766c
-    std::uint32_t maxShoreCliffSize = 0;                        // 0x100b17670
-    float minShoreCliffCandidateHeightSum = 0.0f;               // 0x100b17674 (x6 after the exemplar read)
-    float minShoreCliffHeight = 0.0f;                           // 0x100b17678
-    float maxShoreCliffHeight = 0.0f;                           // 0x100b1767c
+    std::uint32_t minShoreCliffSize = 4;                        // 0x100b1766c (Windows 0x00b0d60c)
+    std::uint32_t maxShoreCliffSize = 70;                       // 0x100b17670 (Windows 0x00b0d610)
+    float minShoreCliffCandidateHeightSum = 15.0f;              // 0x100b17674 (Windows 0x00b0d614; x6 after the exemplar read)
+    float minShoreCliffHeight = 40.1f;                          // 0x100b17678 (Windows 0x00b0d618)
+    float maxShoreCliffHeight = 50.1f;                          // 0x100b1767c (Windows 0x00b0d61c)
     float maxNormalYForCliff = 0.3f;                            // 0x100b17680
-    float volcanicAshLifeTime = 0.0f;                           // 0x100b17684
-    float volcanicAshUpdateInterval = 0.0f;                     // 0x100b17688
-    std::int32_t edgeReconciliationSmoothingIterations = 0;     // 0x100b17694
-    float edgeReconciliationHeightDifferenceThreshold = 0.0f;   // 0x100b17698
+    std::uint32_t volcanicAshLifeTime = 10000000;               // 0x100b17684 (Windows 0x00b0d624, ms, read as an unsigned int)
+    std::uint32_t volcanicAshUpdateInterval = 10000000;         // 0x100b17688 (Windows 0x00b0d628; lifetime / 20 after the read)
+    std::int32_t edgeReconciliationSmoothingIterations = 5;     // 0x100b17694 (Windows 0x00b0d67c)
+    float edgeReconciliationHeightDifferenceThreshold = 1.2f;   // 0x100b17698 (Windows 0x00b0d680)
     // cSC4ResponseCurve kEdgeReconcilliationSmoothingRadiusVsHeightDiff (0x100b71e30, property
     // 0x48cd7c00): height difference -> smoothing radius in cells. The port keeps the curve points (the
     // class is not in this test's link set) exactly as it does for the surface-cover curves.

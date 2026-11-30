@@ -2097,7 +2097,7 @@ int main() {
             bag.Uint8(0x48cd7b80, 1);
             bag.Uint8(0x48cd7b81, 1);
             bag.Floats(0x48cd7ba0, {10.0f, 20.0f, 30.0f, 40.0f, 50.0f});
-            bag.Float(0x89861864, 100.0f);                  // + kVolcanicAshUpdateInterval = / 20
+            bag.Uint(0x89861864, 100);                      // + kVolcanicAshUpdateInterval = / 20 (unsigned, as Windows)
             bag.Uints(0x48cd7bf1, {1, 2, 3});
             bag.Uint(0x48cd7bf3, 4);
             bag.Uint(0x48cd7c01, 6);
@@ -2109,6 +2109,17 @@ int main() {
         CHECK(host.propertyHolderRequests >= 1);
         CHECK(host.lastPropertyKey.type == 0x6534284a && host.lastPropertyKey.group == 0x88cd66e9 &&
               host.lastPropertyKey.instance == 1);
+        {   // before any exemplar: the Windows statics (0x00b0d5f0..0x00b0d680)
+            const TerrainStatics fresh{};
+            CHECK(fresh.minCellsInUsefulFlatArea == 401 && fresh.maxHeightChangeToFlattenFactor == 0.1f);
+            CHECK(fresh.minTerraceAltitudeFactor == 0.1f && fresh.maxTerraceAltitudeFactor == 0.6f);
+            CHECK(fresh.numSmoothingPassesAfterAutoFlattening == 3 && fresh.autoFlatAreaEdgeSmootheningRadius == 4);
+            CHECK(fresh.shoreCliffsUponCreation && fresh.minShoreCliffSize == 4u && fresh.maxShoreCliffSize == 70u);
+            CHECK(fresh.minShoreCliffCandidateHeightSum == 15.0f && fresh.minShoreCliffHeight == 40.1f &&
+                  fresh.maxShoreCliffHeight == 50.1f);
+            CHECK(fresh.volcanicAshLifeTime == 10000000u && fresh.volcanicAshUpdateInterval == 10000000u);
+            CHECK(fresh.edgeReconciliationSmoothingIterations == 5 && fresh.edgeReconciliationHeightDifferenceThreshold == 1.2f);
+        }
         TerrainStatics& statics = cSTETerrain::Statics();
         CHECK(statics.maxTerrainHeight == 300.0f && statics.minTerrainHeight == 4.0f);
         CHECK(statics.seaLevel == 4.0f);                    // 2 clamped up to the minimum
@@ -2131,7 +2142,7 @@ int main() {
         CHECK(statics.autoFlattenUponCreation && statics.shoreCliffsUponCreation);
         CHECK(statics.typicalBrushAngleIncrement.size() == 5 &&
               Near(statics.typicalBrushAngleIncrement[0], 10.0f * 0.017453292f, 1e-5f));
-        CHECK(statics.volcanicAshLifeTime == 100.0f && statics.volcanicAshUpdateInterval == 5.0f);
+        CHECK(statics.volcanicAshLifeTime == 100u && statics.volcanicAshUpdateInterval == 5u);
         CHECK(statics.numFlowStepsPerWaterErosionBrushApplication.size() == 3);
         CHECK(statics.numSmoothingIterationsAfterWaterErosion == 4);
         CHECK(statics.edgeReconciliationSmoothingIterations == 6 &&
@@ -2757,8 +2768,8 @@ int main() {
         ash.Init(8, 8, ashTuning);
         for (cSTETerrain::Vertex& vertex : ash.Vertices()) vertex.altitude = 10.0f;
         TerrainStatics& statics = cSTETerrain::Statics();
-        statics.volcanicAshLifeTime = 100.0f;
-        statics.volcanicAshUpdateInterval = 20.0f;
+        statics.volcanicAshLifeTime = 100;
+        statics.volcanicAshUpdateInterval = 20;
         TerrainSurfaceCoverInfo info;
         info.weight = 1.0f;
         info.maxSpread[0] = 1;
