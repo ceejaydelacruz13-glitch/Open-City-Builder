@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "gz/cGZCOM.h"
 
 #include <chrono>
@@ -9,7 +10,7 @@
 int GetGuidGenSeconds() {
     const cRZDate epoch(2, 2, 1997);
     const cRZDate today;
-    std::time_t now = std::time(nullptr);
+    std::time_t now = platform::CalendarNow();
     const std::tm* local = std::localtime(&now);
     const cRZDate localDate(static_cast<std::uint32_t>(local->tm_mon + 1), static_cast<std::uint32_t>(local->tm_mday),
                             static_cast<std::uint32_t>(local->tm_year + 1900));
@@ -151,21 +152,21 @@ void cGZCOM::EnumerateLibraries(bool (*callback)(cGZCOMLibrary*, void*), void* c
 
 bool cGZCOM::CreateGuid(std::uint32_t* out) {
     std::lock_guard<std::recursive_mutex> guard(lock_);
-    while (nextGuidSecond_ > static_cast<std::int32_t>(std::time(nullptr))) std::this_thread::sleep_for(std::chrono::microseconds(250000));
+    while (nextGuidSecond_ > static_cast<std::int32_t>(platform::CalendarNow())) platform::ClockSleep(std::chrono::microseconds(250000));
     const std::uint32_t counter = random_.RandomUint32Uniform(8);
     *out = (static_cast<std::uint32_t>(GetGuidGenSeconds()) & 0x1fffffffu) | (counter << 29);
-    nextGuidSecond_ = static_cast<std::int32_t>(std::time(nullptr)) + 1;
+    nextGuidSecond_ = static_cast<std::int32_t>(platform::CalendarNow()) + 1;
     return true;
 }
 
 bool cGZCOM::CreateGuids(std::uint32_t* out, std::uint32_t count) {
     std::lock_guard<std::recursive_mutex> guard(lock_);
     if (count != 0) {
-        while (nextGuidSecond_ > static_cast<std::int32_t>(std::time(nullptr))) std::this_thread::sleep_for(std::chrono::microseconds(250000));
+        while (nextGuidSecond_ > static_cast<std::int32_t>(platform::CalendarNow())) platform::ClockSleep(std::chrono::microseconds(250000));
         const std::uint32_t base = static_cast<std::uint32_t>(GetGuidGenSeconds());
         std::uint32_t top = 0;
         for (std::uint32_t i = 0; i < count; ++i, top += 0x20000000u) out[i] = ((((i >> 3) & 0x1fffffffu) + base) & 0x1fffffffu) | top;
-        nextGuidSecond_ = static_cast<std::int32_t>(std::time(nullptr)) + static_cast<std::int32_t>((count + 7) >> 3);
+        nextGuidSecond_ = static_cast<std::int32_t>(platform::CalendarNow()) + static_cast<std::int32_t>((count + 7) >> 3);
     }
     return true;
 }

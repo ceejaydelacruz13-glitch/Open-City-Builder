@@ -4,6 +4,8 @@
 //
 // Not modelled yet (PARTIAL): ferries and water routes (cycle state 19). The save record of a city file is replayed as it was read
 // (TrafficSimulator.cpp), a new city writes the original's fresh record.
+#include "platform/SimClock.h"
+#include "platform/SimProfile.h"
 #include "sc4/TrafficSimulator.h"
 #include "sc4/RandomIterator.h"
 #include "platform/Unwired.h"
@@ -1137,6 +1139,8 @@ bool cSC4TrafficSimulator::WorkOnSimCycle() {
     UpdateIntersectionData();
     int units = unitsPerSlice_;
     bool finished = true;
+    platform::SimProfileScope profile("traffic state ");
+    if (profile.On()) profile.Suffix(std::to_string(cycleState_));
     switch (cycleState_) {
         case 0: StartRecalc(); break;
         case 16: finished = ConfirmTripsPhase(units); break;
@@ -1172,7 +1176,7 @@ bool cSC4TrafficSimulator::WorkOnSimCycle() {
 // §3.3: one call per simulator delivery; false = not done for today (the simulator calls again within the day).
 bool cSC4TrafficSimulator::DoDailySimulation() {
     using Clock = std::chrono::steady_clock;
-    const Clock::time_point deadline = Clock::now() + std::chrono::milliseconds(4);
+    const Clock::time_point deadline = platform::ClockNow() + std::chrono::milliseconds(4);
     const int day = host_->DayOfMonth();
     if (day != lastDayOfMonth_) {
         lastDayOfMonth_ = day;
@@ -1193,7 +1197,7 @@ bool cSC4TrafficSimulator::DoDailySimulation() {
     }
     bool result = false;
     for (;;) {
-        if (Clock::now() >= deadline) break;
+        if (platform::ClockNow() >= deadline) break;
         const bool finished = WorkOnSimCycle();
         if (finished) {
             const std::uint32_t s = cycleState_;

@@ -14,6 +14,7 @@
 // - The ribbons are rebuilt when the zoom changes, 2 s after the water grew, or after terraforming near them.
 // Every tuning value comes from exemplar {0x6534284a, 0x88cd66e9, 2}, properties 0x491c9c00..0x491c9c0d (per zoom vectors).
 // cSTEWaterWave (the original's other class here) never draws: it only keeps wave producers, so nothing of it is needed.
+#include "platform/SimClock.h"
 #include "app/NativeWaterRipple.h"
 
 #include <algorithm>
@@ -152,7 +153,7 @@ struct Shore {                        // tShore (0x3c)
 
 class WaterRipple final : public cISC4ViewObject3D {
 public:
-    explicit WaterRipple(sc4::cSTETerrain& terrain) : terrain_(terrain), random_(static_cast<std::uint32_t>(std::time(nullptr)) ^ 0x8c09c57au) {
+    explicit WaterRipple(sc4::cSTETerrain& terrain) : terrain_(terrain), random_(static_cast<std::uint32_t>(platform::CalendarNow()) ^ 0x8c09c57au) {
         target_.owner = this;
     }
 

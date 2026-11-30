@@ -150,7 +150,12 @@ public:
     void SetClockForTest(std::function<std::uint32_t()> clock) { clock_ = std::move(clock); }
 
 private:
-    using AgentMap = std::map<cIGZMessageTarget2*, AgentInfo>;
+    // Ordered by agent pointer, as the original's map is. A fixed-step run (platform/SimClock.h) orders the agents by the
+    // order they were first added in, so two runs of one save visit them alike wherever their memory landed.
+    struct AgentOrder {
+        bool operator()(cIGZMessageTarget2* a, cIGZMessageTarget2* b) const;
+    };
+    using AgentMap = std::map<cIGZMessageTarget2*, AgentInfo, AgentOrder>;
     struct AgentSet {
         AgentMap agents;                           // ordered by agent pointer
         AgentMap::iterator cursor;                 // the next agent of this round

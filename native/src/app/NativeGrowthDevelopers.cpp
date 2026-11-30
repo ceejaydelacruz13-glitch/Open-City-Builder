@@ -1,5 +1,6 @@
 // cSC4GrowthDeveloper behind plain functions: GrowthDeveloper.h (through TractDeveloper.h) and BuildingDevelopmentSimulator.h
 // define the same names (TractOutcome, ConstructionProfile), so the building development host reaches the class from this TU.
+#include "platform/SimClock.h"
 #include "app/NativeGrowthDevelopers.h"
 #include "platform/Unwired.h"
 
@@ -436,7 +437,7 @@ struct GrowthHost final : IGrowthDeveloperHost {
         return static_cast<cIGZSerializable*>(view);
     }
     static std::uint64_t NowMicros() {
-        return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+        return platform::ClockMicroseconds();
     }
 } g_host;
 

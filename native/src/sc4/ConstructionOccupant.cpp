@@ -1,5 +1,6 @@
 // cSC4ConstructionOccupant — see ConstructionOccupant.h for the layout, the seams and the quirks kept. This file
 // follows the original's function order (0x100177328..0x10017df2c).
+#include "platform/SimClock.h"
 #include "sc4/ConstructionOccupant.h"
 
 #include <algorithm>
@@ -197,7 +198,7 @@ void cSC4ConstructionOccupant::StaticInit() {
     sbStaticInitialized = true;
 
     // Seeds the process-wide generator from the wall clock (0x100177a46: time / localtime / cRZDate).
-    std::time_t now = std::time(nullptr);
+    std::time_t now = platform::CalendarNow();
     std::tm* local = std::localtime(&now);
     std::uint32_t seed = 0;
     if (local) {

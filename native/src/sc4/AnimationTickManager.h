@@ -23,6 +23,8 @@
 #include <list>
 #include <unordered_set>
 
+#include "platform/StableOrder.h"
+
 #include "gz/cIGZMessage2.h"
 #include "gz/cIGZSerializable.h"
 #include "rz/cRZSystemService.h"
@@ -104,8 +106,12 @@ public:
     float TicksPerSecond() const { return ticksPerSecond_; }
 
 private:
-    struct TickEntryHash {          // the buckets: the pointer shifted right by 3
-        std::size_t operator()(cIGZMessageTarget2* p) const { return reinterpret_cast<std::uintptr_t>(p) >> 3; }
+    struct TickEntryHash {          // the buckets: the pointer shifted right by 3 (a fixed-step run: the order of addition)
+        const platform::StableRanks* ranks = nullptr;
+        std::size_t operator()(cIGZMessageTarget2* p) const {
+            const std::size_t normal = reinterpret_cast<std::uintptr_t>(p) >> 3;
+            return ranks ? ranks->Hash(p, normal) : normal;
+        }
     };
     struct MessageTargetPtrHash {   // the queued set: the pointer itself
         std::size_t operator()(cIGZMessageTarget2* p) const { return reinterpret_cast<std::uintptr_t>(p); }
@@ -137,7 +143,10 @@ private:
     cRZTimer autoStepTimer_{cRZTimer::kMicroseconds};   // +0xb0
     std::list<DelayedAddOrRemove> delayed_;     // +0xc8
     std::unordered_set<cIGZMessageTarget2*, MessageTargetPtrHash> delayedObjects_;   // +0xe0
-    std::unordered_set<cIGZMessageTarget2*, TickEntryHash> buckets_[4];              // +0x108
+    platform::StableRanks bucketRanks_;
+    using Bucket = std::unordered_set<cIGZMessageTarget2*, TickEntryHash>;
+    Bucket buckets_[4] = {Bucket(0, TickEntryHash{&bucketRanks_}), Bucket(0, TickEntryHash{&bucketRanks_}), Bucket(0, TickEntryHash{&bucketRanks_}),
+                          Bucket(0, TickEntryHash{&bucketRanks_})};              // +0x108
     std::uint32_t lastBucketTime_[4] = {0, 0, 0, 0};                                 // +0x1a8
 };
 

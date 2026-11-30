@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "sc4/LotBaseTextureOccupant.h"
 
 #include <algorithm>
@@ -23,7 +24,7 @@ std::unordered_map<std::uint32_t, std::int32_t> sTextureFrameCountCache;
 // __GLOBAL__sub_I_SC4LotBaseTextureOccupant.cpp @ 0x1000b68a9..0x1000b6915: seconds since cRZTime::mRefDate
 // (0x100b73880 = 9687388), plus the local time of day, XORed with 0x8c09c2d5. An invalid date gives the constant.
 std::uint32_t LotBaseTextureRandomSeed() {
-    const std::time_t now = std::time(nullptr);
+    const std::time_t now = platform::CalendarNow();
     const std::tm* local = std::localtime(&now);
     if (!local) return 0x8c09c2d5u;
     const cRZDate date(static_cast<std::uint32_t>(local->tm_mon + 1), static_cast<std::uint32_t>(local->tm_mday),

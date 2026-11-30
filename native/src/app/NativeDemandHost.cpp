@@ -8,6 +8,7 @@
 // 0x78 / 0x8c), the connections the neighbours simulator's (+0x5c, vslots 0x40 / 0x44), the arrived traffic the traffic
 // simulator's GetTrafficArrived (vslot 0x54) and the port trips the city's airport / seaport developers (cSC4City vslots
 // 0x134 / 0x130, then vslot 0x34) (EvaluateConnectionUtilization, i386 0x001931da).
+#include "platform/SimClock.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -201,7 +202,7 @@ public:
         return simulator ? simulator->GetSimDateNumber() : 0;
     }
     std::uint64_t NowCycles() override {   // mach_absolute_time in microseconds, with MillisecondsToCycles to match
-        return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+        return platform::ClockMicroseconds();
     }
     float MillisecondsToCycles() override { return 1000.0f; }
     void ExemplarKeysOfType(std::uint32_t type, std::vector<cGZPersistResourceKey>& out) override {

@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "rz/cRZDate.h"
 
 #include <strings.h>
@@ -25,7 +26,7 @@ constexpr bool IsLeapYear(std::uint32_t y) noexcept { return (y % 4 == 0) && (y 
 
 // cRZDate::cRZDate() @ 0x10003dbe0
 cRZDate::cRZDate() noexcept {
-    const time_t now = time(nullptr);
+    const time_t now = platform::CalendarNow();
     const tm* local = localtime(&now);
     julianDay_ = ComputeJulianDay(static_cast<std::uint32_t>(local->tm_mon + 1), static_cast<std::uint32_t>(local->tm_mday),
                       static_cast<std::uint32_t>(local->tm_year + 1900));

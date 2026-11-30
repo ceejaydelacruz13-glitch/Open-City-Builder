@@ -2,6 +2,7 @@
 // they were left uninitialised (NativeCityComponents.cpp kProbeHosted): no agents, no history, so the opinion polls never moved.
 // Each host answers from the city's own components (terrain, zone manager, lot developer, growth developers, history warehouse) and
 // registers the simulator's agents with the city simulator, as the original's Init does through SL::spSimulator / SL::spMS2.
+#include "platform/SimClock.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -135,7 +136,7 @@ const cISCPropertyHolder* SimulatorExemplar(std::uint32_t instance) {
 
 // cSC4DynamicLimitTimer: a deadline in microseconds of the steady clock.
 std::uint64_t NowMicroseconds() {
-    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    return platform::ClockMicroseconds();
 }
 
 void PostCityMessage(std::uint32_t type) {

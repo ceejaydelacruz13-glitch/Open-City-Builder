@@ -84,6 +84,7 @@ bool cSC4AnimationTickManager::Shutdown() {   // 0x1003650fc
         for (cIGZMessageTarget2* object : bucket) object->Release();
         bucket.clear();
     }
+    bucketRanks_.Clear();
     initialized_ = false;
     pauseCount_ = 0;
     stepPending_ = false;
@@ -107,6 +108,7 @@ bool cSC4AnimationTickManager::AddTickableObject(cIGZMessageTarget2* object, std
     auto& bucket = buckets_[BucketFor(priority)];
     if (bucket.find(object) != bucket.end()) return true;
     object->AddRef();
+    bucketRanks_.Add(object);
     bucket.insert(object);
     return true;
 }
@@ -121,6 +123,7 @@ bool cSC4AnimationTickManager::RemoveTickableObject(cIGZMessageTarget2* object, 
             auto it = buckets_[b].find(object);
             if (it == buckets_[b].end()) continue;
             buckets_[b].erase(it);
+            bucketRanks_.Remove(object);
             object->Release();
             return true;
         }
@@ -130,6 +133,7 @@ bool cSC4AnimationTickManager::RemoveTickableObject(cIGZMessageTarget2* object, 
     auto it = bucket.find(object);
     if (it == bucket.end()) return RemoveTickableObject(object, 0xffffffffu);   // vslot 0x30: not where its priority says, any bucket
     bucket.erase(it);
+    bucketRanks_.Remove(object);
     object->Release();
     return true;
 }
@@ -288,6 +292,7 @@ bool cSC4AnimationTickManager::Read(cIGZIStream& stream) {   // 0x1003652d8
         for (std::uint32_t i = 0; i < count; ++i) {
             void* raw = nullptr;
             SC4ReadGZSerializable(stream, 0x452294aa, &raw, false);
+            if (raw) bucketRanks_.Add(static_cast<cIGZMessageTarget2*>(raw));
             if (raw) bucket.insert(static_cast<cIGZMessageTarget2*>(raw));   // the read reference becomes the bucket's
         }
     }

@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "sc4/SaveGame.h"
 
 #include <ctime>
@@ -160,7 +161,7 @@ void SC4CreateSavePathForCity(const cIGZString& directory, const cIGZString& cit
 }
 
 std::uint32_t SC4CreateCitySerialNumber() {
-    const std::time_t now = std::time(nullptr);
+    const std::time_t now = platform::CalendarNow();
     cRZRandom random(0xffffffffu);
     std::tm epoch{};
     epoch.tm_mon = 1;

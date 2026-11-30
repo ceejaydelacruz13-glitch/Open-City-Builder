@@ -172,6 +172,7 @@ void cSC4TrafficNetworkMap::ClearIntersectionMap() {
         entry.first->Release();
     }
     intersections_.clear();
+    intersectionRanks_.Clear();
 }
 
 // 0x100299288
@@ -1088,6 +1089,7 @@ void cSC4TrafficNetworkMap::AddIntersection(ITrafficNetworkMapOccupant* occupant
     auto it = intersections_.find(occupant);
     bool inserted = false;
     if (it == intersections_.end()) {
+        intersectionRanks_.Add(occupant);
         it = intersections_.emplace(occupant, TrafficIntersectionArray{}).first;
         inserted = true;
     }
@@ -1122,6 +1124,7 @@ void cSC4TrafficNetworkMap::RemoveIntersection(ITrafficNetworkMapOccupant* occup
     it->second.automata.clear();
     occupant->Release();
     intersections_.erase(it);
+    intersectionRanks_.Remove(occupant);
 }
 
 // 0x10029ad1e
@@ -2100,6 +2103,7 @@ bool cSC4TrafficNetworkMap::Read(cIGZIStream& stream) {
         TrafficIntersectionArray scratch;
         TrafficIntersectionArray* array = &scratch;   // an occupant the port cannot map is read and dropped
         if (occupant) {
+            if (intersections_.find(occupant) == intersections_.end()) intersectionRanks_.Add(occupant);
             auto inserted = intersections_.emplace(occupant, TrafficIntersectionArray{});
             if (!inserted.second) occupant->Release();   // the entry keeps the reference it already holds
             array = &inserted.first->second;

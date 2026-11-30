@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "app/NativeLighting.h"
 
 #include <cmath>
@@ -311,7 +312,7 @@ void ShutdownCityLighting() {
 void TickLighting() {
     if (!g_inited || !g_manager || !g_terrain) return;
     static std::time_t lastCheck = 0;
-    const std::time_t now = std::time(nullptr);
+    const std::time_t now = platform::CalendarNow();
     if (now == lastCheck) return;
     lastCheck = now;
     // the game clock advances with real time at its magnification; its visual-minute message reaches the city view, whose

@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "gz/cGZDBSegmentPackedFile.h"
 
 #include <algorithm>
@@ -162,7 +163,7 @@ bool cGZDBSegmentPackedFile::WriteEmptyHeaderRecord() {
     header_.userMajor = nextUserMajor_;
     header_.userMinor = nextUserMinor_;
     header_.flags = 0;
-    header_.created = header_.modified = static_cast<std::uint32_t>(std::time(nullptr));
+    header_.created = header_.modified = static_cast<std::uint32_t>(platform::CalendarNow());
     header_.indexMajor = 7;
     if (!WriteHeaderRecord()) return false;
     return file_.SetLength(0x60);
@@ -175,7 +176,7 @@ bool cGZDBSegmentPackedFile::WriteHeaderRecord() {
     out.identifier = kPackedFileHeaderFileIdentifier;
     out.major = 1;
     out.userMinor = nextUserMinor_;
-    out.modified = static_cast<std::uint32_t>(std::time(nullptr));
+    out.modified = static_cast<std::uint32_t>(platform::CalendarNow());
     return file_.Write(&out, sizeof out);
 }
 

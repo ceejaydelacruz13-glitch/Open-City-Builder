@@ -75,6 +75,9 @@
 #include "app/NativeAnimationTicks.h"
 #include "app/NativeIntro.h"
 #include "platform/PerfLog.h"
+#include "platform/DetTrace.h"
+#include "platform/SimClock.h"
+#include "platform/SimProfile.h"
 #include "sc4/CameraControl.h"
 #include "sc4/Render3D.h"
 #include "app/NativeCityView.h"
@@ -161,8 +164,11 @@ bool gScriptPresent = false;
 void Present();
 void Nap() {
     if (gScriptPresent) { Present(); return; }
+    if (platform::FixedStep()) return;   // a counted clock: nothing waits on the machine's
     std::this_thread::sleep_for(std::chrono::milliseconds(4));
 }
+// A test script's own waits: the game's clock in a fixed-step run (so a wait is a fixed number of frames), else the machine's.
+double ScriptNowMs();
 
 // ---- fonts: the recovered cGZFont over FreeType, drawing through the surface's context --------------------------------------
 native::FreeTypeFontHost* gFontHost;
@@ -660,7 +666,11 @@ struct FrameLaps {
     }
 } gLaps;
 
+double ScriptNowMs() { return platform::FixedStep() ? platform::ClockPeekMs() : NowMs(); }
+
 void Frame() {
+    platform::FixedStepFrame();
+    if (platform::DetTraceOn()) { static std::uint64_t frame = 0; platform::DetTrace("frame", ++frame); }
     gLaps.Start();
     native::PumpToolTicks(16);
     native::TickLighting();
@@ -744,7 +754,7 @@ Placement FramePlacement() {
 // driver that ignores the swap interval, a window that is not on screen) the loop would spin at thousands of frames a second,
 // frames would come faster than the animation tick manager's 2 ms floor and every animation would run fast.
 void PaceFrame() {
-    static const bool off = std::getenv("SC4_NOPACE") != nullptr;   // debug: the loop as the swap alone paces it
+    static const bool off = std::getenv("SC4_NOPACE") != nullptr || platform::FixedStep();   // debug: the loop as the swap alone paces it
     if (off) return;
     static double last = 0.0, period = 1000.0 / 60.0, asked = -1e9;
     double now = NowMs();
@@ -1337,8 +1347,8 @@ int RunScenario(const std::string& path) {
                 b.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN; b.button.clicks = 1; b.button.x = x; b.button.y = y;
                 SDL_PushEvent(&b); PumpEvents(); Frame(); Nap();
                 if (type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                    const double end = NowMs() + ms;
-                    while (NowMs() < end) { Frame(); Nap(); }
+                    const double end = ScriptNowMs() + ms;
+                    while (ScriptNowMs() < end) { Frame(); Nap(); }
                 }
             }
         } else if (command == "disasters") {   // disasters: the disaster menu's items (exemplar ids with their effect and manager)
@@ -1369,8 +1379,8 @@ int RunScenario(const std::string& path) {
             push(SDL_EVENT_MOUSE_MOTION, x, y); PumpEvents(); Frame(); Nap();
             push(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y); PumpEvents(); Frame(); Nap();
             for (int step = 1; step <= 10; ++step) { push(SDL_EVENT_MOUSE_MOTION, x + dx * step / 10, y + dy * step / 10); PumpEvents(); Frame(); Nap(); }
-            const double end = NowMs() + ms;
-            for (int n = 0; NowMs() < end; ++n) {   // the hand is never quite still: a pixel either way
+            const double end = ScriptNowMs() + ms;
+            for (int n = 0; ScriptNowMs() < end; ++n) {   // the hand is never quite still: a pixel either way
                 push(SDL_EVENT_MOUSE_MOTION, x + dx + float(n % 3 - 1), y + dy);
                 PumpEvents(); Frame(); Nap();
             }
@@ -1875,15 +1885,31 @@ int RunScenario(const std::string& path) {
             Frame();
         } else if (command == "wait") {   // run frames until MS milliseconds of real time passed (the game's eases and timers run on time)
             int ms = 0; words >> ms;
-            const double end = NowMs() + ms;
-            while (NowMs() < end) { Frame(); Nap(); }
+            const double end = ScriptNowMs() + ms;
+            while (ScriptNowMs() < end) { Frame(); Nap(); }
+        } else if (command == "simdays") {   // simdays N [FRAMES]: frames without naps until the simulator is N days further (at most FRAMES frames); the frame count and the machine's time say how the run went
+            int days = 0, limit = 0; words >> days >> limit;
+            if (limit <= 0) limit = days * 600 + 2000;
+            const std::uint32_t start = native::NativeSimDayNumber();
+            const double began = NowMs();
+            int frames = 0;
+            while (native::NativeSimDayNumber() - start < static_cast<std::uint32_t>(days) && frames < limit) { Frame(); ++frames; }
+            const std::uint32_t passed = native::NativeSimDayNumber() - start;
+            const double ms = NowMs() - began;
+            std::printf("simdays: %u days in %d frames, %.0f ms (%.2f days per second)\n", passed, frames, ms, ms > 0 ? 1000.0 * passed / ms : 0.0);
+            if (passed < static_cast<std::uint32_t>(days)) { std::printf("scenario %d: simdays gave up after %d frames\n", number, frames); return 5; }
+        } else if (command == "simprofile") {   // simprofile [reset]: the simulator's per-agent times since the last reset (SC4_SIMPROFILE=1)
+            std::string what; words >> what;
+            if (what == "reset") platform::SimProfileReset(native::NativeSimDayNumber());
+            else platform::SimProfilePrint(stdout, native::NativeSimDayNumber());
+            std::fflush(stdout);
         } else if (command == "wait-days") {   // run frames until the simulator is DAYS days further (or LIMIT ms passed): a wait in game time
             int days = 0, limit = 120000; words >> days >> limit;
             const std::uint32_t start = native::NativeSimDayNumber();
-            const double began = NowMs(), end = began + limit;
-            while (native::NativeSimDayNumber() - start < static_cast<std::uint32_t>(days) && NowMs() < end) { Frame(); Nap(); }
+            const double began = ScriptNowMs(), end = began + limit;
+            while (native::NativeSimDayNumber() - start < static_cast<std::uint32_t>(days) && ScriptNowMs() < end) { Frame(); Nap(); }
             const std::uint32_t passed = native::NativeSimDayNumber() - start;
-            std::printf("scenario %d: %u days in %.0f ms\n", number, passed, NowMs() - began);
+            std::printf("scenario %d: %u days in %.0f ms\n", number, passed, ScriptNowMs() - began);
             if (passed < static_cast<std::uint32_t>(days)) {
                 // why the days did not pass: the simulator's three pause counts (the player's, the hidden one of dialogs, the emergency one)
                 if (sc4::cSC4Simulator* simulator = native::CitySimulatorObject())

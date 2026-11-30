@@ -1,5 +1,8 @@
 #include "sc4/Simulator.h"
 #include "platform/PerfLog.h"
+#include "platform/DetTrace.h"
+#include "platform/SimClock.h"
+#include "platform/SimProfile.h"
 
 #include <chrono>
 #include <cstdio>
@@ -7,6 +10,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 
 #include "gz/GZCOMDirector.h"
 #include "gz/StreamOps.h"
@@ -20,6 +24,23 @@ namespace {
 ISimulatorHost* g_host = nullptr;
 constexpr std::uint32_t kFramesPerSpeed[3] = {30, 20, 15};            // DAT_100a1ac68
 }  // namespace
+
+// Fixed-step runs: the rank of every agent in a set (the order of its first AddAgent), see AgentOrder.
+namespace {
+std::unordered_map<cIGZMessageTarget2*, std::uint64_t>& AgentRanks() {
+    static std::unordered_map<cIGZMessageTarget2*, std::uint64_t> ranks;
+    return ranks;
+}
+std::uint64_t g_nextAgentRank = 1;
+}  // namespace
+
+bool cSC4Simulator::AgentOrder::operator()(cIGZMessageTarget2* a, cIGZMessageTarget2* b) const {
+    if (!platform::FixedStep()) return std::less<cIGZMessageTarget2*>()(a, b);
+    const auto& ranks = AgentRanks();
+    const auto ra = ranks.find(a), rb = ranks.find(b);
+    const std::uint64_t ka = ra == ranks.end() ? ~std::uint64_t(0) : ra->second, kb = rb == ranks.end() ? ~std::uint64_t(0) : rb->second;
+    return ka < kb;
+}
 
 ISimulatorHost* SimulatorHost() { return g_host; }
 void SetSimulatorHost(ISimulatorHost* host) { g_host = host; }
@@ -40,7 +61,7 @@ void cSC4LimitTimerCalibrator::Tick() {
     std::uint64_t cycle = 0;
     cRZTimer::GetTimerCycle(&cycle);
     const std::uint64_t machine = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
+        platform::ClockNow().time_since_epoch()).count());
     if (minimumCycles_ < cycle - lastTimerCycle_) {
         if (static_cast<std::int64_t>(machine - lastMachTime_) > 0) {
             cyclesToMilliseconds = (static_cast<float>(static_cast<std::int64_t>(cycle - lastTimerCycle_)) /
@@ -63,8 +84,7 @@ cSC4Simulator::~cSC4Simulator() = default;
 
 std::uint32_t cSC4Simulator::Now() const {
     if (clock_) return clock_();
-    return static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
+    return platform::ClockMilliseconds();
 }
 
 bool cSC4Simulator::QueryInterface(std::uint32_t iid, void** out) {
@@ -241,7 +261,17 @@ bool cSC4Simulator::SendAgentMessage(const AgentInfo& agent, std::uint32_t type,
     message->SetData1(data1);
     message->SetData2(data2);
     message->SetData3(data3);
-    const bool result = agent.agent->DoMessage(message);
+    bool result;
+    {
+        platform::SimProfileScope profile("agent ");
+        if (profile.On()) {
+            char id[16];
+            std::snprintf(id, sizeof id, " %08x", type);
+            profile.Suffix(agent.name + id);
+        }
+        if (platform::DetTraceOn() && type != 0x6695681a) platform::DetTrace(agent.name.c_str(), type);
+        result = agent.agent->DoMessage(message);
+    }
     message->Release();
     static const bool trace = std::getenv("SC4_AGENTDEBUG") != nullptr;
     if (trace && type != 0x6695681a) {
@@ -456,6 +486,7 @@ bool cSC4Simulator::OnTick(std::uint32_t) {
     budgetMs_ = budget > 15 ? static_cast<std::uint32_t>(budget) : 15u;
     if (started_ && !inTick_) {
         inTick_ = true;
+        platform::SimProfileScope profile("simulator tick");
         const double perfStart = platform::PerfLogOn() ? platform::PerfNowMs() : 0.0;
         const std::uint32_t perfDay = date_.DayNumber();
         budgetStart_ = Now();
@@ -486,6 +517,11 @@ bool cSC4Simulator::AddAgent(cIGZMessageTarget2* agent, int interval, const cIGZ
     info.flags = flags;
     info.enabled = ((2u - (cityEstablished_ ? 0u : 1u)) & flags) != 0;
     if (std::getenv("SC4_SIMDEBUG")) std::fprintf(stderr, "simulator: agent %s interval %d flags %u\n", info.name.c_str(), interval, flags);
+    if (platform::FixedStep()) {   // a rank on the agent's first set (an address that is in no set may be a new agent's)
+        bool inSet = false;
+        for (const AgentSet& other : sets_) inSet = inSet || other.agents.find(agent) != other.agents.end();
+        if (!inSet) AgentRanks()[agent] = g_nextAgentRank++;
+    }
     AgentSet& set = sets_[interval];
     const bool wasAtEnd = set.cursor == set.agents.end();
     const auto result = set.agents.emplace(agent, info);

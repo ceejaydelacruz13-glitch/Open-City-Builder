@@ -113,6 +113,7 @@ void cSC4AutomataControllerManager::ClearControllerQInfo() {
         node.second.info.Clear();
     }
     queues_.clear();
+    queueRanks_.Clear();
 }
 
 void cSC4AutomataControllerManager::ClearControllers() {
@@ -127,6 +128,7 @@ void cSC4AutomataControllerManager::ClearControllers() {
         if (occupant) occupant->Release();
     }
     controllers_.clear();
+    controllerRanks_.Clear();
 }
 
 void cSC4AutomataControllerManager::HandlePostCityInit() {
@@ -245,8 +247,10 @@ void cSC4AutomataControllerManager::DropControllerEntry(cISC4Occupant* occupant)
         queue->second.info.Clear();
         if (occupant) occupant->Release();
         queues_.erase(queue);
+        queueRanks_.Remove(occupant);
     }
     controllers_.erase(KeyOf(occupant));
+    controllerRanks_.Remove(occupant);
     if (occupant) occupant->Release();
 }
 
@@ -263,6 +267,7 @@ tControllerQInfo* cSC4AutomataControllerManager::GetControllerQInfo(cISC4Occupan
     auto it = queues_.find(KeyOf(occupant));
     if (it != queues_.end()) return &it->second.info;
     if (!create) return nullptr;
+    queueRanks_.Add(occupant);
     QueueEntry& entry = queues_[KeyOf(occupant)];
     entry.occupant = occupant;
     if (occupant) occupant->AddRef();
@@ -326,6 +331,7 @@ cSC4AutomataController* cSC4AutomataControllerManager::AddControllerFromTemplate
     }
     auto found = controllers_.find(KeyOf(occupant));
     if (found == controllers_.end()) {
+        controllerRanks_.Add(occupant);
         ControllerEntry& entry = controllers_[KeyOf(occupant)];
         entry.occupant = occupant;
         if (occupant) occupant->AddRef();
@@ -731,6 +737,7 @@ bool cSC4AutomataControllerManager::Read(cIGZIStream& stream) {
         SC4ReadGZSerializable(stream, kOccupantIid, &occupantRaw, false);
         auto* occupant = static_cast<cISC4Occupant*>(occupantRaw);
         const bool isNew = controllers_.find(KeyOf(occupant)) == controllers_.end();
+        if (isNew) controllerRanks_.Add(occupant);
         ControllerEntry& entry = controllers_[KeyOf(occupant)];
         if (isNew) entry.occupant = occupant;
         std::uint32_t controllerCount = 0;
@@ -749,6 +756,7 @@ bool cSC4AutomataControllerManager::Read(cIGZIStream& stream) {
         SC4ReadGZSerializable(stream, kOccupantIid, &occupantRaw, false);
         auto* occupant = static_cast<cISC4Occupant*>(occupantRaw);
         const bool isNew = queues_.find(KeyOf(occupant)) == queues_.end();
+        if (isNew) queueRanks_.Add(occupant);
         QueueEntry& entry = queues_[KeyOf(occupant)];
         if (isNew) entry.occupant = occupant;
         std::uint32_t queued = 0;

@@ -5,6 +5,7 @@
 // framework command table, the city mouse router, the graphics system's self-scroll query, the change-terrain dialog, the
 // level-terrain tool, the animation recorder, the simulation frame marker and the render-stack shutdown hooks (the native
 // render stack owns those objects).
+#include "platform/SimClock.h"
 #include <cstring>
 #include <functional>
 #include <string>
@@ -584,8 +585,7 @@ struct StubView3DWin final : IView3DWinHost {
             services.hasView3D = [] { return CityView3DWin() != nullptr; };
             services.executeCommand = [this](std::uint32_t command) { ExecuteCommand(command); };
             services.nowMs = [] {
-                return static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::steady_clock::now().time_since_epoch()).count());
+                return platform::ClockMilliseconds();
             };
         }
         auto* proc = new cSC4PanelUIWinProc();

@@ -1,3 +1,5 @@
+#include "platform/DetTrace.h"
+#include "platform/SimClock.h"
 #include "rz/cRZRandomSuper.h"
 
 #include <ctime>
@@ -22,7 +24,7 @@ cRZRandomSuper::cRZRandomSuper(std::uint32_t seed) {
 
 void cRZRandomSuper::Seed(std::uint32_t seed) {
     if (seed == 0xffffffffu)
-        seed = Hash(static_cast<std::int32_t>(std::time(nullptr)), static_cast<std::int32_t>(std::clock()));
+        seed = Hash(static_cast<std::int32_t>(platform::CalendarNow()), static_cast<std::int32_t>(platform::FixedStep() ? 0 : std::clock()));
     std::uint32_t x = seed | 1u;
     for (int i = 0; i < kWords; ++i) {
         state_[i] = ((x * 0x10dcdu) >> 16) | (x & 0xffff0000u);
@@ -61,7 +63,9 @@ std::uint32_t cRZRandomSuper::RandomUint32Uniform() {
     y ^= y >> 11;
     y ^= (y & 0x13a58adu) << 7;
     y ^= (y & 0x1df8cu) << 15;
-    return y ^ (y >> 18);
+    y ^= y >> 18;
+    platform::DetTrace("super", y);
+    return y;
 }
 
 std::uint32_t cRZRandomSuper::RandomUint32Uniform(std::uint32_t range) {

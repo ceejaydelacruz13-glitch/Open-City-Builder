@@ -3,6 +3,7 @@
 // button of the Data Views panel was vetoed before the view saw it).
 // Every highlight view of UpdateHighlights is collected, the pothole decal is the game's icon and the data view's button
 // commands pass through the running tutorial's filter.
+#include "platform/SimClock.h"
 #include <cstddef>
 #include <chrono>
 #include "platform/Unwired.h"
@@ -164,8 +165,7 @@ public:
         return made ? static_cast<cISC4CustomView*>(raw) : nullptr;
     }
     std::uint32_t NowMilliseconds() override {
-        using namespace std::chrono;
-        return static_cast<std::uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+        return platform::ClockMilliseconds();
     }
     cIGZMessageServer2* MessageServer2() override { return SL::spMS2; }
     // SL::ATM() vslots 0x28 / 0x30 / 0x40: AddTickableObject, RemoveTickableObject (any priority), SetNewPriority.

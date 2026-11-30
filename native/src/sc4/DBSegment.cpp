@@ -3,6 +3,8 @@
 
 #include "sc4/DBSegment.h"
 
+#include "platform/DetTrace.h"
+
 #include <algorithm>
 
 #include "rz/cRZMessage2Standard.h"
@@ -332,6 +334,7 @@ void cSC4COMSerializer::Reset() {
 std::uint32_t cSC4COMSerializer::WriteIdOf(const cIGZSerializable* object) {
     if (!object) return 0;
     const auto [it, added] = writeIds_.emplace(object, static_cast<std::uint32_t>(writeIds_.size() + 1));
+    if (added && platform::DetTraceOn()) platform::DetTrace("saveid", (std::uint64_t(object->GetGZCLSID()) << 32) | it->second);
     return it->second;
 }
 

@@ -5,6 +5,7 @@
 //
 // Still neutral (each logs SC4_UNWIRED or is named here): the foundation occupants (layer 4), the
 // maintenance cost and localized names, the lot configurations behind the zone capacity map.
+#include "platform/SimClock.h"
 #include "app/NativeBuildingDevelopment.h"
 
 #include <cstdio>
@@ -440,7 +441,7 @@ public:
         if (cISC4Advisor* target = system ? system->GetAdvisor(advisor) : nullptr) target->PushEvent(static_cast<int>(event), nullptr);
     }
     static std::uint64_t NowMicros() {
-        return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+        return platform::ClockMicroseconds();
     }
     IConstructionResources* CreateConstructionResources() override { return new ConstructionResources(); }
     float DemandChannelSupply(std::uint32_t type) override {

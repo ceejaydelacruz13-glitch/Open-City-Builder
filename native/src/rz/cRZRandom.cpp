@@ -1,3 +1,5 @@
+#include "platform/DetTrace.h"
+#include "platform/SimClock.h"
 #include "rz/cRZRandom.h"
 
 #include <bit>
@@ -16,8 +18,8 @@ const double kGaussianClampTop = std::bit_cast<double>(0x4017ffe5c91d14e4ull);
 // cRZRandom::cRZRandom(unsigned int) @ 0x10003d34a, Seed @ 0x10003d396
 void cRZRandom::Seed(std::uint32_t seed) {
     if (seed == 0xFFFFFFFFu) {
-        const auto t = static_cast<std::uint32_t>(std::time(nullptr));
-        const auto c = static_cast<std::uint32_t>(std::clock());
+        const auto t = static_cast<std::uint32_t>(platform::CalendarNow());
+        const auto c = static_cast<std::uint32_t>(platform::FixedStep() ? 0 : std::clock());
         seed = ((c << 16) | c) ^ t;
     }
     lcgState_ = seed;
@@ -30,6 +32,7 @@ std::uint32_t cRZRandom::RandomUint32Uniform(std::uint32_t range) noexcept {
     if (range == 0) return 0;
     const std::uint64_t t = static_cast<std::uint64_t>(lcgState_) * kLcgMul + kLcgInc;
     lcgState_ = static_cast<std::uint32_t>(t);
+    platform::DetTrace("rand", lcgState_);
     const std::uint64_t r = (t >> 16) & 0xffffffffull;
     return static_cast<std::uint32_t>((static_cast<std::uint64_t>(range) * r) >> 32);
 }
@@ -38,6 +41,7 @@ std::uint32_t cRZRandom::RandomUint32Uniform(std::uint32_t range) noexcept {
 std::uint32_t cRZRandom::RandomUint32Uniform() noexcept {
     const std::uint64_t t = static_cast<std::uint64_t>(lcgState_) * kLcgMul + kLcgInc;
     lcgState_ = static_cast<std::uint32_t>(t);
+    platform::DetTrace("rand", lcgState_);
     return static_cast<std::uint32_t>(t >> 16);
 }
 
@@ -47,6 +51,7 @@ std::int32_t cRZRandom::RandomSint32RangeUniform(std::int32_t lo, std::int32_t h
     if (span == 0) return lo;
     const std::uint64_t t = static_cast<std::uint64_t>(lcgState_) * kLcgMul + kLcgInc;
     lcgState_ = static_cast<std::uint32_t>(t);
+    platform::DetTrace("rand", lcgState_);
     const std::uint64_t r = (t >> 16) & 0xffffffffull;
     return static_cast<std::int32_t>((static_cast<std::uint64_t>(span) * r) >> 32) + lo;
 }
@@ -60,6 +65,7 @@ std::int32_t cRZRandom::RandomSint32RangeGaussianFast(std::int32_t lo, std::int3
         sum += (state >> 16) & 0xffffffffull;
     }
     lcgState_ = static_cast<std::uint32_t>(state);
+    platform::DetTrace("rand4", lcgState_);
     const std::uint64_t mean = (sum >> 2) & 0xffffffffull;
     return static_cast<std::int32_t>((mean * static_cast<std::uint32_t>(hi - lo)) >> 32) + lo;
 }
@@ -69,9 +75,10 @@ std::int32_t cRZRandom::RandomSint32RangeGaussianFast(std::int32_t lo, std::int3
 // the value is not rounded to float first.
 double cRZRandom::NextMulUnit() noexcept {
     std::int32_t s = mulState_;
-    if (s == 0) s = static_cast<std::int32_t>(std::clock());
+    if (s == 0) s = platform::FixedStep() ? 12345 : static_cast<std::int32_t>(std::clock());
     s = static_cast<std::int32_t>(static_cast<std::uint32_t>(s) * static_cast<std::uint32_t>(kMulFactor));
     mulState_ = s;
+    platform::DetTrace("randmul", static_cast<std::uint32_t>(s));
     return static_cast<double>(s) * static_cast<double>(kUnitScale);
 }
 

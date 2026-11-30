@@ -47,6 +47,7 @@
 // index clamps every type outside 1..12 to slot 0; GetTileInfoByNetwork walks the chain for a pointer
 // equality; TickSingleIntersection writes a zero automaton list count after a switch.
 #pragma once
+#include "platform/StableOrder.h"
 #include <cstdint>
 #include <list>
 #include <unordered_map>
@@ -357,7 +358,16 @@ public:
     void ReleaseTileInfo(TrafficTileInfo* tile);   // 0x10029b414
     void RemoveUnusableNetworkOccupant(ITrafficNetworkMapOccupant* occupant, const SC4RectInt32* rect);   // 0x10029a790
     SC4RectInt32 GetVisibleCellRect() const { return visible_; }   // 0x1002a0502
-    const std::unordered_map<ITrafficNetworkMapOccupant*, TrafficIntersectionArray>& GetIntersectionMap() const {
+    // Keyed by the occupant's address; a fixed-step run hashes by the order of addition (platform/StableOrder.h).
+    struct IntersectionHash {
+        const platform::StableRanks* ranks = nullptr;
+        std::size_t operator()(ITrafficNetworkMapOccupant* occupant) const {
+            const std::size_t normal = std::hash<const void*>()(occupant);
+            return ranks ? ranks->Hash(occupant, normal) : normal;
+        }
+    };
+    using IntersectionMap = std::unordered_map<ITrafficNetworkMapOccupant*, TrafficIntersectionArray, IntersectionHash>;
+    const IntersectionMap& GetIntersectionMap() const {
         return intersections_;   // 0x1002a0510
     }
     std::size_t TileCount() const;   // test helper: live TileInfo nodes
@@ -480,7 +490,8 @@ private:
     int shift_ = 1;                              // +0x38
     bool tunnelPaths_ = false;                   // +0x39
     std::vector<TrafficTileInfo*> grid_;         // +0x28
-    std::unordered_map<ITrafficNetworkMapOccupant*, TrafficIntersectionArray> intersections_;   // +0x40
+    platform::StableRanks intersectionRanks_;
+    IntersectionMap intersections_{0, IntersectionHash{&intersectionRanks_}};   // +0x40
     bool intersectionsDirty_ = false;            // +0x68
     std::unordered_map<ITrafficNetworkMapOccupant*, TrafficTrainJunctionArray> trainJunctions_;   // +0x70
     bool tileOccupancyDirty_ = false;            // +0xa0

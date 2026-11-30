@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
@@ -306,7 +307,7 @@ bool cSC4HistoryWarehouse::DoDailySimulation() {
         coalescedThisDay_ = 0;
         state_ = 2;
     }
-    const auto start = std::chrono::steady_clock::now();
+    const auto start = platform::ClockNow();
     int* reset = &state_;
     if (static_cast<int>(series_.size()) > 0) {
         const int limit = static_cast<int>(series_.size()) / 365;
@@ -322,7 +323,7 @@ bool cSC4HistoryWarehouse::DoDailySimulation() {
             }
             ++cursor_;
             count = coalescedThisDay_;
-        } while (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count() < 5);
+        } while (std::chrono::duration_cast<std::chrono::milliseconds>(platform::ClockNow() - start).count() < 5);
         (void)done;
         if (coalescedThisDay_ <= limit) return false;
     }

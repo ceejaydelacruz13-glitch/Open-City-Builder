@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "sc4/PropDeveloper.h"
 #include "sc4/SimStreamOps.h"
 
@@ -37,7 +38,7 @@ constexpr const char* kAgentName = "cSC4PropDeveloper";
 // The constructor's seed (0x100121847..0x1001218c3): seconds of the local day plus the days since
 // cRZTime::mRefDate, times 28, all in 32-bit arithmetic.
 std::uint32_t PropDeveloperSeed() {
-    const std::time_t now = std::time(nullptr);
+    const std::time_t now = platform::CalendarNow();
     const std::tm* local = std::localtime(&now);
     if (!local) return 0;
     const cRZDate today(static_cast<std::uint32_t>(local->tm_mon + 1),

@@ -3,22 +3,30 @@
 // because the stub's names clash with the real SDL3 the window uses.
 #include <SDL.h>
 
+#include "platform/SimClock.h"
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 
 namespace linuxapp {
 
+// The machine's clock: the frame laps, the frame pacing and the limits of a test script's waits.
 double NowMs() {
     using namespace std::chrono;
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
+// The game's clock (platform/SimClock.h: counted in a fixed-step run): the ticks the recovered code reads and the pumped timers.
+static double GameNowMs() {
+    return std::chrono::duration<double, std::milli>(platform::ClockNow().time_since_epoch()).count();
+}
+
 // SDL_GetTicks / SDL_GetTicksNS for the stub SDL clock: time since start-up, never 0 (a cRZTimer started at tick 0 counts as
 // stopped). The nanoseconds give the city view's per-frame scroll step its real frame time instead of whole milliseconds.
 void UpdateStubTicks() {
-    static const double start = NowMs();
-    const double ms = NowMs() - start;
+    static const double start = GameNowMs();
+    const double ms = GameNowMs() - start;
     g_ticks = 1u + static_cast<std::uint32_t>(static_cast<std::uint64_t>(ms));
     g_ticksNS = 1'000'000ull + static_cast<std::uint64_t>(ms * 1'000'000.0);
 }
@@ -26,7 +34,7 @@ void UpdateStubTicks() {
 // Fires every armed timer whose interval has passed (a timer is armed from the first pump after it was added). The callback
 // answers the next interval; 0 ends the timer. Callbacks may add or remove timers, so each one is looked up again by id.
 void PumpTimers() {
-    const double now = NowMs();
+    const double now = GameNowMs();
     UpdateStubTicks();
     std::vector<SDL_TimerID> due;
     for (StubSDLTimer& t : g_timers) {
@@ -47,7 +55,7 @@ void PumpTimers() {
                 if (id == g_activeTimerId) { g_timerCallback = nullptr; g_activeTimerId = 0; }
             } else {
                 it->interval = next;
-                it->armedAt = NowMs();
+                it->armedAt = GameNowMs();
             }
             break;
         }

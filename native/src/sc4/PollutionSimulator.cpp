@@ -1,3 +1,4 @@
+#include "platform/SimClock.h"
 #include "sc4/PollutionSimulator.h"
 #include "platform/Unwired.h"
 #include "sc4/SimStreamOps.h"
@@ -846,7 +847,7 @@ void cSC4PollutionSimulator::AddRadiationToCity(const float position[3], float a
 // 0x4c09c4d3 (i386 0x00b49bd0); only the water effects' positions draw from it.
 static cRZRandomSuper& EffectRandom() {
     static cRZRandomSuper random([] {
-        const std::time_t now = std::time(nullptr);
+        const std::time_t now = platform::CalendarNow();
         std::tm local{};
         localtime_r(&now, &local);
         return static_cast<std::uint32_t>(static_cast<std::int64_t>(now) + local.tm_gmtoff) ^ 0x4c09c4d3u;

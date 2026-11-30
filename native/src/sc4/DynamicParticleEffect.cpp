@@ -1,4 +1,5 @@
 // cSC4DynamicParticleEffect — see DynamicParticleEffect.h. Hand port of the Mac i386 functions.
+#include "platform/SimClock.h"
 #include "sc4/DynamicParticleEffect.h"
 
 #include <cmath>
@@ -26,7 +27,7 @@ constexpr const char* kDefaultSlave = "default_dynparticle_slave";
 // time) ^ 0xac09c22b.
 cRZRandom& FileRandom() {
     static cRZRandom random([] {
-        const std::time_t now = std::time(nullptr);
+        const std::time_t now = platform::CalendarNow();
         std::tm local{};
         localtime_r(&now, &local);
         const cRZDate today(static_cast<std::uint32_t>(local.tm_mon + 1), static_cast<std::uint32_t>(local.tm_mday),

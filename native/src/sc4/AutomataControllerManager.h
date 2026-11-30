@@ -26,6 +26,8 @@
 #include <string>
 #include <unordered_map>
 
+#include "platform/StableOrder.h"
+
 #include "gz/WinInterfaces.h"
 #include "gz/cGZMessageServer.h"
 #include "gz/cIGZMessage2.h"
@@ -214,8 +216,17 @@ private:
     float viewPosition_[3] = {0, 0, 0};              // +0x70
     bool scrolling_ = false;                         // +0x7c
     bool enabled_ = true;                            // +0x7d
-    std::unordered_map<std::uintptr_t, ControllerEntry> controllers_;   // +0x80
-    std::unordered_map<std::uintptr_t, QueueEntry> queues_;             // +0xa8
+    // Both maps are keyed by the occupant's address; a fixed-step run hashes by the order of addition (platform/StableOrder.h).
+    struct OccupantKeyHash {
+        const platform::StableRanks* ranks = nullptr;
+        std::size_t operator()(std::uintptr_t key) const {
+            const std::size_t normal = std::hash<std::uintptr_t>()(key);
+            return ranks ? ranks->Hash(reinterpret_cast<const void*>(key), normal) : normal;
+        }
+    };
+    platform::StableRanks controllerRanks_, queueRanks_;
+    std::unordered_map<std::uintptr_t, ControllerEntry, OccupantKeyHash> controllers_{0, OccupantKeyHash{&controllerRanks_}};   // +0x80
+    std::unordered_map<std::uintptr_t, QueueEntry, OccupantKeyHash> queues_{0, OccupantKeyHash{&queueRanks_}};                  // +0xa8
 };
 
 }  // namespace sc4
