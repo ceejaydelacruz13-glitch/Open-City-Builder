@@ -1,6 +1,8 @@
 // The credits dialog's text and opener, as the Windows build does them.
 #include "app/NativeCredits.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include "app/NativeWinMgr.h"
@@ -47,6 +49,7 @@ struct CreditsView final : ICreditsView {
         parent->ChildAdd(view);
         html->SetDocument(std::string(text.ToChar()), cRZString());
         parent->ChildDelete(placeholder);
+        if (std::getenv("SC4_DEBUG")) std::printf("credits: text view %u chars\n", static_cast<unsigned>(text.Strlen()));
         return true;
     }
 };

@@ -2693,6 +2693,31 @@ int main(int argc, char** argv) {
                         std::printf("modal input: sdlclick %d,%d at frame %d\n", x, y, at);
                         continue;
                     }
+                    if (std::sscanf(item.c_str(), "%d:tapid:%127[0-9a-fA-F]", &at, text) == 2) {   // FRAME:tapid:HEXID clicks that window's center
+                        if (at != current) continue;
+                        fired.insert(entry);
+                        const std::uint32_t id = std::uint32_t(std::strtoul(text, nullptr, 16));
+                        cIGZWin* w = FindShownWindow(gMgr->GetMainWindow(), id);
+                        if (!w) { std::printf("modal input: tapid %08x not shown at frame %d\n", id, at); continue; }
+                        cRZRect a = w->GetArea();
+                        int wx = a.left, wy = a.top;
+                        for (cIGZWin* p = w->GetParentWin(); p; p = p->GetParentWin()) { const cRZRect pa = p->GetArea(); wx += pa.left; wy += pa.top; }
+                        int ww = 0, wh = 0;
+                        SDL_GetWindowSize(gWindow, &ww, &wh);
+                        const float px = float(wx + (a.right - a.left) / 2) * float(ww) / float(gW), py = float(wy + (a.bottom - a.top) / 2) * float(wh) / float(gH);
+                        SDL_Event e{};
+                        e.type = SDL_EVENT_MOUSE_MOTION; e.motion.windowID = SDL_GetWindowID(gWindow); e.motion.x = px; e.motion.y = py;
+                        SDL_PushEvent(&e);
+                        for (const SDL_EventType type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+                            SDL_Event b{};
+                            b.type = type; b.button.windowID = SDL_GetWindowID(gWindow); b.button.button = SDL_BUTTON_LEFT;
+                            b.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN; b.button.clicks = 1; b.button.x = px; b.button.y = py;
+                            SDL_PushEvent(&b);
+                        }
+                        PumpEvents();
+                        std::printf("modal input: tapid %08x at frame %d\n", id, at);
+                        continue;
+                    }
                     if (std::sscanf(item.c_str(), "%d:key:%d", &at, &x) == 2) {
                         if (at != current) continue;
                         fired.insert(entry);
