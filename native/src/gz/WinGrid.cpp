@@ -289,8 +289,8 @@ bool cGZWinGrid::GetCellArea(cRZRect& out) {   // @ 0x100251848
     return true;
 }
 
-bool cGZWinGrid::GZOnCharacter(char character) {   // @ 0x100251928 (the original adds 8 to the character)
-    return cGZWin::GZOnCharacter(static_cast<char>(character + 8));
+bool cGZWinGrid::GZOnCharacter(char) {   // Windows grid vtable 0x00add7b0 slot 129 -> 0x0093878e: answers false
+    return false;
 }
 
 bool cGZWinGrid::GZOnKeyDown(std::uint32_t key, std::uint32_t modifiers) {   // @ 0x100251940

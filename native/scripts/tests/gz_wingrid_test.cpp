@@ -181,7 +181,8 @@ int main() {
     // (the original's constructor, Mac i386 0x001b8d03: +0x14c = 100, +0x150 = 0x14)
     CHECK(grid->GetDefaultColumnWidth() == 100 && grid->GetDefaultRowHeight() == 0x14);
     int headerHeight = 0, headerWidth = 0;
-    CHECK(grid->GetHeaderSizes(headerHeight, headerWidth) && headerHeight == 20 && headerWidth == 5);
+    CHECK(grid->GetHeaderSizes(headerHeight, headerWidth) && headerHeight == 20 && headerWidth == 80);   // Windows ctor 0x009abc95
+    CHECK(!grid->GZOnCharacter('a'));   // Windows slot 129 -> 0x0093878e answers false
     int l = 0, t = 0, r = 0, b = 0;
     CHECK(grid->GetGutters(l, t, r, b) && l == 5 && t == 5 && r == 5 && b == 5);
     CHECK(grid->GetCellGutters(l, t, r, b) && l == 1 && t == 1 && r == 1 && b == 1);

@@ -7,7 +7,7 @@
 //   +0x158 uint32 flags                +0x15c int log level (RZ::LM() answer at Init, 1 when absent)
 //   +0x160 bool recalculate pending    +0x164 int recalculation pause count
 //   +0x168 bool invalidate pending     +0x16c gutters (l, t, r, b)            +0x17c cell gutters (l, t, r, b)
-//   +0x18c int column header height (20)   +0x190 int row header width (5)
+//   +0x18c int column header height (20)   +0x190 int row header width (80)
 //   +0x194 grid area width, +0x198 grid area height, +0x19c cell area width, +0x1a0 cell area height
 //   +0x1a4 first visible column        +0x1a8 first visible row
 //   +0x1ac float visible columns       +0x1b0 float visible rows
@@ -37,12 +37,12 @@
 // IWinGridHost above covers the two places the grid reaches outside the control family (the text of a cell window,
 // which is a cGZWinTextEdit, and turning a scrollbar image IWinBuffer into the cIGZBuffer the scrollbar wants).
 //
-// Quirks kept: GZOnCharacter adds 8 to the character before forwarding it to the window (0x100251928);
+// Quirks kept: GZOnCharacter answers false (Windows 0x0093878e; the Mac build added 8 and forwarded it);
 // EnableHeaders answers false (0x100256996); DeleteCell always answers false (0x10025705a); ClearCellFormat removes
 // the whole cell when it has no value even if it still holds extra data (0x100259096; we free it, the original leaks
 // it); the click timer only compares
 // against the 500 ms window and is never re-armed for a double click (0x10025237e); RemoveScrollBar always answers
-// true (0x100254de2); the row-header width defaults to 5 and the row height to 0x140 (0x10025086a).
+// true (0x100254de2). The row-header width defaults to 80 and the row height to 20 (Windows ctor 0x009abc95).
 #pragma once
 #include <cstdint>
 #include <list>
@@ -552,7 +552,7 @@ protected:
     bool invalidatePending_ = false;                // +0x168
     std::int32_t gutterLeft_ = 5, gutterTop_ = 5, gutterRight_ = 5, gutterBottom_ = 5;   // +0x16c
     std::int32_t cellGutterLeft_ = 1, cellGutterTop_ = 1, cellGutterRight_ = 1, cellGutterBottom_ = 1;   // +0x17c
-    std::int32_t columnHeaderHeight_ = 20, rowHeaderWidth_ = 5;   // +0x18c, +0x190
+    std::int32_t columnHeaderHeight_ = 20, rowHeaderWidth_ = 0x50;   // +0x18c, +0x190 (Windows 0x009abc95: 0x14, 0x50)
     std::int32_t gridAreaWidth_ = 1, gridAreaHeight_ = 1;         // +0x194, +0x198
     std::int32_t cellAreaWidth_ = 1, cellAreaHeight_ = 1;         // +0x19c, +0x1a0
     std::int32_t firstVisibleColumn_ = 0, firstVisibleRow_ = 0;   // +0x1a4, +0x1a8
