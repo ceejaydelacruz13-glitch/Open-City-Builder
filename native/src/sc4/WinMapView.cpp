@@ -462,6 +462,8 @@ void cSC4WinMapView::Update() {
     if (useMarkedCells_ && markedCells_ && !markedCellsRegistered_) {
         // renderer vslot 0x100: AddMarkedCellView(markedCells, 5, 1000)
         if (g_host->AddMarkedCells(markedCells_)) markedCellsRegistered_ = true;
+        if (std::getenv("SC4_MAPVIEWDEBUG"))
+            std::fprintf(stderr, "map view: marked cells %s with the renderer\n", markedCellsRegistered_ ? "registered" : "NOT registered");
     }
     IWinMapViewColorSink* map = g_host->ViewColorSink(parentWin());
     int width = 0, height = 0;
@@ -1225,6 +1227,12 @@ void cSC4WinMapView::DisplayStandardUint8Grid(const std::vector<std::vector<std:
     const int rows = static_cast<int>(grid.size());
     const int cols = static_cast<int>(grid[0].size());
     const int cityX = g_host->CitySizeXInCells(), cityZ = g_host->CitySizeZInCells();
+    if (std::getenv("SC4_MAPVIEWDEBUG")) {
+        int lo = 255, hi = 0;
+        for (const auto& row : grid)
+            for (std::uint8_t v : row) { lo = std::min<int>(lo, v); hi = std::max<int>(hi, v); }
+        std::fprintf(stderr, "map view: source uint8 grid %dx%d, values %d..%d, centre %d\n", rows, cols, lo, hi, grid[rows / 2][cols / 2]);
+    }
     if (clampGridToCity_ && (rows < cityX || cols < cityZ)) {
         ByteGrid city = SizedGrid(cityX, cityZ);
         InterpolateGrid<std::uint8_t, 0>(city, grid);
@@ -1243,6 +1251,16 @@ void cSC4WinMapView::DisplayStandardUint8Grid(const std::vector<std::vector<std:
     cRZRect area;
     buffer->GetBufferArea(area);
     MakeMapColorBuffer(*use, rows, cols, buffer, area.right - area.left, area.bottom - area.top, paletteB_);
+    if (std::getenv("SC4_MAPVIEWDEBUG")) {
+        int histogram[8] = {};
+        for (const auto& row : *use)
+            for (std::uint8_t v : row) ++histogram[v >> 5];
+        std::fprintf(stderr, "map view: uint8 grid %dx%d cells %.0fx%.0f m, values by 32s:", rows, cols, cellSizeX, cellSizeZ);
+        for (int n : histogram) std::fprintf(stderr, " %d", n);
+        std::fprintf(stderr, "; palette A");
+        for (int i = 0; i < 256; i += 32) std::fprintf(stderr, " %d=%08x", i, paletteA_[i]);
+        std::fprintf(stderr, " 255=%08x\n", paletteA_[255]);
+    }
     if (markedCellsRegistered_ && markedCells_) {
         std::vector<WinMapCell> cells;
         std::vector<std::uint32_t> colors;

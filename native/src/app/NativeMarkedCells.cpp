@@ -5,6 +5,8 @@
 // occupant manager's first occupant through a cSC4NetworkOccupantFilter(0x1f4f)) at each corner, 15.5 higher for the raised
 // types (flags 0x304); a piece with flag 0x100000 and no active edges leaves its cell out. The depth-inverted second pass
 // (SetCellColorDepthInvert) has no caller natively.
+#include <cstdlib>
+#include <cstdio>
 #include <cmath>
 #include <cstring>
 #include <cstdint>
@@ -121,6 +123,16 @@ public:
 
     // Update (0x0051ade0): nothing without cells; one colour for all when no per-cell colours were given.
     void DrawViewObject(SC4DrawContext& context) override {
+        if (std::getenv("SC4_MAPVIEWDEBUG")) {
+            static std::size_t last = ~std::size_t(0);
+            if (cells_.size() != last) {
+                std::fprintf(stderr, "marked cells: drawing %zu cells (%zu colours), cell size %.1f x %.1f, first", cells_.size(), colors_.size(), cellX_, cellZ_);
+                for (std::size_t i = 0; i < cells_.size() && i < 4; ++i)
+                    std::fprintf(stderr, " %d,%d=%08x", cells_[i].x, cells_[i].z, i < colors_.size() ? colors_[i] : cellColor_);
+                std::fprintf(stderr, "\n");
+            }
+            last = cells_.size();
+        }
         if (cells_.empty()) return;
         const std::uint32_t* single = colors_.empty() ? &cellColor_ : nullptr;
         const int depthOffset = context.GetDepthOffset();
