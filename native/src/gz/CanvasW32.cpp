@@ -219,17 +219,18 @@ bool cGZCanvasW32::GetInputGenerationEnabled(std::uint32_t which) const {
     return false;
 }
 
-// Disabling counts up (bit 1: keyboard, bit 2: mouse); the first mouse disable drops the message-server hook for the
-// mouse notification, the last re-enable puts it back.
+// Disabling counts up (bit 1: keyboard, bit 2: mouse). Windows 0x0098bdc0: the first mouse disable registers the canvas
+// itself for the mouse notification (DoMessage then follows the cursor from the messages others send), the last
+// re-enable takes it off again.
 void cGZCanvasW32::SetInputGenerationEnabled(std::uint32_t which, bool enable) {
     if (enable) {
         if ((which & 1) != 0 && keyboardDisabled_ > 0) --keyboardDisabled_;
         if ((which & 2) != 0 && mouseDisabled_ > 0 && --mouseDisabled_ == 0 && messageServer2_)
-            messageServer2_->RemoveNotification(static_cast<cIGZMessageTarget2*>(nullptr), kMouseNotification);
+            messageServer2_->RemoveNotification(static_cast<cIGZMessageTarget2*>(this), kMouseNotification);
     } else {
         if ((which & 1) != 0) ++keyboardDisabled_;
         if ((which & 2) != 0 && mouseDisabled_++ == 0 && messageServer2_)
-            messageServer2_->AddNotification(static_cast<cIGZMessageTarget2*>(nullptr), kMouseNotification);
+            messageServer2_->AddNotification(static_cast<cIGZMessageTarget2*>(this), kMouseNotification);
     }
 }
 

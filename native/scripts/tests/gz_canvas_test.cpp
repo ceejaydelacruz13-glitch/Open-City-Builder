@@ -27,8 +27,9 @@ struct Server final : cIGZMessageServer2 {
         return true;
     }
     bool MessagePost(cIGZMessage2*, bool) override { return true; }
-    bool AddNotification(cIGZMessageTarget2*, std::uint32_t t) override { notes.push_back({'+', t}); return true; }
-    bool RemoveNotification(cIGZMessageTarget2*, std::uint32_t t) override { notes.push_back({'-', t}); return true; }
+    cIGZMessageTarget2* noteTarget = nullptr;
+    bool AddNotification(cIGZMessageTarget2* target, std::uint32_t t) override { noteTarget = target; notes.push_back({'+', t}); return true; }
+    bool RemoveNotification(cIGZMessageTarget2* target, std::uint32_t t) override { noteTarget = target; notes.push_back({'-', t}); return true; }
     bool GeneralMessagePostToTarget(cIGZMessage2*, cIGZMessageTarget2*) override { return true; }
     bool CancelGeneralMessagePostsToTarget(cIGZMessageTarget2*) override { return true; }
     bool OnTick(std::uint32_t) override { return true; }
@@ -113,8 +114,21 @@ int main() {
     canvas->SetInputGenerationEnabled(2, false); canvas->SetInputGenerationEnabled(2, false);
     CHECK(server.notes.size() == 1 && server.notes[0].first == '+');                // only the first disable hooks the server
     canvas->OnMouseMove(1, 1, 0); CHECK(server.sent.empty());
+    // Windows 0x0098bdc0: the canvas itself is the target of the mouse notification (0xfa0c6390) while it generates no
+    // mouse input, and follows the cursor from the mouse moves others send
+    CHECK(server.notes[0].second == 0xfa0c6390 && server.noteTarget == static_cast<cIGZMessageTarget2*>(canvas));
+    {
+        auto* move = new gz::cGZMouseMessage();
+        move->AddRef();
+        move->Initialize(0xd, cRZPoint{321, 123}, 0, 0);   // 0xd = mouse move
+        if (server.noteTarget) CHECK(server.noteTarget->DoMessage(move));
+        CHECK(canvas->LastCursorPositionX() == 321 && canvas->LastCursorPositionY() == 123);
+        move->Release();
+        server.noteTarget = nullptr;
+    }
     canvas->SetInputGenerationEnabled(2, true); CHECK(server.notes.size() == 1);
     canvas->SetInputGenerationEnabled(2, true); CHECK(server.notes.size() == 2 && server.notes[1].first == '-');
+    CHECK(server.noteTarget == static_cast<cIGZMessageTarget2*>(canvas));
     canvas->SetInputGenerationEnabled(1, true);
     CHECK(canvas->GetInputGenerationEnabled(1) && canvas->GetInputGenerationEnabled(2));
 

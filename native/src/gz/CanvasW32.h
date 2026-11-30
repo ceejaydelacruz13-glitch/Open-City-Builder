@@ -34,7 +34,9 @@ enum GZCanvasEvent : std::uint32_t {
     kCanvasUninitialize = 6, kCanvasRestore = 7, kCanvasWindowCreated = 8, kCanvasWindowDestroyed = 9,
 };
 
-class cGZCanvasW32 : public cRZSystemService {
+// The canvas is also a message target (Windows: the subobject at +0x10): while mouse input generation is turned off it
+// listens for the mouse notification itself to keep the last cursor position.
+class cGZCanvasW32 : public cRZSystemService, public cIGZMessageTarget2 {
 public:
     cGZCanvasW32();                                                 // @ 0x100619430
     ~cGZCanvasW32() override = default;                              // @ 0x100619b2c
@@ -80,7 +82,7 @@ public:
     int Class() const { return 0; }                                 // @ 0x10061bbd0
     bool AddWinProcFilter(cIGZWinProcFilterW32* filter, bool add);  // @ 0x10061a960
     bool DoMessage(cGZMessage&) { return true; }                    // @ 0x10061a4fe
-    bool DoMessage(cIGZMessage2* message);                          // @ 0x10061a50e
+    bool DoMessage(cIGZMessage2* message) override;                 // @ 0x10061a50e
     bool FinalRelease();                                            // @ 0x10061a4d0
 
     // native window events (the window procedure's handlers)
