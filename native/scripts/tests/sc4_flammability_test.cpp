@@ -155,6 +155,14 @@ int main() {
     CHECK(sim.GetFlammabilityGrid()->GetTractValue(3, 3) == 60);
     CHECK(!sim.IsCellFlammable(10, 10));                            // flagged occupant skipped
     CHECK(!sim.IsCellFlammable(-1, 4) && !sim.IsCellFlammable(4, 16));
+    // an occupant wholly outside the city: the original's clip zeroes its rectangle, so cell (0, 0) takes its value
+    // (Windows 0x006af380 with clip 0x0048ed90); removed again it falls back to nothing
+    FakeOccupant outside(kOccupantTypeBuilding, SC4Rect{20, 20, 21, 21}, 70);
+    CHECK(!sim.IsCellFlammable(0, 0));
+    sim.OnMessage(kFlammabilityMsgOccupantAdded, &outside);
+    CHECK(sim.IsCellFlammable(0, 0) && sim.GetFlammabilityGrid()->GetTractValue(0, 0) == 70);
+    sim.OnMessage(kFlammabilityMsgOccupantRemoved, &outside);
+    CHECK(!sim.IsCellFlammable(0, 0));
 
     // ordinance multiplier applies on the next messages (rain doubles by the 2.0 tunable)
     host.resistance = 0.5f;

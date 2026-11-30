@@ -196,11 +196,17 @@ void cSC4FlammabilitySimulator::DoOccupantUpdate(ISimOccupant* occupant, bool in
     rect.z0 <<= shift;
     rect.x1 <<= shift;
     rect.z1 <<= shift;
+    // Windows 0x006af380: an out-of-range rectangle is intersected with the city (clip 0x0048ed90); one that misses the
+    // city entirely becomes all zeros, so cell (0, 0) is updated.
     if (rect.x0 < 0 || rect.z0 < 0 || rect.x1 >= cityCellsX_ || rect.z1 >= cityCellsZ_) {
-        rect.x0 = std::max(rect.x0, 0);
-        rect.z0 = std::max(rect.z0, 0);
-        rect.x1 = std::min(rect.x1, cityCellsX_ - 1);
-        rect.z1 = std::min(rect.z1, cityCellsZ_ - 1);
+        if (rect.x0 <= cityCellsX_ - 1 && 0 <= rect.x1 && rect.z0 <= cityCellsZ_ - 1 && 0 <= rect.z1) {
+            rect.x0 = std::max(rect.x0, 0);
+            rect.z0 = std::max(rect.z0, 0);
+            rect.x1 = std::min(rect.x1, cityCellsX_ - 1);
+            rect.z1 = std::min(rect.z1, cityCellsZ_ - 1);
+        } else {
+            rect = SC4Rect{0, 0, 0, 0};
+        }
     }
     for (int x = rect.x0; x <= rect.x1; ++x) {
         for (int z = rect.z0; z <= rect.z1; ++z) {
