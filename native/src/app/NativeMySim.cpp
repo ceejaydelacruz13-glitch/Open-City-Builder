@@ -833,6 +833,7 @@ public:
     cIGZUnknown* CreateChangeHouseTool(cSC4MySim* sim) override { return MakeTool<sc4::cSC4MySimInputControlChangeHouse>(sim); }
     cIGZUnknown* CreateChangeJobTool(cSC4MySim* sim) override { return MakeTool<sc4::cSC4MySimInputControlChangeJob>(sim); }
     // --- message plumbing ---
+    // SL::ATM()->AddTickableObject(target, 0xff): the animation ticks (0x86ad10ee) reach the target
     void RegisterInputControlTarget(cIGZMessageTarget2* target) override { if (cIGZMessageServer2* atm = AnimationTickServerView()) atm->AddNotification(target, 0xff); }
     void UnregisterInputControlTarget(cIGZMessageTarget2* target) override { if (cIGZMessageServer2* atm = AnimationTickServerView()) atm->RemoveNotification(target, 0xff); }
     bool AddNotification(cIGZMessageTarget2* target, std::uint32_t type) override { return SL::spMS2 && SL::spMS2->AddNotification(target, type); }
@@ -1032,6 +1033,7 @@ IMySimDispatchVehicleView* NativeMySimVehicleView() {
 class DispatchHost final : public IMySimDispatchHost {
 public:
     cIGZMessageServer2* MessageServer() override { return SL::spMS2; }
+    // SL::ATM()->AddTickableObject(target, 0xff): the animation ticks (0x86ad10ee) reach the target
     void RegisterInputControlTarget(cIGZMessageTarget2* target) override { if (cIGZMessageServer2* atm = AnimationTickServerView()) atm->AddNotification(target, 0xff); }
     void UnregisterInputControlTarget(cIGZMessageTarget2* target) override { if (cIGZMessageServer2* atm = AnimationTickServerView()) atm->RemoveNotification(target, 0xff); }
     cISC4PathFinder* PathFinder() override { return SharedPathFinder(); }

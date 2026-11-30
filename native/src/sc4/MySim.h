@@ -128,7 +128,7 @@ enum MySimState : std::int32_t {
 };
 
 // Things the sim sends/hears. The values are the original message types and event ids.
-constexpr std::uint32_t kMessageMySimSimulate = 0x8ad610ee;          // DoMessage "the simulator ticked" (=-0x7952ef12)
+constexpr std::uint32_t kMessageMySimSimulate = 0x86ad10ee;          // the animation tick (Windows 0x0042d150, 0x0043dfd0)
 constexpr std::uint32_t kMessageMySimToolMessage = 0xbb04126;        // create the dispatch tool
 constexpr std::uint32_t kMessageMySimChanged = 0x4bc42c48;           // "this sim changed", data1 = cISC4MySim*
 constexpr std::uint32_t kMessageMySimHideAll = 0x26d31ec1;           // hide residence/location/pylon
