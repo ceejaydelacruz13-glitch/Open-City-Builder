@@ -66,7 +66,12 @@ struct FakeModel final : IAutomatonModel {
     float shade[4] = {1, 1, 1, 1};
     int processorInits = 0, lightings = 0;
     void AddDrawFlagsAndShade(std::uint32_t flags, const float* values) override { drawFlags |= flags; std::memcpy(shade, values, sizeof(shade)); }
-    void InitModelProcessor() override { ++processorInits; }
+    bool processorAccepts = true, processorHolds = false;
+    int processorReleases = 0;
+    // cS3DModelProcessor::SetModel refuses an instance with a frame animation (Windows 0x008038d0: 2+ frames)
+    bool InitModelProcessor() override { ++processorInits; processorHolds = processorAccepts && frameCount < 2; return processorHolds; }
+    void ReleaseModelProcessor() override { ++processorReleases; processorHolds = false; }
+    bool HasProcessorModel() const override { return processorHolds; }
     void LightModel() override { ++lightings; }
 };
 
@@ -230,6 +235,8 @@ struct FakeHost final : IAutomatonHost {
     void StartSoundLoop(std::uint32_t soundId, std::uint32_t handle) override { loopEvents.push_back({'+', soundId, handle, 0, 0, 0}); }
     void MoveSoundLoop(std::uint32_t handle, std::uint32_t x, std::uint32_t y, std::uint32_t z) override { loopEvents.push_back({'m', 0, handle, x, y, z}); }
     std::uint32_t ViewZoom() override { return zoom; }
+    bool lighting = false;
+    bool LightingAvailable() override { return lighting; }
     void ViewZoomAndRotation(int& zoomOut, int& rotationOut) override { zoomOut = 2; rotationOut = 3; }
     bool IsDrivingMode() override { return drivingMode; }
     bool driveCell = false;
@@ -358,6 +365,51 @@ int main() {
         CHECK(automaton->CheckAutomataFlag(kAutomataFlagNoCollision) && automaton->CheckAutomataFlag(kAutomataFlagIgnorePaths));
         automaton->ClearStateStack();                // the state's end stops the effect
         CHECK(host.collide.detached == 1);
+        CHECK(automaton->Release() == 0);
+    }
+
+    // ---- lighting (Windows 0x005093a0 InitLighting / 0x00509290 UpdateLighting): the first model is bound to the
+    // lighting processor after a model change and relit once the automaton moved or turned past the zoom's thresholds ----
+    {
+        FakeHost host;
+        cSC4Automaton* automaton = MakeAutomaton(host);
+        FakeModel* model = new FakeModel();
+        FakeModel* second = new FakeModel();
+        host.nextModel = model;
+        host.queuedModel = second;
+        CHECK(automaton->AddModelInstance(cGZPersistResourceKey{1, 2, 3}) == model);
+        CHECK(model->processorInits == 1 && model->processorHolds);
+        automaton->UpdateLighting();                     // no lighting manager: nothing
+        CHECK(model->lightings == 0);
+        host.lighting = true;
+        automaton->UpdateLighting();                     // the first pass always lights (last lit = -10000)
+        CHECK(model->lightings == 1);
+        const float near[3] = {50.0f, 0.0f, 50.0f};     // 50*50*2 = 5000 < 9216 at zoom 0
+        automaton->SetPosition(near);
+        automaton->UpdateLighting();
+        CHECK(model->lightings == 1);
+        host.zoom = 4;                                   // 5000 > 2304 at zoom 4
+        automaton->UpdateLighting();
+        CHECK(model->lightings == 2);
+        const float turned[3] = {0.0f, 0.0f, 1.0f};     // x changes by 1 > 0.2
+        automaton->SetOrientation(turned);
+        automaton->UpdateLighting();
+        CHECK(model->lightings == 3);
+        automaton->UpdateLighting();
+        CHECK(model->lightings == 3);
+        // QUIRK (Windows): a second model leaves the first one held, which empties the processor
+        CHECK(automaton->AddModelInstance(cGZPersistResourceKey{1, 2, 4}) == second);
+        CHECK(!model->processorHolds && model->processorReleases == 1);
+        automaton->SetPosition(turned);
+        automaton->UpdateLighting();
+        CHECK(model->lightings == 3);
+        // removing the first model binds the next one
+        CHECK(automaton->RemoveModelInstance(model));
+        CHECK(second->processorInits == 1 && second->processorHolds);
+        // flag 0x100000 (exemplar property 0xaa5a9633) turns the lighting off
+        automaton->SetAutomataFlag(kAutomataFlagNoLighting, true);
+        automaton->UnloadModels();
+        CHECK(!second->processorHolds);
         CHECK(automaton->Release() == 0);
     }
 

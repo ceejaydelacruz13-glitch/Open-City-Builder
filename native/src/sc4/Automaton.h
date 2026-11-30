@@ -9,7 +9,7 @@
 // Original layout (object size >= 0x308; sub-objects: +0 cISC4Automaton, +8 cSC4Occupant (0x60 bytes), +0x68 message
 // target; the remaining fields are the automaton's own):
 //   +0x70 u8 saved flag (Read sets it)      +0x74 position (cS3DVector3)      +0x80 destination (cS3DVector3)
-//   +0x8c orientation (unit vector)         +0x98..+0xac six floats -10000 (history/limits; not serialized)
+//   +0x8c orientation (unit vector)         +0x98 last lit position, +0xa4 last lit orientation (-10000; not saved)
 //   +0xb0 radius/length                     +0xb4 default speed (1/36)        +0xb8 automata flags (u32)
 //   +0xbc dispatch info id (u32)            +0xc0 active sound instance id     +0xc4 priority (u8)
 //   +0xc8 actual speed (m/s, written by DoAnimationTick)
@@ -107,6 +107,7 @@ constexpr std::uint32_t kAutomataFlagIgnoreTerrain = 0x40000;      // behaviour 
 constexpr std::uint32_t kAutomataFlagAvoidLots = 0x400000;         // behaviour template +0x60
 constexpr std::uint32_t kAutomataFlagAvoidRoads = 0x800000;        // behaviour template +0x61
 constexpr std::uint32_t kAutomataFlagNoCollision = 0x10000;
+constexpr std::uint32_t kAutomataFlagNoLighting = 0x100000;       // exemplar property 0xaa5a9633 (set at creation)
 constexpr std::uint32_t kAutomataFlagForceCollision = 0x200000;
 constexpr std::uint32_t kAutomataFlagKeepAfterRoute = 0x1000000;
 constexpr std::uint32_t kAutomataFlagPlayerDrive = 0x2000000;
@@ -211,7 +212,12 @@ public:
     virtual void AddDrawFlagsAndShade(std::uint32_t flags, const float* shade) { (void)flags; (void)shade; }
     // The automaton's cS3DModelProcessor (i386 +0xd0) on this instance: SetModel, then per update LightModel with
     // SL::spLightingManager (no rotation flip).
-    virtual void InitModelProcessor() {}
+    // The automaton's own lighting processor (Windows +0x12c, i386 +0x130) uses the same calls on its first model:
+    // InitModelProcessor = cS3DModelProcessor::SetModel(instance) and answers its result, ReleaseModelProcessor =
+    // SetModel(nullptr), HasProcessorModel = the processor holds a model.
+    virtual bool InitModelProcessor() { return false; }
+    virtual void ReleaseModelProcessor() {}
+    virtual bool HasProcessorModel() const { return false; }
     virtual void LightModel() {}
     // cS3DModelInstanceAnimated::SetOrientation(dir, up) (i386 vslot 0x58, 0x00138bde): the transform's rotation becomes
     // cS3DTransform::SetRotation(dir, up) (z = dir, x = up x z, y = z x x); the translation stays. The tank aims its turret
@@ -352,6 +358,8 @@ public:
     virtual void StartSoundLoop(std::uint32_t soundId, std::uint32_t handle) { (void)soundId; (void)handle; }
     virtual void MoveSoundLoop(std::uint32_t handle, std::uint32_t x, std::uint32_t y, std::uint32_t z) { (void)handle; (void)x; (void)y; (void)z; }
     virtual std::uint32_t ViewZoom() { return 0; }
+    // SL::spLightingManager is set (cSC4Automaton::UpdateLighting relights only then).
+    virtual bool LightingAvailable() { return false; }
     // SC4ViewUtilities::GetZoomAndRotation: what a new model instance is set to.
     virtual void ViewZoomAndRotation(int& zoom, int& rotation) { zoom = static_cast<int>(ViewZoom()); rotation = 0; }
     virtual bool IsDrivingMode() { return false; }
@@ -521,8 +529,9 @@ public:
     virtual void UpdateAnimation(float milliseconds);                         // 0x370 @ 0x100108136
     void UpdateEffects();                                             // 0x378 @ 0x10010b956
     virtual void UpdateAttraction();                                          // 0x380 @ 0x10010bbfa
-    void InitLighting();                                              // 0x388 @ 0x10010a9b4
-    void UpdateLighting();                                            // 0x390 @ 0x10010a858
+    void InitLighting();                                              // 0x388 @ 0x10010a9b4 (Windows 0x005093a0)
+    void UpdateLighting();                                            // 0x390 @ 0x10010a858 (Windows 0x00509290)
+    void ReleaseLitModel();   // port helper: the lighting processor's SetModel(nullptr) + its counted model
     void ClearStateStack();                                           // 0x398 @ 0x10010cd3e
     virtual bool DoStateTick(float milliseconds);                             // 0x3a0 @ 0x100108230
     virtual bool HandleEnterState(tAutomataState* state);                     // 0x3a8 @ 0x1001098ae
@@ -614,6 +623,7 @@ protected:
     cS3DVector3 position_;                                       // +0x74
     cS3DVector3 destination_;                                    // +0x80
     cS3DVector3 orientation_{1.0f, 0.0f, 0.0f};                  // +0x8c
+    // where the model was last lit: position, then orientation (UpdateLighting; Windows +0x64 / +0x70)
     float unset_[6] = {kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate,
                        kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate, kAutomatonUnsetCoordinate};   // +0x98
     float radius_ = 0.0f;                                        // +0xb0
@@ -632,6 +642,7 @@ protected:
     std::vector<cGZPersistResourceKey> modelKeys_;               // +0x110
     IAutomatonModel* auxiliaryModel_ = nullptr;                  // +0x128
     std::vector<IAutomatonModel*> models_;                       // +0x1b0
+    IAutomatonModel* litModel_ = nullptr;                        // +0x130 the lighting processor's model (counted)
     IAutomatonModel* ghost_ = nullptr;                           // i386 +0xcc (counted), its model processor i386 +0xd0
     cGZPersistResourceKey primaryKey_;                           // +0x1c8
     std::uint32_t primaryInstanceId_ = 0;                        // +0x1d4

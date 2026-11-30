@@ -249,6 +249,7 @@ cSC4Automaton::~cSC4Automaton() {
         Host() ? Host()->DestroyModel(auxiliaryModel_) : auxiliaryModel_->Release();
         auxiliaryModel_ = nullptr;
     }
+    ReleaseLitModel();
     for (IAutomatonModel* model : models_) {
         if (Host()) Host()->DestroyModel(model);
         else if (model) model->Release();
@@ -388,6 +389,7 @@ IAutomatonModel* cSC4Automaton::AddModelInstance(const cGZPersistResourceKey& ke
     }
     if (inRenderer) PlaceInRenderer(true);
     UpdateEffects();   // vslot 0x1c4
+    if (model) InitLighting();   // Windows 0x0050e4d0: vslot 0x1a8 after a model joined
     return model;
 }
 
@@ -439,6 +441,7 @@ void cSC4Automaton::ReplaceModelInstance(IAutomatonModel* old, const cGZPersistR
     if (inRenderer) PlaceInRenderer(true);
     if (effectsOnFirst && !models_.empty()) effects_->SetModel(models_.front());
     UpdateEffects();   // vslot 0x1c4
+    if (model) InitLighting();   // Windows 0x0050e620: vslot 0x1a8 after the swap
 }
 
 bool cSC4Automaton::RemoveModelInstance(IAutomatonModel* model) {
@@ -449,11 +452,13 @@ bool cSC4Automaton::RemoveModelInstance(IAutomatonModel* model) {
     auto it = std::find(models_.begin(), models_.end(), model);
     if (it != models_.end()) {
         models_.erase(it);
+        if (litModel_ == model) ReleaseLitModel();   // Windows 0x0050b400: the processor lets go of the removed model
         if (Host()) Host()->DestroyModel(model);
         else model->Release();
     }
     if (inRenderer && !models_.empty() && Host()) PlaceInRenderer(true);
     UpdateEffects();
+    InitLighting();   // Windows 0x0050b400: vslot 0x1a8
     return true;
 }
 
@@ -466,7 +471,10 @@ bool cSC4Automaton::LoadModels() {
     // i386 0x000c9f20: nothing to do while instances exist; with no stored key the primary key is the one; each stored key
     // makes an instance directly (not through AddModelInstance, which would store the key again), and a key without a
     // model ends the load (false).
-    if (!models_.empty()) return false;
+    if (!models_.empty()) {
+        InitLighting();   // Windows 0x0050e8b0 ends with vslot 0x1a8 on this path too
+        return false;
+    }
     if (modelKeys_.empty() && primaryKey_.instance != 0) modelKeys_.push_back(primaryKey_);
     if (!Host()) return false;
     bool loaded = false;
@@ -504,11 +512,13 @@ bool cSC4Automaton::LoadModels() {
             if (model) model->Release();
         }
     }
+    InitLighting();   // Windows 0x0050e8b0: vslot 0x1a8 last
     return loaded;
 }
 
 bool cSC4Automaton::UnloadModels() {
     if (effects_) effects_->SetModel(nullptr);
+    ReleaseLitModel();   // Windows 0x0050d3c0: the lighting processor's SetModel(nullptr) comes first
     for (IAutomatonModel* model : models_) {
         if (model) model->SetOwner(nullptr);   // the owner reference ends with the instance in the original
         if (Host()) Host()->DestroyModel(model);
@@ -516,6 +526,7 @@ bool cSC4Automaton::UnloadModels() {
     }
     models_.clear();
     modelKeys_.clear();   // i386 0x000be73e: the stored keys go with the instances (LoadModels falls back to the primary key)
+    InitLighting();       // Windows 0x0050d3c0: vslot 0x1a8 (no models: nothing to light)
     return true;
 }
 
@@ -1160,8 +1171,62 @@ void cSC4Automaton::InitKeyEffects() {
         if (!key.point.empty()) effects_->AddKeyEffect(cRZString(key.point.c_str()), cRZString(key.effect.c_str()));
 }
 
-void cSC4Automaton::InitLighting() {}
-void cSC4Automaton::UpdateLighting() {}
+// The lighting processor (Windows +0x12c) lights the first model. Windows 0x005093a0: with models, lighting allowed and a
+// first model the processor does not hold yet, SetModel(first) and keep it when that succeeds; every other case (no
+// models, flag 0x100000, a failed SetModel, or the first model ALREADY held) leaves the processor empty.
+// QUIRK (Windows): the already-held case empties it too, so adding a second model (an auxiliary one) stops the
+// relighting until the next InitLighting finds a different first model; LoadModels ends with one, which binds it again.
+void cSC4Automaton::InitLighting() {
+    if (!models_.empty() && !CheckAutomataFlag(kAutomataFlagNoLighting) && models_.front() != litModel_) {
+        IAutomatonModel* first = models_.front();
+        ReleaseLitModel();
+        first->AddRef();
+        litModel_ = first;
+        if (first->InitModelProcessor()) return;
+    }
+    ReleaseLitModel();
+}
+
+void cSC4Automaton::ReleaseLitModel() {
+    if (!litModel_) return;
+    IAutomatonModel* model = litModel_;
+    litModel_ = nullptr;
+    model->ReleaseModelProcessor();
+    model->Release();
+}
+
+// Windows 0x00509290: relight the first model (cS3DModelProcessor::LightModel with SL::spLightingManager, no rotation
+// flip) once the automaton has moved or turned past the zoom's thresholds since the last lighting. Tables at Windows
+// 0x00a95540 (squared distance per zoom) and 0x00a95554 (orientation x/y/z change per zoom).
+namespace {
+constexpr float kRelightDistanceSquared[5] = {9216.0f, 9216.0f, 9216.0f, 4096.0f, 2304.0f};
+constexpr float kRelightTurn[5][3] = {{0.3f, 0.4f, 0.3f}, {0.3f, 0.4f, 0.3f}, {0.3f, 0.4f, 0.3f},
+                                      {0.2f, 0.4f, 0.2f}, {0.2f, 0.3f, 0.2f}};
+}  // namespace
+
+void cSC4Automaton::UpdateLighting() {
+    if (CheckAutomataFlag(kAutomataFlagNoLighting) || !Host() || !Host()->LightingAvailable()) return;
+    if (!litModel_ || !litModel_->HasProcessorModel()) return;
+    std::uint32_t zoom = Host()->ViewZoom();
+    if (zoom > 4) zoom = 4;   // the view's zoom is 0..4 (the tables hold five entries)
+    float* lastPosition = unset_;
+    float* lastOrientation = unset_ + 3;
+    const float dx = position_.x - lastPosition[0];
+    const float dy = position_.y - lastPosition[1];
+    const float dz = position_.z - lastPosition[2];
+    if (kRelightTurn[zoom][0] < std::fabs(orientation_.x - lastOrientation[0]) ||
+        kRelightTurn[zoom][1] < std::fabs(orientation_.y - lastOrientation[1]) ||
+        kRelightTurn[zoom][2] < std::fabs(orientation_.z - lastOrientation[2]) ||
+        kRelightDistanceSquared[zoom] < dx * dx + dy * dy + dz * dz) {
+        litModel_->LightModel();
+        lastPosition[0] = position_.x;
+        lastPosition[1] = position_.y;
+        lastPosition[2] = position_.z;
+        lastOrientation[0] = orientation_.x;
+        lastOrientation[1] = orientation_.y;
+        lastOrientation[2] = orientation_.z;
+    }
+}
 
 void cSC4Automaton::UpdateAttraction() {
     if (CheckAutomataFlag(kAutomataFlagIgnoreAttractors) || !Host()) return;

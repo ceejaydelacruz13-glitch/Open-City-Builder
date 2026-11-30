@@ -113,10 +113,12 @@ public:
         for (int i = 0; i < 4; ++i) attributes.shade[i] = shade[i];
         instance_->SetDrawAttributes(attributes);
     }
-    void InitModelProcessor() override {
-        processor_ = std::make_unique<s3d::cS3DModelProcessor>();
-        processor_->SetModel(instance_);
+    bool InitModelProcessor() override {
+        if (!processor_) processor_ = std::make_unique<s3d::cS3DModelProcessor>();
+        return processor_->SetModel(instance_);
     }
+    void ReleaseModelProcessor() override { if (processor_) processor_->SetModel(nullptr); }
+    bool HasProcessorModel() const override { return processor_ && processor_->Model(); }
     void LightModel() override {
         if (processor_ && processor_->Model())
             processor_->LightModel(dynamic_cast<sc4::cISC4LightingManager*>(SL::spLightingManager), false);
@@ -314,6 +316,7 @@ public:
     void StartSoundLoop(std::uint32_t soundId, std::uint32_t handle) override { PostSoundSystemEvent(0xea451903, soundId, handle); }
     void MoveSoundLoop(std::uint32_t handle, std::uint32_t x, std::uint32_t y, std::uint32_t z) override { PostSoundSystemEvent(0xca45190f, handle, x, y, z); }
     std::uint32_t ViewZoom() override { return SL::spViewUtilities ? static_cast<std::uint32_t>(SL::spViewUtilities->Zoom()) : 0; }
+    bool LightingAvailable() override { return SL::spLightingManager != nullptr; }
     void ViewZoomAndRotation(int& zoom, int& rotation) override {
         zoom = SL::spViewUtilities ? SL::spViewUtilities->Zoom() : 0;
         rotation = SL::spViewUtilities ? SL::spViewUtilities->Rotation() : 0;
