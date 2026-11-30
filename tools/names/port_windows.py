@@ -177,21 +177,6 @@ for dirpath, _, files in os.walk(SRC):
 
 
 
-# re/names/port-aliases.tsv (file, port name, windows, why): a port function under another name than the map's (a renamed
-# or split-off function), paired by tools/names/pair_consts.py; it joins rows the name join left without an address.
-ALIASES = os.path.join(ROOT, 're', 'names', 'port-aliases.tsv')
-if os.path.exists(ALIASES):
-    alias = {}
-    for line in open(ALIASES, encoding='utf-8'):
-        c = line.rstrip('\n').split('\t')
-        if len(c) >= 3 and not line.startswith('#'):
-            alias[(c[0], c[1])] = c[2].zfill(8)
-    for k, r in enumerate(rows):
-        a = alias.get((r[0], r[2]))
-        if a and not r[3]:
-            rows[k] = (r[0], r[1], r[2], a, 'A', '', 'alias', r[7])
-
-
 def param_types(params):
     """a parameter list as its types only: names, defaults, const, class keywords and std:: dropped"""
     out, depth, cur = [], 0, ''
@@ -216,6 +201,35 @@ def param_types(params):
             p = m.group(1)
         types.append(re.sub(r'\s*([*&])', r'\1', p).replace(' ', ''))
     return [t for t in types if t not in ('', 'void')]
+
+
+# re/names/port-aliases.tsv (file, port name, windows, why): a port function under another name than the map's (a renamed
+# or split-off function), paired by tools/names/pair_consts.py; it joins rows the name join left without an address. Two
+# aliases for one (file, name) are overloads: each row takes the one whose Windows signature (re/names/locked.tsv) has
+# the row's parameter types (s111: both View3DWin DoMessage(cGZMessage&) and DoMessage(cIGZMessage2*) took the last).
+ALIASES = os.path.join(ROOT, 're', 'names', 'port-aliases.tsv')
+if os.path.exists(ALIASES):
+    alias = collections.defaultdict(list)
+    for line in open(ALIASES, encoding='utf-8'):
+        c = line.rstrip('\n').split('\t')
+        if len(c) >= 3 and not line.startswith('#'):
+            alias[(c[0], c[1])].append(c[2].zfill(8))
+    win_params = {}
+    for line in open(os.path.join(ROOT, 're', 'names', 'locked.tsv'), encoding='utf-8', errors='replace'):
+        c = line.rstrip('\n').split('\t')
+        if len(c) >= 2:
+            m = re.search(r'\((.*)\)\s*(?:const)?\s*$', c[1])
+            win_params[c[0].zfill(8)] = m.group(1) if m else None
+    for k, r in enumerate(rows):
+        cands = alias.get((r[0], r[2]), [])
+        if not cands or r[3]:
+            continue
+        if len(cands) > 1:
+            mine = param_types(r[7][0])
+            cands = [a for a in cands if win_params.get(a) is not None and param_types(win_params[a]) == mine]
+            if len(cands) != 1:
+                continue
+        rows[k] = (r[0], r[1], r[2], cands[0], 'A', '', 'alias', r[7])
 
 
 # Two port definitions of one name joined to the same Windows function by name or argument count are overloads the
