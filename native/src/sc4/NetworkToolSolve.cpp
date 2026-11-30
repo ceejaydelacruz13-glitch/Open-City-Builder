@@ -2322,8 +2322,8 @@ void cSC4NetworkTool::InsertOccupantsForSolvedCells(std::vector<tSolvedCell>& ce
                         ++untextured;
                     } else {
                         ++textured;
-                        int turned = rotation;
-                        const std::uint32_t texture = host ? host->PieceTexture(piece, turned) : piece;
+                        std::uint8_t turned = rotation;
+                        const std::uint32_t texture = host ? host->PreviewTexture(zoom_ + piece, turned) : zoom_ + piece;   // i386 +0xfc
                         const cGZPersistResourceKey pieceKey{0x7ab50e44, 0x1abe787d, texture};
                         drawn->AddTexturedSelection(at, 0xff0000ffu, cell->vertexHeights, pieceKey, turned, flip, kAltitudeForNetworkType[type], false);
                     }
@@ -2397,9 +2397,12 @@ void cSC4NetworkTool::AddCellPreview(cSC4NetworkCellInfo& cell, const tSolvedCel
     if (!preview) return;
     INetworkToolHost* host = GetNetworkToolHost();
     const bool flip = (solved.rotationFlip >> 7) != 0;
-    int rotation = solved.rotationFlip & 0x7f;
-    // The network manager's piece texture (vslot 0x34) for the piece at the renderer's zoom.
-    const std::uint32_t instance = host ? host->PieceTexture(solved.pieceType, rotation) : solved.pieceType;
+    // The tool's zoom plus the piece, through the network manager's preview remapping (vslot 0x34 MapPreviewTexture,
+    // which may change the rotation byte too; Windows 0x006246a0, Mac i386 0x0012419c).
+    std::uint8_t rotationByte = static_cast<std::uint8_t>(solved.rotationFlip & 0x7f);
+    const std::uint32_t pieceTexture = zoom_ + solved.pieceType;
+    const std::uint32_t instance = host ? host->PreviewTexture(pieceTexture, rotationByte) : pieceTexture;
+    const int rotation = rotationByte;
     const cGZPersistResourceKey key{0x7ab50e44, 0x1abe787d, instance};
     const std::uint32_t color = (cell.unknown5a == 0 ? 0x664c01u : 0u) - 0xffff01u;
     const SC4PointU at{cell.x, cell.z};
@@ -2421,8 +2424,8 @@ void cSC4NetworkTool::AddCellPreview(cSC4NetworkCellInfo& cell, const tSolvedCel
         std::uint8_t pieceRotation = 0;
         bool pieceFlip = false;
         if (!SolveMultiTypeSeparation(at, static_cast<std::uint32_t>(type), piece, pieceRotation, pieceFlip)) continue;
-        int turned = pieceRotation;
-        const std::uint32_t texture = host ? host->PieceTexture(piece, turned) : piece;
+        std::uint8_t turned = pieceRotation;
+        const std::uint32_t texture = host ? host->PreviewTexture(zoom_ + piece, turned) : zoom_ + piece;
         const cGZPersistResourceKey pieceKey{0x7ab50e44, 0x1abe787d, texture};
         preview->AddTexturedSelection(at, color, cell.vertexHeights, pieceKey, turned, pieceFlip, kAltitudeForNetworkType[type], false);
     }
@@ -2618,7 +2621,7 @@ bool cSC4NetworkTool::ComputePreBuiltSupportModel(cSC4NetworkCellInfo& cell, con
     if (!info) return false;
     const std::vector<std::uint32_t>& models = info->PlacementParams().listD0;          // record +0x50 + 0xa0
     if (models.empty()) return false;
-    modelId = rendererAltitudeScale_ < models.size() ? models[rendererAltitudeScale_] : models[0];   // i386 +0xfc
+    modelId = zoom_ < models.size() ? models[zoom_] : models[0];   // i386 +0xfc
     const float middle = (cell.vertexHeights[1] + cell.vertexHeights[3]) * 0.5f - position[1];
     if (twoWide) {
         switch (compact) {

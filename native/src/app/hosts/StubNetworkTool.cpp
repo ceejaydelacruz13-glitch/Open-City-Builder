@@ -18,7 +18,7 @@ struct StubNetworkTool final : INetworkToolHost {
     cIGZUnknown* AcquireCityViewModel() override { SC4_UNWIRED("StubNetworkTool::AcquireCityViewModel"); return {}; }
     void AddRenderLayer(INetworkPreview* layer, std::uint32_t layerId, std::int32_t priority) override { SC4_UNWIRED("StubNetworkTool::AddRenderLayer"); }
     void RemoveRenderLayer(INetworkPreview* layer) override { SC4_UNWIRED("StubNetworkTool::RemoveRenderLayer"); }
-    std::uint32_t RendererAltitudeScale() override { SC4_UNWIRED("StubNetworkTool::RendererAltitudeScale"); return {}; }
+    std::uint32_t RendererZoom() override { SC4_UNWIRED("StubNetworkTool::RendererZoom"); return {}; }
     void RegisterMessage(cIGZMessageTarget2* target, std::uint32_t messageType) override { SC4_UNWIRED("StubNetworkTool::RegisterMessage"); }
     void UnregisterMessage(cIGZMessageTarget2* target, std::uint32_t messageType) override { SC4_UNWIRED("StubNetworkTool::UnregisterMessage"); }
     cIGZUnknown* CreateNetworkOrFilter(std::uint32_t flags) override { SC4_UNWIRED("StubNetworkTool::CreateNetworkOrFilter"); return {}; }

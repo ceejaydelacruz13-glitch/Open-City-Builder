@@ -162,7 +162,7 @@ void cSC4NetworkManager::Reload() {
 // 0x10016ec7e. Straight append (the original's push_back; the vector's slow path is libc++).
 void cSC4NetworkManager::AddTextureMapping(std::uint32_t matchValue, std::uint32_t matchMask,
                                            std::uint32_t addValue, std::uint32_t transformMask,
-                                           std::uint8_t alphaDelta, bool stop,
+                                           std::uint8_t alphaDelta, bool continues,
                                            std::uint32_t subtractMask) {
     TextureRemapEntry entry;
     entry.matchValue = matchValue;
@@ -171,7 +171,7 @@ void cSC4NetworkManager::AddTextureMapping(std::uint32_t matchValue, std::uint32
     entry.transformMask = transformMask;
     entry.subtractMask = subtractMask;
     entry.alphaDelta = alphaDelta;
-    entry.stop = stop;
+    entry.continues = continues;
     entry.padding = 0;   // the original copies two uninitialised stack bytes here (never read)
     textureRemaps_.push_back(entry);
 }
@@ -180,7 +180,7 @@ void cSC4NetworkManager::AddTextureMapping(std::uint32_t matchValue, std::uint32
 // binary even though the body is identical.
 void cSC4NetworkManager::AddShadowMapping(std::uint32_t matchValue, std::uint32_t matchMask,
                                           std::uint32_t addValue, std::uint32_t transformMask,
-                                          std::uint8_t alphaDelta, bool stop, std::uint32_t subtractMask) {
+                                          std::uint8_t alphaDelta, bool continues, std::uint32_t subtractMask) {
     TextureRemapEntry entry;
     entry.matchValue = matchValue;
     entry.matchMask = matchMask;
@@ -188,12 +188,12 @@ void cSC4NetworkManager::AddShadowMapping(std::uint32_t matchValue, std::uint32_
     entry.transformMask = transformMask;
     entry.subtractMask = subtractMask;
     entry.alphaDelta = alphaDelta;
-    entry.stop = stop;
+    entry.continues = continues;
     entry.padding = 0;
     shadowTextureRemaps_.push_back(entry);
 }
 
-// 0x10016ee80. "value" is "match, mask, add, transform, alphaLow2, alphaBit7, stop, subtract" in hex/decimal.
+// 0x10016ee80. "value" is "match, mask, add, transform, alphaLow2, alphaBit7, continue, subtract" in hex/decimal.
 // The original scans with " %lx , %lx , %lx , %lx , %d , %d , %d , %lx" into two-slot stack words; the port
 // scans into unsigned long and narrows (the sscanf %lx mismatch is why the original's words overlap).
 void cSC4NetworkManager::AddTextureRemapEntryCallback(const cRZString& key, const cRZString& value,
@@ -201,14 +201,14 @@ void cSC4NetworkManager::AddTextureRemapEntryCallback(const cRZString& key, cons
     (void)key;
     auto* self = static_cast<cSC4NetworkManager*>(context);
     unsigned long a = 0, b = 0, c = 0, d = 0, last = 0;
-    int alphaLow = 0, alphaBit7 = 0, stop = 0;
+    int alphaLow = 0, alphaBit7 = 0, continues = 0;
     const int fields = std::sscanf(value.ToChar(), " %lx , %lx , %lx , %lx , %d , %d , %d , %lx", &a, &b,
-                                   &c, &d, &alphaLow, &alphaBit7, &stop, &last);
+                                   &c, &d, &alphaLow, &alphaBit7, &continues, &last);
     if (fields < 4) return;
     const auto threshold = static_cast<std::uint8_t>(((alphaBit7 != 0) << 7) | (alphaLow & 3));
     self->AddTextureMapping(static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b),
                             static_cast<std::uint32_t>(c), static_cast<std::uint32_t>(d), threshold,
-                            stop != 0, static_cast<std::uint32_t>(last));
+                            continues != 0, static_cast<std::uint32_t>(last));
 }
 
 // 0x10016ef53: the identical parser feeding the shadow vector.
@@ -217,14 +217,14 @@ void cSC4NetworkManager::AddShadowRemapEntryCallback(const cRZString& key, const
     (void)key;
     auto* self = static_cast<cSC4NetworkManager*>(context);
     unsigned long a = 0, b = 0, c = 0, d = 0, last = 0;
-    int alphaLow = 0, alphaBit7 = 0, stop = 0;
+    int alphaLow = 0, alphaBit7 = 0, continues = 0;
     const int fields = std::sscanf(value.ToChar(), " %lx , %lx , %lx , %lx , %d , %d , %d , %lx", &a, &b,
-                                   &c, &d, &alphaLow, &alphaBit7, &stop, &last);
+                                   &c, &d, &alphaLow, &alphaBit7, &continues, &last);
     if (fields < 4) return;
     const auto threshold = static_cast<std::uint8_t>(((alphaBit7 != 0) << 7) | (alphaLow & 3));
     self->AddShadowMapping(static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b),
                            static_cast<std::uint32_t>(c), static_cast<std::uint32_t>(d), threshold,
-                           stop != 0, static_cast<std::uint32_t>(last));
+                           continues != 0, static_cast<std::uint32_t>(last));
 }
 
 // 0x10016f026. "name, piece, add, transform, alphaLow2, alphaBit7": the name selects the network type by
@@ -269,7 +269,8 @@ void cSC4NetworkManager::AddPathRemapEntryCallback(const cRZString& key, const c
 
 // 0x10016ec20. Preview texture remap: the first matching entry transforms the texture; the alpha delta is
 // added (bit 7 clear) or subtracted through (delta + 8) (bit 7 set), then masked with 0x83 (quirk: not 0x7f).
-// A matching entry with its stop byte set ends the scan; otherwise the scan continues with the new values.
+// A matching entry ends the scan unless its continue byte is set (the ini's "continue: if '1', continue processing
+// rules after this one"); then the scan goes on with the new values (Windows 0x00610ad0, Mac i386 0x001108ea).
 std::uint32_t cSC4NetworkManager::MapPreviewTexture(std::uint32_t texture, std::uint8_t& alpha) {
     for (const TextureRemapEntry& entry : textureRemaps_) {
         if ((entry.matchMask & texture) != entry.matchValue) continue;
@@ -282,15 +283,15 @@ std::uint32_t cSC4NetworkManager::MapPreviewTexture(std::uint32_t texture, std::
         }
         texture = ((entry.transformMask & texture) + entry.addValue) - (texture & entry.subtractMask);
         alpha = static_cast<std::uint8_t>(newAlpha & 0x83);
-        if (entry.stop) return texture;
+        if (!entry.continues) return texture;
     }
     return texture;
 }
 
 // 0x10016ece4. Shadow remap. An entry with a non-zero add word is applied directly; a zero one looks the
 // fourth argument up in the "by edges" multimap and uses the first entry whose network type flag equals
-// (network & 0x304). Either way the *vector* entry's alpha delta then adjusts the alpha, and its stop byte
-// returns. Note the map entry replaces the alpha before the vector delta is applied (original behaviour).
+// (network & 0x304). Either way the *vector* entry's alpha delta then adjusts the alpha, and the scan ends unless
+// its continue byte is set (Windows 0x00611d50). Note the map entry replaces the alpha before the vector delta is applied (original behaviour).
 std::uint32_t cSC4NetworkManager::MapShadowTexture(std::uint32_t texture, std::uint8_t& alpha,
                                                    std::uint32_t network, std::uint32_t piece) {
     for (const TextureRemapEntry& entry : shadowTextureRemaps_) {
@@ -314,7 +315,7 @@ std::uint32_t cSC4NetworkManager::MapShadowTexture(std::uint32_t texture, std::u
         const std::uint8_t newAlpha =
             delta < 0 ? static_cast<std::uint8_t>((delta + 8) - alpha) : static_cast<std::uint8_t>(delta + alpha);
         alpha = static_cast<std::uint8_t>(newAlpha & 0x83);
-        if (entry.stop) return texture;
+        if (!entry.continues) return texture;
     }
     return texture;
 }

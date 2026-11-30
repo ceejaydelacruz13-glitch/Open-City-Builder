@@ -342,7 +342,7 @@ struct FakeNetworkToolHost final : INetworkToolHost {
         ++addLayerCalls;
     }
     void RemoveRenderLayer(INetworkPreview*) override { ++removeLayerCalls; }
-    std::uint32_t RendererAltitudeScale() override { return 77; }
+    std::uint32_t RendererZoom() override { return 77; }
     void RegisterMessage(cIGZMessageTarget2*, std::uint32_t type) override { registeredMessage = type; }
     void UnregisterMessage(cIGZMessageTarget2*, std::uint32_t type) override { unregisteredMessage = type; }
     cIGZUnknown* CreateNetworkOrFilter(std::uint32_t) override {
@@ -574,7 +574,7 @@ void TestInitAndShutdown() {
     CHECK(f.tool->Inited());
     CHECK(f.baseHost.preview != nullptr);
     CHECK(f.baseHost.preview->inits == 1);
-    CHECK(f.baseHost.registeredMessage == kNetworkToolMessageAltitudes);
+    CHECK(f.baseHost.registeredMessage == kNetworkToolMessageZoomRotation);
     CHECK(f.baseHost.layerIdUsed == 5);
     CHECK(f.baseHost.priorityUsed == 1000);
     CHECK_NEAR(f.tool->NetworkDepth(), 2.5f);   // base Init called ReloadNetworkSpecificInfo
@@ -588,7 +588,7 @@ void TestInitAndShutdown() {
     CHECK(f.tool->Shutdown());
     CHECK(!f.tool->Inited());
     CHECK(f.baseHost.preview->shutdowns == 1);
-    CHECK(f.baseHost.unregisteredMessage == kNetworkToolMessageAltitudes);
+    CHECK(f.baseHost.unregisteredMessage == kNetworkToolMessageZoomRotation);
     // Shutdown twice is a no-op.
     CHECK(f.tool->Shutdown());
     CHECK(f.baseHost.preview->shutdowns == 1);

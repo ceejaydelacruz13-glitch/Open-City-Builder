@@ -103,7 +103,7 @@ constexpr std::uint32_t kNetworkManagerMessages[11] = {
 // 13 strings the "Shadow edge remapping" section matches by name). The array itself lives in the .cpp.
 extern const char* const kNetworkTypeNameTable[kNetworkToolCount];
 
-// One "Texture remapping"/"Shadow remapping" line: mask match, transform, alpha delta, stop flag (0x18 bytes, the
+// One "Texture remapping"/"Shadow remapping" line: mask match, transform, alpha delta, continue flag (0x18 bytes, the
 // stride is the original's; +0x16/+0x17 are uninitialised stack bytes in the binary).
 struct TextureRemapEntry {
     std::uint32_t matchValue = 0;    // +0x00  (value & matchMask) == matchValue selects the entry
@@ -112,12 +112,12 @@ struct TextureRemapEntry {
     std::uint32_t transformMask = 0; // +0x0c
     std::uint32_t subtractMask = 0;  // +0x10  (the eighth ini number)
     std::uint8_t alphaDelta = 0;     // +0x14  bit 7 clear: add, set: (delta + 8) - alpha; then & 0x83
-    bool stop = false;               // +0x15  stop looking after this entry
+    bool continues = false;          // +0x15  1: keep scanning after this entry (the ini's "continue"); 0 ends the scan
     std::uint16_t padding = 0;       // +0x16  uninitialised in the original
 };
 static_assert(sizeof(TextureRemapEntry) == 0x18, "TextureRemapEntry is the original's 0x18-byte record");
 static_assert(offsetof(TextureRemapEntry, alphaDelta) == 0x14, "alpha delta is at +0x14");
-static_assert(offsetof(TextureRemapEntry, stop) == 0x15, "the stop flag is at +0x15");
+static_assert(offsetof(TextureRemapEntry, continues) == 0x15, "the continue flag is at +0x15");
 
 // One "Shadow edge remapping" value: the map key is the first hex number of the line (the piece id).
 struct ShadowRemapByEdgesEntry {
@@ -360,10 +360,10 @@ public:
     void DoTerrainChanged(cIGZMessage2* message);                           // i386 0x00112dbe, message 0x278e6003
     void UpdateBuriedPiecesInRegion();                                      // i386 0x00112dbe, LAB_0011357b
     void AddTextureMapping(std::uint32_t matchValue, std::uint32_t matchMask, std::uint32_t addValue,
-                           std::uint32_t transformMask, std::uint8_t alphaDelta, bool stop,
+                           std::uint32_t transformMask, std::uint8_t alphaDelta, bool continues,
                            std::uint32_t subtractMask);                     // 0x10016ec7e
     void AddShadowMapping(std::uint32_t matchValue, std::uint32_t matchMask, std::uint32_t addValue,
-                          std::uint32_t transformMask, std::uint8_t alphaDelta, bool stop,
+                          std::uint32_t transformMask, std::uint8_t alphaDelta, bool continues,
                           std::uint32_t subtractMask);                      // 0x10016edc8
     // GetAllIntersectionPieces2's walk on the port's pieces (the views carry no network-piece slots of their own).
     void CollectIntersectionPieces(cSC4NetworkOccupant* piece, ilist<cISC4Occupant*>& out, cSC4NetworkOccupant* root);

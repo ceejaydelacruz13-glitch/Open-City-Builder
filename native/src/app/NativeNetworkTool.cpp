@@ -386,7 +386,7 @@ public:
         if (auto* view = dynamic_cast<sc4::cSC4NetworkPreview*>(layer); view && CityRenderer()) CityRenderer()->RemoveViewObject(view);
     }
     // the draw context's zoom (SL::spRenderer vslot 0x28 -> +0x14); camera message 0xa6b79602 replaces it with void2's zoom
-    std::uint32_t RendererAltitudeScale() override { return static_cast<std::uint32_t>(NativeViewZoom()); }
+    std::uint32_t RendererZoom() override { return static_cast<std::uint32_t>(NativeViewZoom()); }
     void RegisterMessage(cIGZMessageTarget2* target, std::uint32_t type) override { if (SL::spMS2) SL::spMS2->AddNotification(target, type); }
     void UnregisterMessage(cIGZMessageTarget2* target, std::uint32_t type) override { if (SL::spMS2) SL::spMS2->RemoveNotification(target, type); }
     cIGZUnknown* CreateNetworkOrFilter(std::uint32_t) override { return nullptr; }
@@ -568,10 +568,9 @@ public:
         cost = 0;
         return native::DemolishRegion(commit, region, 1, 0x2001, false, &cost, nullptr, 0, 0, &g_byNetworks, demolished);
     }
-    std::uint32_t PieceTexture(std::uint32_t piece, int&) override {
-        int zoom = 0, rotation = 0;
-        if (SC4ViewUtilities* v = ViewUtilities()) v->GetZoomAndRotation(zoom, rotation);
-        return piece + ((piece & 0xf) == 0 ? static_cast<std::uint32_t>(zoom) : 0u);   // as cSC4NetworkOccupantModel::GetTexture
+    std::uint32_t PreviewTexture(std::uint32_t texture, std::uint8_t& rotation) override {
+        sc4::cSC4NetworkManager* manager = CityNetworkManager();
+        return manager ? manager->MapPreviewTexture(texture, rotation) : texture;
     }
     int CurrentViewLevel() override { return g_view ? static_cast<int>(g_view->GetCurrentViewLevel()) : 1; }
     // SL::spNeighborsSim: the neighbour-city connections a drag to the city edge makes

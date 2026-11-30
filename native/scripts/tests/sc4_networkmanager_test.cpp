@@ -416,12 +416,13 @@ std::string WriteIni() {
     if (file == nullptr) return {};
     const char* text =
         "[Texture remapping]\n"
-        "first=0x1a5,0xffff,0x10,0xff,1,0,0,0x0\n"
-        "second=0xb5,0xffff,0x100,0xff,3,1,1,0xf\n"
+        "first=0x1a5,0xffff,0x10,0xff,1,0,1,0x0\n"
+        "second=0xb5,0xffff,0x100,0xff,3,1,0,0xf\n"
+        "third=0x1b0,0xffff,0x5,0x0,0,0,0,0x0\n"
         "junk=not,a,number\n"
         "\n"
         "[Shadow remapping]\n"
-        "byedges=0x200,0xffff,0x0,0x0,0,0,0,0x0\n"
+        "byedges=0x200,0xffff,0x0,0x0,0,0,1,0x0\n"
         "direct=0x10,0xffff,0x20,0xf,2,0,1,0x0\n"
         "\n"
         "[Shadow edge remapping]\n"
@@ -501,21 +502,26 @@ int main() {
 
         // ---- Reload: the ini tables ---------------------------------------------------------------
         auto* reloaded = new cSC4NetworkManager();
-        CHECK(NetworkManagerTestAccess::TextureRemaps(*reloaded) == 2);   // "junk" is dropped
+        CHECK(NetworkManagerTestAccess::TextureRemaps(*reloaded) == 3);   // "junk" is dropped
         CHECK(NetworkManagerTestAccess::ShadowRemaps(*reloaded) == 2);
         CHECK(NetworkManagerTestAccess::ShadowByEdges(*reloaded) == 2);   // "Freeway" is dropped
         CHECK(NetworkManagerTestAccess::PathRemaps(*reloaded) == 1);      // "bad" has too few fields
 
         // Reload twice: the tables are cleared first.
         reloaded->Reload();
-        CHECK(NetworkManagerTestAccess::TextureRemaps(*reloaded) == 2);
+        CHECK(NetworkManagerTestAccess::TextureRemaps(*reloaded) == 3);
         CHECK(NetworkManagerTestAccess::ShadowByEdges(*reloaded) == 2);
 
         // ---- MapPreviewTexture -------------------------------------------------------------------
         std::uint8_t alpha = 0x20;
         const std::uint32_t mapped = reloaded->MapPreviewTexture(0x1a5, alpha);
-        CHECK(mapped == 0x1b0);
+        CHECK(mapped == 0x1b0);   // "first" continues into "second", which ends the scan before "third" (Windows 0x00610ad0)
         CHECK(alpha == 0x82);   // the delta is subtracted through (delta+8), then masked with 0x83
+
+        // an entry without the continue flag ends the scan at once
+        alpha = 0x20;
+        CHECK(reloaded->MapPreviewTexture(0xb5, alpha) == 0x1b0);
+        CHECK(alpha == 0x03);   // (0x83 + 8) - 0x20 = 0x6b, masked with 0x83
 
         // no entry matches: value and alpha come back untouched
         alpha = 0x20;

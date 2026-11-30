@@ -98,7 +98,7 @@ constexpr std::uint32_t kGZIID_cISC4NetworkTool = 0x0a74ca15;
 
 // The message Init registers on the message server (@ 0x100187752: spMS2 slot +0x28, id 0xa6b79602) and
 // DoMessage consumes: payload 2 holds a pointer to the new altitude (+0x1d8).
-constexpr std::uint32_t kNetworkToolMessageAltitudes = 0xa6b79602;
+constexpr std::uint32_t kNetworkToolMessageZoomRotation = 0xa6b79602;
 
 // cISC4NetworkManager::eNetworkType, in the order ReloadNetworkTypeInfo (0x100186f9c) initialises the records.
 enum eNetworkType : std::uint32_t {
@@ -597,8 +597,9 @@ public:
     // SL::spRenderer slots +0x100 / +0x108: preview layer 0xa / priority 1000 (Init / Shutdown).
     virtual void AddRenderLayer(INetworkPreview* layer, std::uint32_t layerId, std::int32_t priority) = 0;
     virtual void RemoveRenderLayer(INetworkPreview* layer) = 0;
-    // SL::spRenderer slot +0x50 -> +0x14: the renderer's altitude scale (Init -> +0x1d8).
-    virtual std::uint32_t RendererAltitudeScale() = 0;
+    // SL::spRenderer vslot 0x28 GetDrawContext -> +0x14: the draw context's zoom (Init -> +0x1d8, i386 +0xfc; Windows
+    // 0x006269c0). The preview pieces' textures (zoom + piece) and the pre-built pieces' models are chosen by it.
+    virtual std::uint32_t RendererZoom() = 0;
     // SL::spMS2 slots +0x28 / +0x30 (target is the +8 sub-object, message id 0xa6b79602).
     virtual void RegisterMessage(cIGZMessageTarget2* target, std::uint32_t messageType) = 0;
     virtual void UnregisterMessage(cIGZMessageTarget2* target, std::uint32_t messageType) = 0;
@@ -646,8 +647,9 @@ public:
     virtual void DeleteNeighborConnection(std::uint32_t /*type*/, int /*x*/, int /*z*/) {}             // vslot 0x1c
     // cIGZLanguageManager GetLanguageUtility(0) -> GetLanguageRoadDrivingSide: true = right-hand traffic.
     virtual bool RoadDrivingSideRight() { return true; }
-    // SL::NetworkManager() vslot 0x34: the texture instance of a piece at the current zoom (the rotation may change).
-    virtual std::uint32_t PieceTexture(std::uint32_t piece, int& /*rotation*/) { return piece; }
+    // SL::NetworkManager() vslot 0x34 MapPreviewTexture: a preview texture instance (the tool's zoom + the piece) through the
+    // network ini's "Texture remapping" table; the rotation byte may change with it.
+    virtual std::uint32_t PreviewTexture(std::uint32_t texture, std::uint8_t& rotation) { (void)rotation; return texture; }
     // cSC4NetworkRoutines::ComputeDemolitionRegionForPlacementCells + spDemolition vslot 0x18 (DemolishRegion with
     // cSC4DemolishByNetworksOccupantFilter): price (commit false) or demolish (true) what stands on the cells; false when
     // the region may not be cleared.
@@ -1142,7 +1144,7 @@ private:
     std::vector<tBridge> bridges_;                          // +0x190
     std::vector<tTunnel> tunnels_;                          // +0x1a8 (i386 +0xe4)
     std::vector<tReservedCell> reservedCells_;              // +0x1c0
-    std::uint32_t rendererAltitudeScale_ = 0;               // +0x1d8
+    std::uint32_t zoom_ = 0;                                // +0x1d8 (i386 +0xfc): the draw context's zoom, kept by 0xa6b79602
     std::vector<tNeighborConnection> pendingNeighborConnections_;   // +0x1e0 (i386 +0x100, MarkNeighborConnections)
     std::vector<tNeighborConnection> neighborConnections_;  // +0x1f8
     std::vector<SC4PointU> anchors_;                        // +0x210

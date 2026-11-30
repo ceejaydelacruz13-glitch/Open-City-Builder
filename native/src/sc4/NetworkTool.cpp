@@ -71,7 +71,7 @@ cSC4NetworkTool::cSC4NetworkTool(std::uint32_t networkType) : networkType_(netwo
     bridges_.clear();
     tunnels_.clear();
     reservedCells_.clear();
-    rendererAltitudeScale_ = 0;
+    zoom_ = 0;
     pendingNeighborConnections_.clear();
     neighborConnections_.clear();
     anchors_.clear();
@@ -267,13 +267,13 @@ bool cSC4NetworkTool::Init() {
 
     slopeRise_ = std::tan(placement_.maxSlope) * cellSize_;
 
-    rendererAltitudeScale_ = 0;
-    rendererAltitudeScale_ = host->RendererAltitudeScale();  // SL::spRenderer +0x50 -> +0x14
+    zoom_ = 0;
+    zoom_ = host->RendererZoom();  // SL::spRenderer vslot 0x28 GetDrawContext -> +0x14 (Windows 0x006269c0)
 
     // The original also constructs, touches (slots +0x18 / +0x20) and releases a throw-away
     // cSC4NetworkOccupant here (0x10019bc16) — not reproduced, see PARTIAL.
 
-    host->RegisterMessage(static_cast<cIGZMessageTarget2*>(this), kNetworkToolMessageAltitudes);  // spMS2 +0x28
+    host->RegisterMessage(static_cast<cIGZMessageTarget2*>(this), kNetworkToolMessageZoomRotation);  // spMS2 +0x28
     inited_ = true;
     return true;
 }
@@ -282,7 +282,7 @@ bool cSC4NetworkTool::Init() {
 bool cSC4NetworkTool::Shutdown() {
     if (!inited_) return true;
     if (INetworkToolHost* host = GetNetworkToolHost()) {
-        host->UnregisterMessage(static_cast<cIGZMessageTarget2*>(this), kNetworkToolMessageAltitudes);  // +0x30
+        host->UnregisterMessage(static_cast<cIGZMessageTarget2*>(this), kNetworkToolMessageZoomRotation);  // +0x30
     }
     possibleBridges_.clear();  // *(this+0x440) = *(this+0x438)
     // The original calls vtable slot +0x88 (ClearOccupantHighlights 0x1001901a6) and +0x80 (ClearCellPreviews
@@ -335,12 +335,12 @@ void cSC4NetworkTool::Reset() {
 
 // 0x100188822 (+0x18 thunk in the message-target vtable)
 bool cSC4NetworkTool::DoMessage(cIGZMessage2* message) {
-    if (message->GetType() == kNetworkToolMessageAltitudes) {
+    if (message->GetType() == kNetworkToolMessageZoomRotation) {
         // The original calls the cIGZMessage2Standard payload-2 accessor ([15] +0x78) without a QueryInterface
         // and stores the first word it points at; a null payload would crash it too.
         auto* standard = static_cast<cIGZMessage2Standard*>(message);
         const auto* payload = static_cast<const std::uint32_t*>(standard->GetVoid2());
-        rendererAltitudeScale_ = *payload;
+        zoom_ = *payload;
     }
     return true;
 }

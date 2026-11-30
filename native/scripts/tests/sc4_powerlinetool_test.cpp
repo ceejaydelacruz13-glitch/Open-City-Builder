@@ -342,7 +342,7 @@ struct FakeHost : INetworkToolHost, IPowerLineToolHost {
         priorityUsed = priority;
     }
     void RemoveRenderLayer(INetworkPreview* layer) override { removedLayer = layer; }
-    std::uint32_t RendererAltitudeScale() override { return 77; }
+    std::uint32_t RendererZoom() override { return 77; }
     void RegisterMessage(cIGZMessageTarget2*, std::uint32_t messageType) override {
         registeredMessage = messageType;
     }
@@ -612,7 +612,7 @@ int main() {
         CHECK(PowerLineToolTestAccess::PoleHeightOffset(*f.tool) == 3.5f);
         CHECK(PowerLineToolTestAccess::PoleCost(*f.tool) == 100);
         CHECK(PowerLineToolTestAccess::WireCost(*f.tool) == 0.5f);
-        CHECK(f.host.registeredMessage == kNetworkToolMessageAltitudes);  // base Init registers it
+        CHECK(f.host.registeredMessage == kNetworkToolMessageZoomRotation);  // base Init registers it
         CHECK(f.host.lastNetworkType == kNetworkPowerLine);
         CHECK(f.tool->CursorId() == 0xa16f1463);
         CHECK(f.tool->DirectionalCursorBase() == 0x69e13770);

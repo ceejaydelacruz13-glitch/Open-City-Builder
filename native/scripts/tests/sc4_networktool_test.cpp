@@ -66,7 +66,7 @@ struct NetworkToolTestAccess {
     static int DirectionA(const cSC4NetworkTool& t) { return t.directionA_; }
     static int DirectionB(const cSC4NetworkTool& t) { return t.directionB_; }
     static bool StepIsHorizontal(const cSC4NetworkTool& t) { return t.stepIsHorizontal_; }
-    static std::uint32_t RendererAltitudeScale(const cSC4NetworkTool& t) { return t.rendererAltitudeScale_; }
+    static std::uint32_t RendererZoom(const cSC4NetworkTool& t) { return t.zoom_; }
     static std::uint32_t PlacementFlagMask(const cSC4NetworkTool& t) { return t.placementFlagMask_; }
     static float SlopeRise(const cSC4NetworkTool& t) { return t.slopeRise_; }
     static float CellSize(const cSC4NetworkTool& t) { return t.cellSize_; }
@@ -261,7 +261,7 @@ struct FakeHost : INetworkToolHost {
         removedLayer = layer;
         ++removeLayerCalls;
     }
-    std::uint32_t RendererAltitudeScale() override { return altitudeScale; }
+    std::uint32_t RendererZoom() override { return altitudeScale; }
     void RegisterMessage(cIGZMessageTarget2* target, std::uint32_t messageType) override {
         registeredTarget = target;
         registeredMessage = messageType;
@@ -581,7 +581,7 @@ int main() {
               f.host.priorityUsed == 1000);
         CHECK(f.host.registerMessageCalls == 1 &&
               f.host.registeredTarget == static_cast<cIGZMessageTarget2*>(f.tool) &&
-              f.host.registeredMessage == kNetworkToolMessageAltitudes);
+              f.host.registeredMessage == kNetworkToolMessageZoomRotation);
         CHECK(f.host.orFilterFlags == kNetworkFlagMask);  // road keeps 0x1f4f
         CHECK(NetworkToolTestAccess::PlacementFlagMask(*f.tool) == kNetworkFlagMask);
         CHECK(f.host.terrain != nullptr && f.host.terrain->refs == 2);  // Acquire + AddRef
@@ -590,7 +590,7 @@ int main() {
         CHECK(NetworkToolTestAccess::CellSize(*f.tool) == 16.0f);
         // tan(0.25) * 16
         CHECK(NetworkToolTestAccess::SlopeRise(*f.tool) > 4.0f && NetworkToolTestAccess::SlopeRise(*f.tool) < 4.1f);
-        CHECK(NetworkToolTestAccess::RendererAltitudeScale(*f.tool) == 77);
+        CHECK(NetworkToolTestAccess::RendererZoom(*f.tool) == 77);
         CHECK(NetworkToolTestAccess::HasBridgeTypes(*f.tool));
         CHECK(NetworkToolTestAccess::WaterBridgeTypes(*f.tool).size() == 1);
         CHECK(NetworkToolTestAccess::WaterBridgeTypes(*f.tool)[0] == 1);
@@ -627,7 +627,7 @@ int main() {
         CHECK(!NetworkToolTestAccess::Inited(*f.tool));
         CHECK(f.host.unregisterMessageCalls == 1 &&
               f.host.unregisteredTarget == static_cast<cIGZMessageTarget2*>(f.tool) &&
-              f.host.unregisteredMessage == kNetworkToolMessageAltitudes);
+              f.host.unregisteredMessage == kNetworkToolMessageZoomRotation);
         CHECK(f.host.removeLayerCalls == 1 && f.host.removedLayer == f.preview);
         CHECK(f.preview->shutdowns == 1 && f.preview->destroys == 1);
         // the fake host holds the one reference its Acquire*/Create* call took
@@ -898,13 +898,13 @@ int main() {
         FakeMessage message;
         std::uint32_t payload = 4242;
         message.SetVoid2(&payload);
-        message.type = kNetworkToolMessageAltitudes;
+        message.type = kNetworkToolMessageZoomRotation;
         CHECK(f.tool->DoMessage(&message));
-        CHECK(NetworkToolTestAccess::RendererAltitudeScale(*f.tool) == 4242);
+        CHECK(NetworkToolTestAccess::RendererZoom(*f.tool) == 4242);
         message.type = 0x12345678;
         message.SetVoid2(nullptr);
         CHECK(f.tool->DoMessage(&message));  // other messages are ignored
-        CHECK(NetworkToolTestAccess::RendererAltitudeScale(*f.tool) == 4242);
+        CHECK(NetworkToolTestAccess::RendererZoom(*f.tool) == 4242);
     }
 
     // ---- Reset ----------------------------------------------------------------------------------------------

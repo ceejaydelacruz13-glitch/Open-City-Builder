@@ -58,7 +58,7 @@ struct Host : INetworkToolHost {
     cIGZUnknown* AcquireCityViewModel() override { return nullptr; }
     void AddRenderLayer(INetworkPreview*, std::uint32_t, std::int32_t) override {}
     void RemoveRenderLayer(INetworkPreview*) override {}
-    std::uint32_t RendererAltitudeScale() override { return 0; }
+    std::uint32_t RendererZoom() override { return 0; }
     void RegisterMessage(cIGZMessageTarget2*, std::uint32_t) override {}
     void UnregisterMessage(cIGZMessageTarget2*, std::uint32_t) override {}
     cIGZUnknown* CreateNetworkOrFilter(std::uint32_t) override { return nullptr; }
