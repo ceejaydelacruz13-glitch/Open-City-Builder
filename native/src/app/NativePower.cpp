@@ -419,7 +419,7 @@ public:
         supply_->AddRef();
         supply_->Init();
         supply_->SetTractSize(1);
-        supply_->SetInstanceID(0x49b9e602);
+        supply_->SetInstanceID(0x49d5bc86);   // Windows 0x006f03b0 / Mac 0x00184be4: grid slot 0x18 (0x49b9e602 is the grid's type)
         supply_->SetTractValues(0);
     }
 
