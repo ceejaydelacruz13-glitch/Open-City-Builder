@@ -269,6 +269,9 @@ public:
         // A font style's name (the advisor popups' system fonts) brings the style's face and parameters; else a face family.
         cGZFont* font = native::HtmlStyleFont(face, size);
         if (!font) font = native::HtmlFont(face, size, (style & kHtmlBold) != 0, (style & kHtmlItalic) != 0);
+        // A system face the game does not ship (the documents' default "arial", which Windows finds among its own fonts):
+        // the UI's family stands in, as the OS would substitute one. Without it a page in that face had no font at all.
+        if (!font && face != "Arta") font = native::HtmlFont("Arta", size, (style & kHtmlBold) != 0, (style & kHtmlItalic) != 0);
         if (HtmlDebug()) std::printf("html: font \"%s\" kind %u size %u style %x -> %s\n", faceName.c_str(), kind, size, style, font ? "ok" : "none");
         if (!font) return nullptr;
         auto* out = new HtmlFontFace(font);
