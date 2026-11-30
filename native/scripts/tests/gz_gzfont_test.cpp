@@ -615,10 +615,10 @@ int main() {
         b->Fill(0, nullptr);
         f->DrawTextParagraph(b, wide, one, 2, 2, 0x00ffffff, kFontDefaultColor, nullptr, nullptr);
         CHECK(b->GetPixel(28 + 1, ty) != 0);
-        // the copyright quirk rewrites the caller's text
+        // the caller's text is drawn as given, never rewritten (Windows 0x0089a35b has no Mac copyright-year rewrite)
         char copy[] = "(c) 2003 Electronic Arts";
         f->DrawTextParagraph(b, wide, copy, 24, 0, 0, 0, nullptr, nullptr);
-        CHECK(std::strcmp(copy, "(c) 2014 Electronic Arts") == 0);
+        CHECK(std::strcmp(copy, "(c) 2003 Electronic Arts") == 0);
         f->Release();
         b->Release();
     }

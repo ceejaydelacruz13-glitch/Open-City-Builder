@@ -1392,10 +1392,8 @@ bool cGZFont::DrawTextLine(void* surface, int x, int y, const void* text, std::u
 bool cGZFont::DrawTextParagraph(void* surface, const cRZRect& area, const void* text, std::uint32_t length, int alignment,
                                 std::uint32_t color, std::uint32_t background, const cRZRect* clip, cRZPoint* end) {
     bool result = initialized_;
-    // Kept on purpose: the copyright line of the splash / about text is rewritten in place to 2014 (the caller's buffer is
-    // modified), and for such a text a top edge of exactly 2 is treated as 0.
-    char* stamp = std::strstr(const_cast<char*>(static_cast<const char*>(text)), "2003 Electronic Arts");
-    if (stamp != nullptr) std::memcpy(stamp, "2014 Electronic Arts", 0x14);
+    // (The Mac build rewrites a copyright year in the caller's text and moves that text up; the Windows build, Windows
+    // 0x0089a35b, has neither, so the text is drawn as given.)
     if (length == 0 || !initialized_) return result;
 
     const std::uint16_t* units = nullptr;
@@ -1413,7 +1411,6 @@ bool cGZFont::DrawTextParagraph(void* surface, const cRZRect& area, const void* 
         lockedHere = true;
     }
     int y = area.top;
-    if (stamp != nullptr && area.top == 2) y = 0;
     int x = area.left;
     const int lineHeight = GetLineHeight();
     const std::uint32_t available = static_cast<std::uint32_t>(area.right - area.left);
