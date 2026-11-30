@@ -17,8 +17,9 @@ char* RZStrlwrAImp(char* text) {
     return text;
 }
 
-int RZToupperWImp(int ch) { return ch > 0x7f ? ch : ch - 0x20; }
-int RZTolowerWImp(int ch) { return ch > 0x7f ? ch : ch + 0x20; }
+// Windows 0x009f4ce1 / 0x009f4c35 (the C runtime's towupper / towlower, C locale): only letters change.
+int RZToupperWImp(int ch) { return ch >= 'a' && ch <= 'z' ? ch - 0x20 : ch; }
+int RZTolowerWImp(int ch) { return ch >= 'A' && ch <= 'Z' ? ch + 0x20 : ch; }
 
 double RZAtofA(const char* text) {
     char* end;

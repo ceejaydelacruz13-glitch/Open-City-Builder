@@ -1,6 +1,6 @@
 // String / number utility functions of the RZ layer (0x100019aac..0x10001a95e, 0x10001ac1b..0x10001ac86).
-// All keep the original quirks: RZToupperWImp / RZTolowerWImp shift *every* value up to 0x7f by 0x20
-// (not only letters); the hex parsers read at most 8 / 16 digits; RZFtoaEnglishA formats through fcvt.
+// RZToupperWImp / RZTolowerWImp change letters only (Windows: the C runtime's towupper / towlower); kept quirks: the hex
+// parsers read at most 8 / 16 digits; RZFtoaEnglishA formats through fcvt.
 #pragma once
 #include <cstdint>
 #include <string>

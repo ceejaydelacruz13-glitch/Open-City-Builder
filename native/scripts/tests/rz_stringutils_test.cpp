@@ -8,9 +8,9 @@ int main() {
     std::strcpy(buf, "Hello, World 9");
     CHECK(std::strcmp(RZStruprAImp(buf), "HELLO, WORLD 9") == 0);
     CHECK(std::strcmp(RZStrlwrAImp(buf), "hello, world 9") == 0);
-    // the wide variants shift every value <= 0x7f by 0x20, letters or not
-    CHECK(RZToupperWImp('a') == 'A' && RZToupperWImp('1') == 0x11 && RZToupperWImp(0x100) == 0x100);
-    CHECK(RZTolowerWImp('A') == 'a' && RZTolowerWImp('!') == 0x41 && RZTolowerWImp(0xe9) == 0xe9);
+    // the wide variants change letters only (Windows: towupper / towlower in the C locale)
+    CHECK(RZToupperWImp('a') == 'A' && RZToupperWImp('1') == '1' && RZToupperWImp('A') == 'A' && RZToupperWImp(0x100) == 0x100);
+    CHECK(RZTolowerWImp('A') == 'a' && RZTolowerWImp('!') == '!' && RZTolowerWImp('a') == 'a' && RZTolowerWImp(0xe9) == 0xe9);
 
     CHECK(RZAtofEnglishA("3.5") == 3.5 && RZAtofEnglishA("-0.25") == -0.25 && RZAtofEnglishA("  12") == 12.0);
     char* end = nullptr;
