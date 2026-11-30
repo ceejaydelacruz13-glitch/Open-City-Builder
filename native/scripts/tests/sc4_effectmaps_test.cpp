@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 
 #include "sc4/EffectMaps.h"
@@ -15,9 +16,42 @@ struct Terrain final : ITerrainMapSource {
     float CellSize() override { return 16.0f; }
     float VertexHeight(int x, int z) override { return 150.0f + x * 2.0f + z; }
 };
+// The surface the Windows normal was run on (scratch/s105/winrun/normal.c): not planar, not symmetric.
+struct Bumpy final : ITerrainMapSource {
+    float WaterLevel() override { return 0.0f; }
+    int CellsX() override { return 8; }
+    int CellsZ() override { return 6; }
+    float CellSize() override { return 16.0f; }
+    float VertexHeight(int a, int b) override { return 100.0f + 3.0f * a + 7.0f * b + 0.5f * a * b + float((a * a + 2 * b) % 5); }
+};
 }  // namespace
 
+// MapLerpedNormal against the GOG Windows function itself (0x005860a0 run in a 32-bit harness on the same surface).
+static void TestNormalAgainstWindows() {
+    Bumpy bumpy;
+    SetTerrainMapSource(&bumpy);
+    auto* maps = new cSC4EffectMaps();
+    maps->AddRef();
+    CHECK(maps->Init());
+    maps->ClearMaps();
+    struct Case { float x, z, n[3]; };
+    const Case cases[] = {{20, 28, {-0.207691535f, 0.893597186f, -0.397929996f}}, {40, 24, {-0.206391633f, 0.880604267f, -0.426542699f}},
+                          {16, 16, {-0.169299796f, 0.902932227f, -0.395032853f}}, {5, 70, {-0.21874392f, 0.900930226f, -0.37480104f}},
+                          {100, 3, {-0.253557771f, 0.90153873f, -0.350622863f}}, {0, 0, {-0.119469538f, 0.955756307f, -0.268806458f}},
+                          {127, 95, {-0.184706703f, 0.947771549f, -0.260023981f}}};
+    for (const Case& c : cases) {
+        float n[3];
+        maps->MapLerpedNormal(1, c.x, c.z, n);
+        bool same = true;
+        for (int k = 0; k < 3; ++k) same = same && std::fabs(n[k] - c.n[k]) < 2e-6f;
+        if (!same) std::printf("normal at %g,%g: %.9g %.9g %.9g, Windows %.9g %.9g %.9g\n", c.x, c.z, n[0], n[1], n[2], c.n[0], c.n[1], c.n[2]);
+        CHECK(same);
+    }
+    maps->Release();
+}
+
 int main() {
+    TestNormalAgainstWindows();
     Terrain terrain;
     SetTerrainMapSource(&terrain);
     auto* maps = new cSC4EffectMaps();

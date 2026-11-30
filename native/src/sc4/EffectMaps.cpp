@@ -94,21 +94,37 @@ float cSC4EffectMaps::MapLerpedHeight(unsigned map, float x, float z) const {
     return low + (high - low) * tz;
 }
 
-// Surface normal from the bilinear slopes of the four surrounding vertices. (The original blends twelve samples
-// whose per-call coordinates the decompile lost; this uses the four-vertex form, so the function is partial.)
+// Windows 0x005860a0 (run in a harness against a known surface, s105): central differences at the cell's four corner
+// vertices, the neighbours clamped to the map (below at 0, above at the last vertex; the corner indices themselves are
+// not), blended by the z fraction and then by x, and the normal (-sx, 1, -sz) / sqrt(sx^2 + sz^2 + 1) of the slopes
+// (difference * inverse cell size * 0.5).
 void cSC4EffectMaps::MapLerpedNormal(unsigned map, float x, float z, float out[3]) const {
     const float fx = x * inverseCellSize_, fz = z * inverseCellSize_;
     const std::int32_t ix = FloorTrick(fx), iz = FloorTrick(fz);
     const float tx = fx - static_cast<float>(ix), tz = fz - static_cast<float>(iz);
-    const float a = MapVertexHeight(map, ix, iz), b = MapVertexHeight(map, ix, iz + 1);
-    const float c = MapVertexHeight(map, ix + 1, iz), d = MapVertexHeight(map, ix + 1, iz + 1);
-    const float half = inverseCellSize_ * 0.5f;
-    const float slopeZ = (((d - c) - (b - a)) * tx + (b - a)) * half;
-    const float slopeX = ((c - a) + ((d - b) - (c - a)) * tz) * half;
+    const std::int32_t lastX = vertsX_ - 1, lastZ = vertsZ_ - 1;
+    const std::int32_t xm = std::max(ix - 1, 0), x1 = std::min(ix + 1, lastX), x2 = std::min(ix + 2, lastX);
+    const std::int32_t zm = std::max(iz - 1, 0), z1 = std::min(iz + 1, lastZ), z2 = std::min(iz + 2, lastZ);
+    // The original reads the corner vertices unclamped; the port keeps a point off the map inside the arrays.
+    const std::int32_t cx = std::clamp(ix, 0, lastX), cz = std::clamp(iz, 0, lastZ);
+    auto h = [&](std::int32_t a, std::int32_t b) {
+        return MapVertexHeight(map, static_cast<unsigned>(a), static_cast<unsigned>(b));
+    };
+    const float gx00 = h(x1, cz) - h(xm, cz), gz00 = h(cx, z1) - h(cx, zm);
+    const float gx10 = h(x2, cz) - h(cx, cz), gz10 = h(x1, z1) - h(x1, zm);
+    const float gx01 = h(x1, z1) - h(xm, z1), gz01 = h(cx, z2) - h(cx, cz);
+    const float gx11 = h(x2, z1) - h(cx, z1), gz11 = h(x1, z2) - h(x1, cz);
+    auto blend = [&](float v00, float v01, float v10, float v11) {
+        const float low = v00 + (v01 - v00) * tz;
+        const float high = v10 + (v11 - v10) * tz;
+        return low + (high - low) * tx;
+    };
+    const float slopeX = static_cast<float>(static_cast<double>(blend(gx00, gx01, gx10, gx11) * inverseCellSize_) * 0.5);
+    const float slopeZ = static_cast<float>(static_cast<double>(blend(gz00, gz01, gz10, gz11) * inverseCellSize_) * 0.5);
     const float inv = 1.0f / std::sqrt(slopeX * slopeX + slopeZ * slopeZ + 1.0f);
-    out[0] = -(slopeZ * inv);
+    out[0] = -(slopeX * inv);
     out[1] = inv;
-    out[2] = -(inv * slopeX);
+    out[2] = -(slopeZ * inv);
 }
 
 // Windows 0x0048ed90: a rectangle that misses the map becomes all zeros (the next ring of AddRectToMap /
