@@ -4,7 +4,8 @@
 # function not in the lock and its Mac function (by name, a thunk counting as its body) not named in the lock. Where a
 # run names a locked function differently, the lock stands and the pair goes to re/names/conflicts.tsv with the key
 # check's verdict (keys: the run / keys: the lock / -), to be settled by hand: a correction goes in
-# re/names/corrections.tsv (windows, name, mac i386, reason) and is applied over the lock.
+# re/names/corrections.tsv (windows, name, mac i386, reason) and is applied over the lock; the name "-" takes a wrong
+# pair out of the lock (the Windows function goes back to unnamed, its Mac name free for a later pass).
 #   python3 -I tools/names/merge.py            writes re/names/functions.tsv and conflicts.tsv
 #   python3 -I tools/names/merge.py --lock     after a reviewed pass: functions.tsv becomes the new lock
 import collections
@@ -67,13 +68,20 @@ def key_pairs():
 lock, run, corr = load(LOCK), load(RUN), load(CORR)
 if not lock:
     sys.exit('merge.py: no lock (%s); make one with --lock from a reviewed functions.tsv' % LOCK)
+removed = set()
 for a, row in corr.items():
-    lock[a] = [row[0], 'H', row[1]]  # H: corrected by hand (corrections.tsv says why)
+    if row[0] == '-':
+        lock.pop(a, None)
+        removed.add(a)
+    else:
+        lock[a] = [row[0], 'H', row[1]]  # H: corrected by hand (corrections.tsv says why)
 taken = {bare(r[0]) for r in lock.values()}
 keyed = key_pairs()
 added, conflicts = 0, []
 out = collections.OrderedDict(lock)
 for a, (name, how, mac) in run.items():
+    if a in removed:
+        continue
     if a in lock:
         if bare(lock[a][0]) != bare(name):
             k = keyed.get(a)
@@ -94,4 +102,4 @@ with open(CONF, 'w', encoding='latin-1') as f:
         f.write('%06x\t%s\t%s\t%s\t%s\n' % (a, ln, rn, how, v))
 by = collections.Counter(c[4] for c in conflicts)
 print('merge: lock %d (+%d hand corrections), run %d; added %d; conflicts %d (keys back the run %d, the lock %d)' % (
-    len(lock) - len(corr), len(corr), len(run), added, len(conflicts), by['keys: the run'], by['keys: the lock']))
+    len(lock) - len(corr) + len(removed), len(corr), len(run), added, len(conflicts), by['keys: the run'], by['keys: the lock']))
