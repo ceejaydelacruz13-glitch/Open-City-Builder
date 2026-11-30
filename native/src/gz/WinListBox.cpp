@@ -377,7 +377,11 @@ bool cGZWinListBox::InsertString(const cIGZString& text, int index, std::uint32_
         if (fitHeight_) ResizeBoxToFitContents();
         if (fitWidth_) ResizeBoxToFitContentsHorizontal();
     }
-    if (visibleLines_ < GetLineCount()) {
+    // Windows 0x009c9f12: a bar is added only when there is none and the lines no longer fit; an existing bar has its size
+    // and value refreshed for the new line count
+    Held<cIGZWinScrollbar> existing;
+    const bool hasBar = GetChildAs(kListBoxVScrollId, kGZIID_cIGZWinScrollbar, existing.out()) && existing.p;
+    if (!hasBar && visibleLines_ < GetLineCount()) {
         AddScrollBar(true, false);
     } else {
         SetScrollBarSizes();
@@ -528,7 +532,7 @@ bool cGZWinListBox::GZOnKeyUp(std::uint32_t key, std::uint32_t modifiers) {   //
     return SendMsg(notify_, message);
 }
 
-bool cGZWinListBox::GZOnMouseDownL(int x, int y, std::uint32_t) {   // @ 0x100272f5c
+bool cGZWinListBox::GZOnMouseDownL(int x, int y, std::uint32_t modifiers) {   // @ 0x100272f5c
     const int index = GetItemIndexFromCursorPosition(x, y, true);
     if (!GZAmCapturing()) {
         GZSetCapture();
@@ -543,6 +547,24 @@ bool cGZWinListBox::GZOnMouseDownL(int x, int y, std::uint32_t) {   // @ 0x10027
     } else if (!IsPointInWindowWindowCoordinates(x, y)) {
         EndDialog(0xffffffffu);
     } else {
+        // Windows 0x009c94ad: a press on the drop-down's vertical scrollbar goes to the bar; anywhere else picks the line
+        Held<cIGZWinScrollbar> bar;
+        if (GetChildAs(kListBoxVScrollId, kGZIID_cIGZWinScrollbar, bar.out()) && bar.p) {
+            cIGZWin* window = bar.p->AsIGZWin();
+            int wx = x, wy = y;
+            WindowToWindowCoordinates(window, wx, wy);
+            if (wx >= 0 && wy >= 0 && wx < window->GetW() && wy < window->GetH()) {
+                cGZMessage message;
+                message.type = kGZMsgMouseDownL;
+                message.param1 = static_cast<std::uint64_t>(static_cast<std::int64_t>(wx));
+                message.param2 = static_cast<std::uint64_t>(static_cast<std::int64_t>(wy));
+                message.param3 = modifiers;
+                const bool handled = window->DoMessage(message);
+                forwarding_ = mgr_->GZGetCapture() == window;
+                GZSetCapture();
+                return handled;
+            }
+        }
         EndDialog(static_cast<std::uint32_t>(index));
     }
     return true;
@@ -584,11 +606,29 @@ bool cGZWinListBox::GZOnMouseUpL(int x, int y, std::uint32_t modifiers) {   // @
     return true;
 }
 
-bool cGZWinListBox::GZOnMouseMove(int x, int y, std::uint32_t) {   // @ 0x100273354
-    if (GZAmCapturing() && drop_ && (forwarding_ || IsPointInWindowWindowCoordinates(x, y))) {
-        const int index = (y - textGutterY_) / lineHeight_ + topIndex_;
-        if (selection_ != index && index < GetLineCount()) SetSelection(index, false);
+bool cGZWinListBox::GZOnMouseMove(int x, int y, std::uint32_t modifiers) {   // @ 0x100273354
+    if (!GZAmCapturing() || !drop_ || !(forwarding_ || IsPointInWindowWindowCoordinates(x, y))) return true;
+    // Windows 0x009c9769: a move over the drop-down's vertical scrollbar, or while the bar is dragging, goes to the bar
+    Held<cIGZWinScrollbar> bar;
+    if (GetChildAs(kListBoxVScrollId, kGZIID_cIGZWinScrollbar, bar.out()) && bar.p) {
+        cIGZWin* window = bar.p->AsIGZWin();
+        int wx = x, wy = y;
+        WindowToWindowCoordinates(window, wx, wy);
+        if (forwarding_ || (wx >= 0 && wy >= 0 && wx < window->GetW() && wy < window->GetH())) {
+            if (forwarding_) mgr_->GZSetCapture(window);
+            cGZMessage message;
+            message.type = kGZMsgMouseMove;
+            message.param1 = static_cast<std::uint64_t>(static_cast<std::int64_t>(wx));
+            message.param2 = static_cast<std::uint64_t>(static_cast<std::int64_t>(wy));
+            message.param3 = modifiers;
+            const bool handled = window->DoMessage(message);
+            forwarding_ = mgr_->GZGetCapture() == window;
+            GZSetCapture();
+            return handled;
+        }
     }
+    const int index = (y - textGutterY_) / lineHeight_ + topIndex_;
+    if (selection_ != index && index < GetLineCount()) SetSelection(index, false);
     return true;
 }
 

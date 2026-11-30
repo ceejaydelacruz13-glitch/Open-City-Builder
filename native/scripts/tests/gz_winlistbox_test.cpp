@@ -158,7 +158,9 @@ int main() {
     cIGZWinScrollbar* bar = nullptr;
     CHECK(list->GetChildAs(kListBoxVScrollId, kGZIID_cIGZWinScrollbar, reinterpret_cast<void**>(&bar)));
     int lo = -1, hi = -1;
-    list->SetIndexOfTopLine(0);                                                                 // inserts after the first scrollbar do not refresh its range
+    // each insert after the bar appeared refreshes its range (Windows 0x009c9f12): 10 lines, 6 visible
+    CHECK(bar->GetMinMax(lo, hi) && lo == 0 && hi == 10 - 6);
+    list->SetIndexOfTopLine(0);
     CHECK(bar->GetMinMax(lo, hi) && lo == 0 && hi == 10 - 6 && bar->AsIGZWin()->GetW() == 0x10 && bar->AsIGZWin()->GetL() == 100 - 0x10);
     list->SetIndexOfTopLine(3);
     CHECK(list->GetIndexOfTopLine() == 3 && bar->GetValue() == 3);
@@ -275,6 +277,21 @@ int main() {
     CHECK(mgr.dialogs.back().result == 1);
     drop->GZOnMouseMove(5, 1 + 16, 0);
     CHECK(drop->GetSelection() == 2);
+    // a drop-down long enough for a scrollbar: the bar gets presses and moves over it (Windows 0x009c94ad / 0x009c9769),
+    // so they neither pick a line nor close the list
+    for (int i = 0; i < 60; ++i) drop->InsertString(cRZString("more"), kListBoxEnd, 100 + i);
+    cIGZWin* dropBar = drop->GetChildWindowFromID(kListBoxVScrollId);
+    CHECK(dropBar != nullptr);
+    if (dropBar) {
+        mgr.capture = drop;
+        const int bx = dropBar->GetL() + dropBar->GetW() / 2, by = dropBar->GetT() + dropBar->GetH() / 2;
+        const int selected = drop->GetSelection();
+        const std::size_t dialogs = mgr.dialogs.size();
+        drop->GZOnMouseMove(bx, by, 0);
+        CHECK(drop->GetSelection() == selected);
+        drop->GZOnMouseDownL(bx, by, 0);
+        CHECK(mgr.dialogs.size() == dialogs);
+    }
     parent->Release();
     if (failures == 0) std::printf("gz_winlistbox: all checks passed\n");
     return failures ? 1 : 0;
