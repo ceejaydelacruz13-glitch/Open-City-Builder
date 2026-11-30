@@ -129,6 +129,9 @@ bool Near(float a, float b) { return a - b < 1e-9f && b - a < 1e-9f; }
 }  // namespace
 
 int main() {
+    // the defaults when the tuning exemplar lacks the values (Windows .data 0x00b0a1f8..0x00b0a200)
+    CHECK(cSC4DisasterInstanceVolcano::Tuning().totalLavaSeconds == 20.0f && cSC4DisasterInstanceVolcano::Tuning().productionScale == 1.0f &&
+          cSC4DisasterInstanceVolcano::Tuning().ventRadius == 100);
     City city;
     Layer layer;
     cSC4DisasterManagerVolcano manager;

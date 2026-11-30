@@ -63,9 +63,9 @@ void SetVolcanoHost(IVolcanoHost* host);
 struct VolcanoTuning {
     cSC4ResponseCurve lavaProductionRate;            // 0xea4bc6e4, over the fraction of the lava time
     cSC4ResponseCurve lavaSolidificationRate;        // 0x4a4bc714
-    float totalLavaSeconds = 0.0f;                   // 0x0a4bc742
-    float productionScale = 0.0f;                    // 0xaa4bc72a
-    std::uint32_t ventRadius = 0;                    // 0x0a4bc752
+    float totalLavaSeconds = 20.0f;                  // 0x0a4bc742 (Windows default .data 0x00b0a1fc: 20)
+    float productionScale = 1.0f;                    // 0xaa4bc72a (0x00b0a1f8: 1)
+    std::uint32_t ventRadius = 100;                  // 0x0a4bc752 (0x00b0a200: 100)
     bool lavaShouldFlow = false;                     // 0x6a4bc8ed
 };
 
