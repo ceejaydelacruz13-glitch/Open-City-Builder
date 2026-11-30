@@ -26,6 +26,7 @@
 #include "lua/SCLuaScripts.h"
 #include "rz/cRZMessage2Standard.h"
 #include "rz/cRZString.h"
+#include "rz/RZStringUtils.h"
 #include "sc4/Advice.h"
 #include "sc4/AdviceSubject.h"
 #include "sc4/Advisor.h"
@@ -436,15 +437,28 @@ int L_reward_instance_count(lua_State* L) {
     lua->PushNumber(count);
     return 1;
 }
+// Windows 0x0040aa60: the building GUID is a number (Lua type 3) or a hex string (type 4). No civic simulator, no usable
+// argument or GUID 0: 0. No status: 1. Unlocked (state bit 2, what unlock_reward_building sets): 2. Otherwise nothing is
+// pushed, so the script gets its own argument back (quirk kept).
 int L_get_reward_building_state(lua_State* L) {
     cISCLua* lua = HostOf(L);
-    if (!HasNumberArg(lua)) { lua->PushNil(); return 1; }
-    const double argument = lua->ToNumber(-1);
     cSC4CivicBuildingSimulator* civic = Civic();
-    auto* status = civic ? civic->GetConditionalBuildingStatus(static_cast<std::uint32_t>(argument)) : nullptr;
-    if (!status) lua->PushNumber(1.0);
-    else if (status->state & 4u) lua->PushNumber(2.0);
-    else lua->PushNumber(argument);   // quirk kept: answers its argument
+    if (civic && lua->GetTop() > 0) {
+        std::uint32_t guid = 0;
+        bool usable = true;
+        const int type = lua->Type(-1);
+        if (type == 4) guid = RZAtoUint32HexA(lua->ToString(-1));
+        else if (type == 3) guid = static_cast<std::uint32_t>(static_cast<std::int64_t>(lua->ToNumber(-1)));
+        else usable = false;
+        if (usable && guid != 0) {
+            auto* status = civic->GetConditionalBuildingStatus(guid);
+            if (!status) { lua->PushNumber(1.0); return 1; }
+            if ((status->state & 2u) == 0) return 1;
+            lua->PushNumber(2.0);
+            return 1;
+        }
+    }
+    lua->PushNumber(0.0);
     return 1;
 }
 int L_unlock_reward_building(lua_State* L) {
