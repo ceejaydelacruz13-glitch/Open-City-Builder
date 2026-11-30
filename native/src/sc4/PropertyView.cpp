@@ -42,7 +42,6 @@ cRZString g_settingsIniFilePath;                   // 0x100b24800 (msSettingsIni
 IPropertyViewHost* g_host = nullptr;
 
 bool IsDigitChar(char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; }
-bool IsAlphaChar(char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; }
 bool StartsWithDigit(const cRZString& text) {
     const char* p = text.ToChar();
     return p != nullptr && p[0] != '\0' && IsDigitChar(p[0]);
@@ -320,10 +319,11 @@ void FormatVariant(const cIGZVariant& value, const char* format, cRZString& out)
     out = cRZString(text.c_str());
 }
 
-// getFilenameFromKey's right-hand cut: at most the last (length - 9) characters of a text file name (quirk kept).
+// getFilenameFromKey's right-hand cut: names of 10+ characters starting with a digit keep their last (length - 9)
+// characters (Windows 0x0066f360 tests _isdigit; the Mac build tested a letter).
 cRZString FilenameTail(const cRZString& name) {
     const std::int32_t length = static_cast<std::int32_t>(name.Strlen());
-    if (length > 0 && length >= 10 && IsAlphaChar(name.ToChar()[0])) {
+    if (length > 0 && length >= 10 && IsDigitChar(name.ToChar()[0])) {
         return name.Right(static_cast<std::size_t>(length - 9));
     }
     return name;
@@ -628,7 +628,7 @@ void cSCPropertyView::processINI() {
     for (const auto& entry : g_propertyInfos) {
         if (entry.second.displayClassId == kPropertyViewDisplayUint8Map) {
             cRZString name;
-            name.Sprintf("Uint8ValueMap_0x%016X", static_cast<unsigned>(entry.first));
+            name.Sprintf("Uint8ValueMap_0x%08X", static_cast<unsigned>(entry.first));
             if (ini.SectionExists(name) && g_uint8ValueMaps.find(entry.first) == g_uint8ValueMaps.end()) {
                 ini.EnumEntries(name, &cSCPropertyView::Uint8ValueMapSectionCallback,
                                 reinterpret_cast<void*>(static_cast<std::uintptr_t>(entry.first)));
@@ -636,7 +636,7 @@ void cSCPropertyView::processINI() {
         }
         if (entry.second.displayClassId == kPropertyViewDisplayUint32Map) {
             cRZString name;
-            name.Sprintf("Uint32ValueMap_0x%016X", static_cast<unsigned>(entry.first));
+            name.Sprintf("Uint32ValueMap_0x%08X", static_cast<unsigned>(entry.first));
             if (ini.SectionExists(name) && g_uint32ValueMaps.find(entry.first) == g_uint32ValueMaps.end()) {
                 ini.EnumEntries(name, &cSCPropertyView::Uint32ValueMapSectionCallback,
                                 reinterpret_cast<void*>(static_cast<std::uintptr_t>(entry.first)));

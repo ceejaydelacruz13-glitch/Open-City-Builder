@@ -40,7 +40,7 @@
 //     cGZPersistResourceKey).
 //   * getFilenameFromKey outputs the last (length - 9) characters when the file name is at least 10 characters long and
 //     starts with a letter; otherwise the whole name.
-//   * IsVariableLengthArray: true iff the editor class id is not 0xe8dd9d13 and the element count is < 1.
+//   * IsVariableLengthArray: true iff the editor class id is not 0xe8dda013 and the element count is < 1.
 //   * KillSelf: window flag 0x1000 set -> EndDialog(0xf, this, result); otherwise a "delete child" (type 1) message is
 //     posted to the parent with this window as its payload.
 //   * Init only centers itself in the parent when its own width or height is 0; duplicate property names are inserted
@@ -208,7 +208,7 @@ constexpr std::uint32_t kPropertyViewDisplayUint32Map = 0xa73a2f21;    // mUint3
 constexpr std::uint32_t kPropertyViewDisplayStringRes = 0xc73b723f;    // getStringResource (0xc73b723f = -0x38c48dc1)
 constexpr std::uint32_t kPropertyViewDisplayDebugName = 0xc77c3528;    // getDebugNameResource (0xc77c3528 = -0x3883cad8)
 constexpr std::uint32_t kPropertyViewDisplayFilename = 0x68727736;     // getFilenameFromKey
-constexpr std::uint32_t kPropertyViewNewValueClass = 0xe8dd9d13;       // value-map-editor marker checked by IsVariableLengthArray
+constexpr std::uint32_t kPropertyViewNewValueClass = 0xe8dda013;   // Windows 0x0066e470 (the Mac build had 0xe8dd9d13);       // value-map-editor marker checked by IsVariableLengthArray
 
 // Window ids and message ids (original values).
 constexpr std::uint32_t kPropertyViewDoneId = 0x24c93018;

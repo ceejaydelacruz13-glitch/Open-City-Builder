@@ -16,7 +16,7 @@ constexpr const char* kIngredDir = "Sys";
 constexpr const char* kIngredFile = "Ingred.ini";
 // The section registerTypes enumerates. Spelled exactly like the literal the binary builds on the stack at
 // 0x100328f78 (0x24 size byte, "Exampler" + "Categori" + "es"); the odd 'r' is the original's, not a typo here.
-constexpr const char* kTypeSection = "ExamplerCategories";
+constexpr const char* kTypeSection = "ExemplarCategories";   // Windows 0x00686b90 (the Mac build misspelled it)
 
 std::uint32_t Min(std::uint32_t a, std::uint32_t b) { return a < b ? a : b; }
 
@@ -309,7 +309,7 @@ void cSCResourceCatalogView::createLabel(IResourceCatalogLabel*& label, const cR
     label->AsIGZWin()->SetFlag(0x200000, true);                       // 0x220 (ignore the cursor)
 }
 
-// @ 0x100328e86: open <data dir>Sys/Ingred.ini and hand its [ExamplerCategories] entries to registerTypesFromIni.
+// @ 0x100328e86: open <data dir>Sys/Ingred.ini and hand its [ExemplarCategories] entries to registerTypesFromIni.
 void cSCResourceCatalogView::registerTypes() {
     IResourceCatalogHost* host = ResourceCatalogHost();
     if (!host) return;

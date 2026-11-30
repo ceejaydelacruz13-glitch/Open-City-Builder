@@ -325,7 +325,7 @@ std::string MakeTempTree() {
     std::string root(dir);
     mkdir((root + "/Sys").c_str(), 0755);
     FILE* f = std::fopen((root + "/Sys/Ingred.ini").c_str(), "w");
-    std::fputs("[ExamplerCategories]\n"
+    std::fputs("[ExemplarCategories]\n"
                "Residential=0x1000,0x2000\n"
                "Industrial=0x3000\n", f);
     std::fclose(f);

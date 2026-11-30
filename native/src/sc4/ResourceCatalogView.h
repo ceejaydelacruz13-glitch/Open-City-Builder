@@ -24,7 +24,7 @@
 // +0x30 cISCResourceView (counted; IResourceTypeView in the seam) — the view window that shows the resources of
 // that type/group pair.
 //
-// Data flow: registerTypes() reads <data dir>Sys/Ingred.ini section [ExamplerCategories], each entry
+// Data flow: registerTypes() reads <data dir>Sys/Ingred.ini section [ExemplarCategories], each entry
 // `Name=exemplarGroup[,ltextGroup]`, and makes one row for the exemplar type 0x6534284a and, when the second group
 // is non-zero, one for the LTEXT type 0x05342861. Init() builds the controls and puts the rows that pass the
 // type/group filters into the combo; selecting a combo entry (command 0xe8711255) maps back to a row and
@@ -32,7 +32,7 @@
 // that resource key into the row's view (setViewKey).
 //
 // Quirks kept on purpose (for the "Known quirks kept" table of docs/SEAMS.md):
-//  * The ini section is spelled "ExamplerCategories" (18 chars, built inline at 0x100328f78; sic).
+//  * The ini section is "ExemplarCategories" (Windows 0x00686b90; the Mac build's "ExamplerCategories" was a typo).
 //  * The combo branch of GZOnCommand answers false (unhandled) but the missing-child branch answers true
 //    (0x10032a0bb vs 0x10032a0ae); the "Remove Selected Resource" command does nothing and answers true
 //    (0x10032a114 falls through to the shared true exit), and "Done" answers false after killing the window.

@@ -562,7 +562,7 @@ const char* kMainINI =
     "CustomDisp = 0x22222222\n"
     "ResKeyEditor = 0xa7847d6a\n"
     "ResKeyEditor2 = 0x281f7625\n"
-    "VlaEditor = 0xe8dd9d13\n"
+    "VlaEditor = 0xe8dda013\n"
     "[ExemplarFilters]\n"
     "0x1 = 0x1 Filt 0x4\n"
     "[Properties]\n"
@@ -586,10 +586,10 @@ const char* kMainINI =
     "0x111 = UINT8, 1, 0, 0x1, \"Pi\", \"Pi help\", Editor, 0, 0\n"
     "0x112 = FLOAT32, 1, 0, 0x1, \"Rho\", \"Rho help\", Editor, 0, 0\n"
     "0x113 = UINT64, 1, 0, 0x1, \"Sigma\", \"Sigma help\", Editor, 0, 0\n"
-    "[Uint8ValueMap_0x0000000000000101]\n"
+    "[Uint8ValueMap_0x00000101]\n"
     "7 = \"Seven\"\n"
     "9 = \"Nine\"\n"
-    "[Uint32ValueMap_0x0000000000000107]\n"
+    "[Uint32ValueMap_0x00000107]\n"
     "42 = \"FortyTwo\"\n"
     "[ResKeyTableEditorDefaults]\n"
     "0x108 = 1, 2, 3, 4\n"
@@ -664,7 +664,7 @@ int main() {
         CHECK(info.elementCount == 0);
         CHECK(info.defaultValue.GetType() == (cIGZVariant::kTypeArrayFlag | cIGZVariant::kTypeUint32));
         CHECK(info.defaultValue.GetCount() == 1 && info.defaultValue.RefUint32()[0] == 0);
-        CHECK(!view->IsVariableLengthArray(0x104));   // its editor class is the 0xe8dd9d13 marker
+        CHECK(!view->IsVariableLengthArray(0x104));   // its editor class is the 0xe8dda013 marker (Windows 0x0066e470)
     }
     CHECK(view->IsVariableLengthArray(0x105));
     CHECK(!view->IsVariableLengthArray(0x999));
@@ -793,7 +793,7 @@ int main() {
     }
     {
         auto* directory = new FakeDirectorySegment();
-        directory->fileName = "abcdefgh.txt";   // 12 characters, starts with a letter -> last 3
+        directory->fileName = "12345678.txt";   // 12 characters, starts with a digit -> last 3 (Windows 0x0066f360 tests _isdigit)
         host.directory = directory;
         const std::uint32_t key[3] = {4, 5, 6};
         cRZVariant value;
