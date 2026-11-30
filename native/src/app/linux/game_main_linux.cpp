@@ -117,6 +117,7 @@ namespace native { sc4::cSC4ViewInputControl* NativeViewCurrentControl(); }   //
 #include "sc4/RegionalCity.h"
 #include "sc4/SC4UI.h"
 #include "sc4/SLBuffer.h"
+#include "sc4/RenderProperties.h"
 #include "sc4/ServiceLocator.h"
 #include "sc4/WinLocationSaver.h"
 #include "rz/cRZMessage2Standard.h"
@@ -1464,6 +1465,24 @@ int RunScenario(const std::string& path) {
             native::NativeTerrainHidingReport();
         } else if (command == "redraw") {   // redraw: the renderer redraws the whole view (static view and backing store included)
             if (sc4::cSC43DRender* render = native::CityRenderer()) render->ForceFullRedraw();
+        } else if (command == "renderprop") {   // renderprop NAME VALUE: sets a bool or int render property and sends the render-properties-changed message
+            std::string name; int value = 0;
+            words >> name >> value;
+            auto* properties = dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties);
+            if (!properties) { std::printf("renderprop: no render properties\n"); continue; }
+            const std::string key = name.size() > 1 && name[0] == 'k' && std::isupper(static_cast<unsigned char>(name[1])) ? name.substr(1) : name;   // kName or name
+            const std::uint32_t asBool = properties->BoolPropertyIDFromName(key.c_str()), asInt = properties->IntPropertyIDFromName(key.c_str());
+            if (asBool != 0xffffffffu) properties->SetBoolValue(asBool, value != 0);
+            else if (asInt != 0xffffffffu) properties->SetIntValue(asInt, value);
+            else { std::printf("renderprop: no property %s\n", name.c_str()); continue; }
+            std::printf("renderprop %s = %d (%s %u)\n", name.c_str(), value, asBool != 0xffffffffu ? "bool" : "int", asBool != 0xffffffffu ? asBool : asInt);
+            if (SL::spMS2) {
+                auto* message = new cRZMessage2Standard();
+                message->AddRef();
+                message->SetType(0xc9f775bb);
+                SL::spMS2->MessageSend(message);
+                message->Release();
+            }
         } else if (command == "wintree") {   // wintree [DEPTH]: the window tree under the main window (id, visible, area, kids)
             int depth = 4; words >> depth;
             DumpTree(gMgr->GetMainWindow(), 0, depth);

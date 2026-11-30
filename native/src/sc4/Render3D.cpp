@@ -1091,12 +1091,13 @@ void cSC43DRender::UpdateBackingStoreForZoom(int zoom) {
     static const bool trace = std::getenv("SC4_RENDERSETTINGS") != nullptr;   // dev: what the renderer reads from the properties
     if (trace)
         std::fprintf(stderr, "render settings: zoom %d store %d, max zoom all %d terrain %d buildings %d flora %d, merge frames %d, partial copies %d "
-                             "(supported %d forbidden %d), clip %d, static %d, dynamic %d, cleanup %d\n",
+                             "(supported %d forbidden %d), clip %d, static %d, dynamic %d, cleanup %d, update regions %d, offset %d %d\n",
                      zoom, GetBackingStoreEnabled() ? 1 : 0, settings.BackingStoreMaxZoom(), settings.BackingStoreMaxZoomTerrain(),
                      settings.BackingStoreMaxZoomBuildingsProps(), settings.BackingStoreMaxZoomFlora(), settings.DirtyRectangleMaxAgeFrames(),
                      partialWritesAllowed_ ? 1 : 0, partialWritesSupported_ ? 1 : 0, settings.DisablePartialRegionWrites() ? 1 : 0,
                      settings.ClipRectSupported() ? 1 : 0, settings.StaticViewRedrawOnViewportChange() ? 1 : 0,
-                     settings.DrawDynamicViewEnabled() ? 1 : 0, settings.ViewCleanupEnabled() ? 1 : 0);
+                     settings.DrawDynamicViewEnabled() ? 1 : 0, settings.ViewCleanupEnabled() ? 1 : 0,
+                     settings.TranslatedUpdateRebuildsDrawFrustum() ? 1 : 0, settings.ScreenShakeOffsetX(), settings.ScreenShakeOffsetY());
 }
 
 void cSC43DRender::SetBackingStoreEnabled(bool enable) {
