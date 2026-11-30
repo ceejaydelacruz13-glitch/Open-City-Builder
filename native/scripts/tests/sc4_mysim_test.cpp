@@ -1242,6 +1242,41 @@ int main() {
         advice->Release();
     }
 
+    // ---- simulate_day_events (Windows 0x004286c0): every pass is keyed off the FIRST queued event ----
+    {
+        sim->Balloons().clear();
+        sim->BalloonQueue().clear();
+        sim->EventQueue().clear();
+        auto* first = new FakeBalloonAdvice();
+        auto* second = new FakeBalloonAdvice();
+        first->AddRef();
+        second->AddRef();
+        MySimBalloonInfo a, b;
+        a.advice = first;
+        b.advice = second;
+        sim->Balloons().push_back(a);
+        sim->Balloons().push_back(b);
+        sim->EventBalloonsForTest().clear();
+        sim->EventBalloonsForTest().emplace(0x111, 0);
+        sim->EventBalloonsForTest().emplace(0x222, 1);
+        auto* subjectA = new cSC4AdviceSubject();
+        auto* subjectB = new cSC4AdviceSubject();
+        subjectA->AddRef();
+        subjectB->AddRef();
+        sim->PushEvent(0x111, subjectA);
+        sim->PushEvent(0x222, subjectB);
+        sim->simulate_day_events();
+        CHECK(first->advice.subject == subjectA);    // the Mac build keyed off the last event: this stayed empty
+        CHECK(second->advice.subject == nullptr);
+        sim->empty_all_balloon_queues();
+        sim->EventBalloonsForTest().clear();
+        sim->Balloons().clear();
+        first->Release();
+        second->Release();
+        subjectA->Release();
+        subjectB->Release();
+    }
+
     // ---- DoMessage: ignored / changed / hide-all / input / tool ----
     {
         auto make = [](std::uint32_t type, std::uint64_t data1, cIGZUnknown* unknown) {

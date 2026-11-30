@@ -729,6 +729,7 @@ public:
     bool BalloonsEnabled() const { return balloonsEnabled_; }           // +0x330
     bool PylonLocked() const { return pylonLocked_; }                   // +0x3b1
     const std::map<int, int>& EventBalloons() const { return eventBalloons_; }    // +0x350
+    std::map<int, int>& EventBalloonsForTest() { return eventBalloons_; }
     std::vector<MySimBalloonInfo>& Balloons() { return balloons_; }     // +0x338
     std::list<int>& BalloonQueue() { return balloonQueue_; }            // +0x368
     std::list<int>& EventQueue() { return eventQueue_; }                // +0x380

@@ -1594,16 +1594,17 @@ void cSC4MySim::simulate_day() {
     }
 }
 
-// 0x1007a6676 simulate_day_events(): for every queued event (but keyed off the last queued one, kept quirk), pushes
+// 0x1007a6676 simulate_day_events(): for every queued event (but keyed off the FIRST queued one each time: Windows
+// 0x004286c0 reads the list head's first node; the Mac build took the last), pushes
 // the event balloons of the event's advice and marks them shown.
 void cSC4MySim::simulate_day_events() {
     const EventList& events = Events();
     const int count = static_cast<int>(events.size());
     for (int n = 0; n < count; ++n) {
         if (events.empty()) break;
-        const std::pair<int, cRZAutoRefCount<cISC4AdviceSubject>>& last = events.back();
-        const int eventId = last.first;
-        cISC4AdviceSubject* eventSubject = last.second.get();
+        const std::pair<int, cRZAutoRefCount<cISC4AdviceSubject>>& first = events.front();
+        const int eventId = first.first;
+        cISC4AdviceSubject* eventSubject = first.second.get();
         std::map<int, int>::iterator it = eventBalloons_.lower_bound(eventId);
         const std::map<int, int>::iterator end = eventBalloons_.upper_bound(eventId);
         for (; it != end; ++it) {
