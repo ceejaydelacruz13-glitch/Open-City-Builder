@@ -47,6 +47,14 @@ static void TestNormalAgainstWindows() {
         if (!same) std::printf("normal at %g,%g: %.9g %.9g %.9g, Windows %.9g %.9g %.9g\n", c.x, c.z, n[0], n[1], n[2], c.n[0], c.n[1], c.n[2]);
         CHECK(same);
     }
+    // MapLerpedHeight against Windows 0x00585b00 on the same surface (the x-then-z blend of e297f4f2)
+    const float heights[][3] = {{20, 28, 116.78125f}, {40, 24, 121.875f}, {16, 16, 113.5f}, {5, 70, 134.558594f},
+                                {100, 3, 122.914062f}, {0, 0, 100.0f}, {127, 95, 190.126953f}};
+    for (const auto& c : heights) {
+        const float h = maps->MapLerpedHeight(1, c[0], c[1]);
+        if (std::fabs(h - c[2]) > 1e-4f) std::printf("height at %g,%g: %.9g, Windows %.9g\n", c[0], c[1], h, c[2]);
+        CHECK(std::fabs(h - c[2]) <= 1e-4f);
+    }
     maps->Release();
 }
 
