@@ -59,8 +59,9 @@ Architecture, graphics settings, the keyboard map, testing, the roadmap and the 
 
 ## Layout
 
-- `native/`: the playable native build, on top of [DeSCAi4](https://github.com/CadenKalez/DeSCAi4) by
-  CadenKalez and contributors (GPLv3). See [native/README.md](native/README.md).
+- `native/`: the playable native build, a decompilation of the PC release. See [native/README.md](native/README.md).
+  The project got off the ground with the help of [DeSCAi4](https://github.com/CadenKalez/DeSCAi4) by CadenKalez and
+  contributors (GPLv3).
 - `src/`, `hook/`, `tools/`: the first route, a byte-exact rewrite of the PC release, since retired; the compare and
   inventory tools are still used.
 - `third_party/`: the open-source libraries the original was built with (STLport 4.6, Lua 5.0.2), each under its own
