@@ -169,18 +169,16 @@ bool cSC4WinRegionScreen::DoMessage(cGZMessage& message) {   // @ 0x100239fcc
     if (type == 0x1b && message.param2 - 5 <= 1) {
         // A key message: param3 points at a cGZMessage-style record whose +8 / +0x10 words are the key and modifiers.
         // (The original dereferences param3 without a check; the port guards so a malformed message cannot crash.)
-        if (message.param3 != 0 && accelerator_) {
-            const auto* keyMessage = reinterpret_cast<const cGZMessage*>(static_cast<std::uintptr_t>(message.param3));
-            std::uint32_t command = 0;
-            if (accelerator_->TestForAccelerator(static_cast<std::uint32_t>(keyMessage->param1),
-                                                 static_cast<std::uint32_t>(keyMessage->param2),
-                                                 message.param2 == 5, command)) {
-                if (IRegionScreenHost* host = RegionScreenHost()) {
-                    if (cIGZCommandServer* server = host->CommandServer()) {
-                        server->ExecuteCommand(command, nullptr, nullptr);
-                    }
-                }
-            }
+        // Windows 0x007ab9f0: a key that is no accelerator answers false, so the message goes on to the next window.
+        if (message.param3 == 0 || !accelerator_) return false;
+        const auto* keyMessage = reinterpret_cast<const cGZMessage*>(static_cast<std::uintptr_t>(message.param3));
+        std::uint32_t command = 0;
+        if (!accelerator_->TestForAccelerator(static_cast<std::uint32_t>(keyMessage->param1),
+                                              static_cast<std::uint32_t>(keyMessage->param2), message.param2 == 5,
+                                              command))
+            return false;
+        if (IRegionScreenHost* host = RegionScreenHost()) {
+            if (cIGZCommandServer* server = host->CommandServer()) server->ExecuteCommand(command, nullptr, nullptr);
         }
         return true;
     }

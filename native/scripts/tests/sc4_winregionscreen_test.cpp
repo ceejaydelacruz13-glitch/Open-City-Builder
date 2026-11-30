@@ -590,6 +590,13 @@ int main() {
         message.param2 = 7;   // out of range: falls through to cGZWin::DoMessage (which answers false)
         CHECK(!screen->DoMessage(message));
         CHECK(host.accelerator.tests == 1);
+        // Windows 0x007ab9f0: a key that is no accelerator answers false and runs no command
+        message.param2 = 6;
+        host.accelerator.accept = false;
+        CHECK(!screen->DoMessage(message));
+        CHECK(host.accelerator.tests == 2 && !host.accelerator.keyDown);
+        CHECK(host.commands.executed.size() == 1);
+        host.accelerator.accept = true;
     }
 
     // --- DoMessage(cIGZMessage2*) with the real command-dispatcher message
