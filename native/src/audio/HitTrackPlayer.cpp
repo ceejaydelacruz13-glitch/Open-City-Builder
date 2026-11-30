@@ -9,6 +9,8 @@
 #include <cstring>
 
 #include "audio/HitClassIds.h"
+#include "audio/interfaces/cIGZSndDataSource.h"
+#include "audio/interfaces/cIGZSndDataSourceHolder.h"
 #include "gz/cGZAny.h"
 #include "gz/cIGZPersistResource.h"
 
@@ -24,6 +26,7 @@ constexpr std::uint32_t kIidRegisterSet = 0xfd584467;
 constexpr std::uint32_t kIidViewTarget = 0xaa11a64f;
 constexpr std::uint32_t kIidMultipleSources = 0xdd583e2d;
 constexpr std::uint32_t kIidCompletion = 0xe9d00a9a;
+constexpr std::uint32_t kIidDataSourceHolder = 0x09d002d2;
 constexpr std::uint32_t kIidHitResource = 0x456b8f1d;
 constexpr std::uint32_t kIidHitListIface = 0xdb1acfb2;
 
@@ -340,10 +343,19 @@ bool cHitTrackPlayer::GetHitList(std::uint32_t iid, void** out) {  // @ 0x10047f
     return hitList_ && hitList_->QueryInterface(iid, out);
 }
 
-float cHitTrackPlayer::CompletionTime() {  // @ 0x10047f0aa
-    // The binary reads the playback position and size from the channel's data source; those
-    // accessors are recovered with the sound data sources. Until then: unknown -> 0.
-    return 0.0f;
+// @ 0x10047f0aa (Windows 0x0093acd6): the length of the note's sound in seconds, the channel data source's size over
+// its byte rate (both unsigned). No channel, holder, source or format, or a zero byte rate, answers 0.
+float cHitTrackPlayer::CompletionTime() {
+    if (!channelRegs_) return 0.0f;
+    void* raw = nullptr;
+    if (!channelRegs_->QueryInterface(kIidDataSourceHolder, &raw) || raw == nullptr) return 0.0f;
+    cRZAutoRefCount<cIGZSndDataSourceHolder> holder(static_cast<cIGZSndDataSourceHolder*>(raw));
+    holder->Release();   // QueryInterface's reference; holder owns one
+    const cRZAutoRefCount<cIGZSndDataSource> source(holder->GetDataSource());
+    if (!source) return 0.0f;
+    const GZSndWaveFormat* format = source->GetWaveFormat();
+    if (format == nullptr || format->averageBytesPerSecond == 0) return 0.0f;
+    return static_cast<float>(source->GetDataSize()) / static_cast<float>(format->averageBytesPerSecond);
 }
 
 bool cHitTrackPlayer::SetTrackDataEntryPoint(std::uint32_t entryKey) {  // @ 0x100480af2

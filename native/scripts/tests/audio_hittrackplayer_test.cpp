@@ -7,6 +7,9 @@
 
 #include "audio/HitClassIds.h"
 #include "audio/HitTrackPlayer.h"
+#include "audio/interfaces/cIGZSndDataSource.h"
+#include "audio/interfaces/cIGZSndDataSourceHolder.h"
+#include "audio/interfaces/cIGZSndRegisterSet.h"
 #include "gz/cGZAny.h"
 
 namespace {
@@ -21,6 +24,81 @@ struct Services final : Hit::cIHitManServices {
     bool GetSoundById(std::uint32_t, std::uint32_t, void**) override { return false; }
     void RegisterUpdateTarget(cIGZSndUpdateTarget*, std::uint32_t) override { ++registered; }
     void UnregisterUpdateTarget(cIGZSndUpdateTarget*) override { ++unregistered; }
+    bool SetGlobalProperty(std::uint32_t, const cIGZAny&) override { return true; }
+    bool GetGlobalProperty(std::uint32_t, cIGZAny*) override { return false; }
+    bool SetInstanceProperty(std::uint32_t, std::uint32_t, const cIGZAny&) override { return true; }
+    bool GetDefaultSndPlayerClassId(bool, std::uint32_t&) override { return false; }
+    bool CreateComInstance(std::uint32_t, std::uint32_t, void**) override { return false; }
+    bool ReadFileBytes(const std::string&, std::vector<std::uint8_t>&) override { return false; }
+    std::string ApplicationDirectory() const override { return ""; }
+    std::string DataDirectory() const override { return ""; }
+    void ParseDebugInfo(const cIGZString&, const std::uint8_t*, std::uint32_t) override {}
+    bool CreateTrackPlayer(std::uint32_t, void**) override { return false; }
+    bool CreateChannel(void**) override { return false; }
+};
+
+// A data source that only answers its size and wave format (CompletionTime reads nothing else).
+struct FakeSource final : cIGZSndDataSource {
+    int refs = 0;
+    std::uint32_t size = 0;
+    GZSndWaveFormat format{};
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return static_cast<std::uint32_t>(++refs); }
+    std::uint32_t Release() override { return static_cast<std::uint32_t>(--refs); }
+    bool SetPath(const char*) override { return false; }
+    bool GetPath(cIGZString&) override { return false; }
+    bool SetKey(const cGZPersistResourceKey&) override { return false; }
+    bool GetKey(cGZPersistResourceKey&) override { return false; }
+    bool Open() override { return false; }
+    bool Close() override { return false; }
+    bool IsOpen() const override { return true; }
+    std::uint32_t GetDataSize() const override { return size; }
+    bool Lock(std::uint8_t**, std::uint32_t*) override { return false; }
+    bool Unlock() override { return false; }
+    bool IsLocked() const override { return false; }
+    std::int32_t ReadPart(std::uint8_t*, std::int32_t) override { return 0; }
+    void ReadReset() override {}
+    const GZSndWaveFormat* GetWaveFormat() const override { return &format; }
+    bool DataIsValid() override { return true; }
+    bool SetDataIsValid(bool) override { return true; }
+    std::uint32_t GetPosition() const override { return 0; }
+    bool SetPosition(std::uint32_t) override { return false; }
+};
+
+// A channel: a register set whose data source holder answers `source`.
+struct SourceChannel final : cIGZSndRegisterSet, cIGZSndDataSourceHolder {
+    int refs = 0;
+    cIGZSndDataSource* source = nullptr;
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid == 0xfd584467) *out = static_cast<cIGZSndRegisterSet*>(this);
+        else if (iid == 0x09d002d2) *out = static_cast<cIGZSndDataSourceHolder*>(this);
+        else return false;
+        AddRef();
+        return true;
+    }
+    std::uint32_t AddRef() override { return static_cast<std::uint32_t>(++refs); }
+    std::uint32_t Release() override { return static_cast<std::uint32_t>(--refs); }
+    bool SetRegisterValue(std::int32_t, std::int32_t, bool) override { return true; }
+    std::int32_t GetRegisterValue(std::int32_t) const override { return 0; }
+    void ClearRegisterValue(std::int32_t, bool) override {}
+    bool HasRegisterValue(std::int32_t) const override { return false; }
+    bool SetRegisterFloat(std::uint32_t, float, bool) override { return true; }
+    float GetRegisterFloat(std::uint32_t) const override { return 0.0f; }
+    bool SetDataSource(cIGZSndDataSource*, cIGZSnd::SndStreamingType) override { return false; }
+    cIGZSndDataSource* GetDataSource() override { return source; }
+};
+
+// Answers every sound id with `channel`.
+struct ChannelServices final : Hit::cIHitManServices {
+    SourceChannel* channel = nullptr;
+    bool HasSoundSystem() const override { return true; }
+    void EnumerateUpdateTargets(EnumCallback, std::uint32_t, void*) override {}
+    bool GetPersistResource(const cGZPersistResourceKey&, std::uint32_t, void**) override { return false; }
+    cIGZUnknown* CreatePropertySetResource(const cGZPersistResourceKey&, const Hit::DefaultProperty*, std::size_t, bool) override { return nullptr; }
+    bool ReadPersistRecord(const cGZPersistResourceKey&, std::vector<std::uint8_t>&, std::string&) override { return false; }
+    bool GetSoundById(std::uint32_t, std::uint32_t iid, void** out) override { return channel && channel->QueryInterface(iid, out); }
+    void RegisterUpdateTarget(cIGZSndUpdateTarget*, std::uint32_t) override {}
+    void UnregisterUpdateTarget(cIGZSndUpdateTarget*) override {}
     bool SetGlobalProperty(std::uint32_t, const cIGZAny&) override { return true; }
     bool GetGlobalProperty(std::uint32_t, cIGZAny*) override { return false; }
     bool SetInstanceProperty(std::uint32_t, std::uint32_t, const cIGZAny&) override { return true; }
@@ -91,6 +169,33 @@ int main() {
         assert(p.QueryInterface(1, &q) && q == static_cast<cIHitTrackPlayer*>(&p));
         assert(p.QueryInterface(0xdd583e2d, &q) && q == static_cast<cIGZSndMultipleSources*>(&p));
         assert(!p.QueryInterface(0x1234, &q));
+    }
+
+    // ---- CompletionTime: the note's sound length, data size / byte rate (Windows 0x0093acd6) ----
+    {
+        cHitTrackPlayer p;
+        assert(p.CompletionTime() == 0.0f);   // no channel
+        FakeSource source;
+        source.size = 88200;
+        source.format.averageBytesPerSecond = 44100;
+        SourceChannel channel;
+        ChannelServices channelServices;
+        channelServices.channel = &channel;
+        Hit::SetServices(&channelServices);
+        p.SetRegisterValue(static_cast<std::int32_t>(0xffaec905), 7, true);   // the note's sound id
+        assert(p.UpdatePatch() && channel.refs > 0);
+        assert(p.CompletionTime() == 0.0f);   // the channel's sound holds no source
+        channel.source = &source;
+        assert(p.CompletionTime() == 2.0f);
+        source.size = 0xfffffff0u;            // unsigned, as in the binary (a signed read would be negative)
+        assert(p.CompletionTime() == static_cast<float>(0xfffffff0u) / 44100.0f);
+        source.format.averageBytesPerSecond = 0;
+        assert(p.CompletionTime() == 0.0f);
+        assert(source.refs == 0);             // every reference taken is given back
+        p.SetRegisterValue(static_cast<std::int32_t>(0xffaec905), 0, true);
+        p.UpdatePatch();                      // drops the channel
+        assert(channel.refs == 0);
+        Hit::SetServices(&services);
     }
 
     // ---- registers: own layer, legacy ids, typed reads, flags ----
