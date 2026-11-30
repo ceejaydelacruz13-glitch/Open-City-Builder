@@ -127,34 +127,6 @@ bool cSC4PoliceSimulator::DoMessage(cIGZMessage2* message) {
 
 // ---- streams ---------------------------------------------------------------------------------------------
 
-void cSC4PoliceSimulator::WriteGridInt16(cIGZOStream& stream, cSC4SimGrid<std::int16_t>* grid) {
-    SC4WriteGZSerializable(stream, static_cast<const cISC4SimGridBase*>(grid));
-}
-bool cSC4PoliceSimulator::ReadGridInt16(cIGZIStream& stream, cSC4SimGrid<std::int16_t>** out) {
-    void* raw = nullptr;
-    if (!SC4ReadGZSerializable(stream, kInt16GridIid, &raw, false)) return false;
-    *out = SimGridCast<std::int16_t>(raw);
-    return true;
-}
-void cSC4PoliceSimulator::WriteGridUint8(cIGZOStream& stream, cSC4SimGrid<std::uint8_t>* grid) {
-    SC4WriteGZSerializable(stream, static_cast<const cISC4SimGridBase*>(grid));
-}
-bool cSC4PoliceSimulator::ReadGridUint8(cIGZIStream& stream, cSC4SimGrid<std::uint8_t>** out) {
-    void* raw = nullptr;
-    if (!SC4ReadGZSerializable(stream, kUint8GridIid, &raw, false)) return false;
-    *out = SimGridCast<std::uint8_t>(raw);
-    return true;
-}
-void cSC4PoliceSimulator::WriteStation(cIGZOStream& stream, IProtectionStation* station) {
-    host_->WriteOccupant(stream, Police(station));
-}
-bool cSC4PoliceSimulator::ReadStation(cIGZIStream& stream, IProtectionStation** out) {
-    IPoliceOccupant* occupant = nullptr;
-    if (!host_->ReadOccupant(stream, &occupant)) return false;
-    *out = occupant;
-    return true;
-}
-
 bool cSC4PoliceSimulator::Write(cIGZOStream& stream) const {
     stream.SetUint16(8);
     if (!protection_.Write(stream)) return false;

@@ -90,13 +90,6 @@ public:
     virtual void RegisterStationProperty(IProtectionStation* station, bool add) = 0;   // occupant manager 0x198
     virtual void GetDispatchEffect(const ProtectionDispatchInfo& info, ProtectionEffect& effect) = 0;   // vslot 0xa8
     virtual void TakeStationDispatch(IProtectionStation* station) = 0;   // vslot 0x60 (hands out one vehicle)
-    // ---- stream seams: the protection base reaches nested serializables through the subclass host ----
-    virtual void WriteGridInt16(cIGZOStream&, cSC4SimGrid<std::int16_t>*) {}       // SC4WriteGZSerializable(stream, grid)
-    virtual bool ReadGridInt16(cIGZIStream&, cSC4SimGrid<std::int16_t>**) { return false; }
-    virtual void WriteGridUint8(cIGZOStream&, cSC4SimGrid<std::uint8_t>*) {}
-    virtual bool ReadGridUint8(cIGZIStream&, cSC4SimGrid<std::uint8_t>**) { return false; }
-    virtual void WriteStation(cIGZOStream&, IProtectionStation* station) {}   // SC4WriteGZSerializable(stream, occupant)
-    virtual bool ReadStation(cIGZIStream&, IProtectionStation** out) { *out = nullptr; return false; }
 };
 
 // cSC4MapUtilities::AddRadiusEffect: adds a linear falloff (peak at the centre, `edge` at the radius) to every

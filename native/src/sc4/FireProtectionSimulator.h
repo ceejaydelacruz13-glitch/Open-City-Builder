@@ -194,13 +194,6 @@ private:
     void RegisterStationProperty(IProtectionStation* station, bool add) override;
     void GetDispatchEffect(const ProtectionDispatchInfo& info, ProtectionEffect& effect) override;
     void TakeStationDispatch(IProtectionStation* station) override { host_->TakeStationDispatch(station); }
-    // IProtectionHost stream seams (the base serializes its grids/stations through these).
-    void WriteGridInt16(cIGZOStream& stream, cSC4SimGrid<std::int16_t>* grid) override;
-    bool ReadGridInt16(cIGZIStream& stream, cSC4SimGrid<std::int16_t>** out) override;
-    void WriteGridUint8(cIGZOStream& stream, cSC4SimGrid<std::uint8_t>* grid) override;
-    bool ReadGridUint8(cIGZIStream& stream, cSC4SimGrid<std::uint8_t>** out) override;
-    void WriteStation(cIGZOStream& stream, IProtectionStation* station) override;
-    bool ReadStation(cIGZIStream& stream, IProtectionStation** out) override;
 
     IFireHost* host_;
     cRZRandom random_{0xffffffff};
