@@ -109,8 +109,8 @@ void GenerateIndexedTriListForQuadStrip(int vertexCount, uint16_t* out) {
     } while (pair < vertexCount - 2);
 }
 
-void GenerateIndexedTriListForTriangleStrip(int vertexCount, uint16_t* out) {
-    if (vertexCount <= 0) return;
+void GenerateIndexedTriListForTriangleStrip(int indexCount, uint16_t* out) {
+    if (indexCount <= 0) return;
     uint64_t pos = 0;
     uint32_t next = 0;
     uint16_t v = 0;
@@ -123,11 +123,11 @@ void GenerateIndexedTriListForTriangleStrip(int vertexCount, uint16_t* out) {
         next = uint32_t(pos) + 3;
         pos = uint16_t(next);
         v = uint16_t(v + 1);
-    } while (int(next & 0xffff) < vertexCount);
+    } while (int(next & 0xffff) < indexCount);
 }
 
-void GenerateIndexedTriListForTriangleFan(int vertexCount, uint16_t* out) {
-    if (vertexCount <= 0) return;
+void GenerateIndexedTriListForTriangleFan(int indexCount, uint16_t* out) {
+    if (indexCount <= 0) return;
     uint32_t pos = 0;
     uint16_t v = 1;
     do {
@@ -136,7 +136,7 @@ void GenerateIndexedTriListForTriangleFan(int vertexCount, uint16_t* out) {
         v = uint16_t(v + 1);
         out[uint64_t(pos) + 2] = v;
         pos = (pos + 3) & 0xffff;
-    } while (int(pos) < vertexCount);
+    } while (int(pos) < indexCount);
 }
 
 void GenerateIndexedTriListForIndexedQuads32(int n, const uint32_t* in, uint16_t* out, uint32_t* lo, uint32_t* hi) { IndexedQuads<uint32_t, true, false>(n, in, out, lo, hi); }

@@ -373,13 +373,13 @@ void cGDriver::DrawArrays(eGDPrimType mode, int first, int count) {
         case 1:   // triangle strip
             indexCount = static_cast<std::uint32_t>(count * 3 - 6) & 0xffffu;
             indices = primitiveManager_.GetIndices(static_cast<int>(indexCount));
-            GenerateIndexedTriListForTriangleStrip(count, indices);
+            GenerateIndexedTriListForTriangleStrip(static_cast<int>(indexCount), indices);   // Windows 0x0088b510 / 0x0088b570 take the index count
             prim = 4;
             break;
         case 2:   // triangle fan
             indexCount = static_cast<std::uint32_t>(count * 3 - 6) & 0xffffu;
             indices = primitiveManager_.GetIndices(static_cast<int>(indexCount));
-            GenerateIndexedTriListForTriangleFan(count, indices);
+            GenerateIndexedTriListForTriangleFan(static_cast<int>(indexCount), indices);   // Windows 0x0088b510 / 0x0088b570 take the index count
             prim = 4;
             break;
         case 6:   // quads

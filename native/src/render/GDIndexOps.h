@@ -9,8 +9,8 @@ namespace nSGLDX7 {
 // Non-indexed primitive -> 16-bit triangle list. `vertexCount` is the number of vertices of the draw.
 void GenerateIndexedTriListForQuads(int vertexCount, uint16_t* out);
 void GenerateIndexedTriListForQuadStrip(int vertexCount, uint16_t* out);
-void GenerateIndexedTriListForTriangleStrip(int vertexCount, uint16_t* out);
-void GenerateIndexedTriListForTriangleFan(int vertexCount, uint16_t* out);
+void GenerateIndexedTriListForTriangleStrip(int indexCount, uint16_t* out);   // indexCount = 3 * vertices - 6
+void GenerateIndexedTriListForTriangleFan(int indexCount, uint16_t* out);
 
 // Indexed quads / quad strips (32-, 16- and 8-bit source indices).
 void GenerateIndexedTriListForIndexedQuads32(int indexCount, const uint32_t* in, uint16_t* out, uint32_t* minIndex, uint32_t* maxIndex);
