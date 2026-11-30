@@ -9,6 +9,7 @@ namespace native {
 
 void InstallConstructionOccupantHost();                 // before the city's components are created
 void StartNativeConstructionOccupant(sc4::cSC4Lot* lot);   // the lot developer's StartConstruction with `construct`
-bool NativeConstructionOccupantStage(sc4::cISC4Occupant* occupant, std::uint32_t& stage);   // the debug query: false when not one
+bool NativeConstructionOccupantStage(sc4::cISC4Occupant* occupant, std::uint32_t& stage);
+void NativeConstructionReport();   // kit verb "constructions"   // the debug query: false when not one
 
 }  // namespace native

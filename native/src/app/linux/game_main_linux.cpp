@@ -44,6 +44,7 @@
 #include "rz/cRZSysServPtr.h"
 #include "sc4/Simulator.h"
 #include "sc4/RegionDialogs.h"
+#include "app/NativeConstruction.h"
 #include "app/NativeGamePause.h"
 #include "app/NativeTerrainView.h"
 #include "app/NativeTutorial.h"
@@ -1413,6 +1414,8 @@ int RunScenario(const std::string& path) {
             int x0 = 0, z0 = 0, x1 = 0, z1 = 0;
             words >> x0 >> z0 >> x1 >> z1;
             native::NativeLotsRectReport(x0, z0, x1, z1);
+        } else if (command == "constructions") {   // constructions: the construction occupants, their crews and the crew members a save would write as null (read-only)
+            native::NativeConstructionReport();
         } else if (command == "decline") {   // decline: the lots by state and what the tract developer abandoned / reoccupied
             native::NativeDeclineReport();
         } else if (command == "growtract") {   // growtract TYPE X Z: the tract developer's Grow on the tract of a city cell for one developer type (hex)

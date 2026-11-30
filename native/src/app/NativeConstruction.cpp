@@ -59,7 +59,9 @@ public:
     // drops (a bulldozed lot) stays valid until the construction occupant lets its crew go.
     explicit LotCrewAutomaton(cSC4Automaton* automaton) : automaton_(automaton) { automaton_->AddRef(); }
     ~LotCrewAutomaton() { automaton_->Release(); }
-    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    // The automaton's own interfaces: the crew list is saved through cIGZSerializable (Windows Write 0x005cd250), so a worker
+    // that answered nothing went into the file as a null reference, which the Windows game crashes on (0x005cc020).
+    bool QueryInterface(std::uint32_t iid, void** out) override { return automaton_->QueryInterface(iid, out); }
     std::uint32_t AddRef() override { return ++refs_; }
     std::uint32_t Release() override {
         if (refs_ > 1) return --refs_;
@@ -410,6 +412,48 @@ void StartNativeConstructionOccupant(sc4::cSC4Lot* lot) {
 }
 
 void InstallConstructionOccupantHost() { sc4::SetConstructionOccupantHost(&g_host); }
+
+// Kit verb "constructions": every construction occupant with its stage and crew, and the crew members a save would write as
+// a null reference (no automaton, or one without cIGZSerializable). Read-only.
+void NativeConstructionReport() {
+    cISC4OccupantManager* manager = Occupants();
+    if (!manager) {
+        std::printf("constructions: no occupant manager\n");
+        return;
+    }
+    struct Totals { int occupants = 0, crew = 0, unsaveable = 0; } totals;
+    const float lo[3] = {-1e6f, -1e6f, -1e6f}, hi[3] = {1e6f, 1e6f, 1e6f};
+    auto* all = new cSC4OccupantFilter();
+    all->AddRef();
+    manager->IterateOccupantsByBBox(
+        [](cISC4Occupant* o, void* context) {
+            auto& t = *static_cast<Totals*>(context);
+            void* raw = nullptr;
+            if (!o->QueryInterface(kGZIID_cISC4ConstructionOccupant, &raw) || !raw) return true;
+            auto* construction = static_cast<cISC4ConstructionOccupant*>(raw);
+            if (auto* concrete = dynamic_cast<cSC4ConstructionOccupant*>(construction)) {
+                int unsaveable = 0;
+                for (const auto& crew : concrete->Crews()) {
+                    cIGZSerializable* serializable = nullptr;
+                    if (!crew.automaton || !crew.automaton->QueryInterface(kGZIID_cIGZSerializable, reinterpret_cast<void**>(&serializable)) ||
+                        !serializable)
+                        ++unsaveable;
+                    else
+                        serializable->Release();
+                }
+                ++t.occupants;
+                t.crew += static_cast<int>(concrete->Crews().size());
+                t.unsaveable += unsaveable;
+                if (t.occupants <= 8)
+                    std::printf("constructions: stage %u crew %zu unsaveable %d\n", concrete->Stage(), concrete->Crews().size(), unsaveable);
+            }
+            construction->Release();
+            return true;
+        },
+        &totals, lo, hi, static_cast<cISC4OccupantFilter*>(all));
+    all->Release();
+    std::printf("constructions: %d occupants, %d crew, %d unsaveable\n", totals.occupants, totals.crew, totals.unsaveable);
+}
 
 // The debug query's construction stage: QueryInterface(0x496e7636) cISC4ConstructionOccupant, its stage (i386 +0x144).
 bool NativeConstructionOccupantStage(sc4::cISC4Occupant* occupant, std::uint32_t& stage) {
