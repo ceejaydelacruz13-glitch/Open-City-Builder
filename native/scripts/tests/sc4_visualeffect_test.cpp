@@ -69,6 +69,11 @@ int main() {
     // default stop fades: stays started, "stopping"
     effect->Stop(0);
     CHECK(effect->IsStarted() && effect->IsStopping() && manager.stops == 1);
+    // restarted while fading out: no longer stopping (Windows 0x005be920)
+    effect->Start(1);
+    CHECK(effect->IsStarted() && !effect->IsStopping());
+    effect->Stop(0);
+    CHECK(effect->IsStopping());
     component->started = false;                        // the component finished fading
     CHECK(effect->CheckIfStopped() && !effect->IsStarted());
     effect->Shutdown();

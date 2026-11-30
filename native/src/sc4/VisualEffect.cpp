@@ -105,6 +105,7 @@ void cSC4VisualEffect::Start(int transition) {
         }
     }
     started_ = true;
+    stopping_ = false;   // Windows 0x005be920: a restart cancels a stop that was still fading out
 }
 
 void cSC4VisualEffect::Stop(int transition) {
