@@ -54,7 +54,10 @@ public:
     std::uint32_t MakeNativeColor(std::uint8_t r, std::uint8_t g, std::uint8_t b) override { return buffer_->ConvertRGBValueToNative(r, g, b); }
     void NativeToRGB(std::uint32_t native, std::uint8_t& r, std::uint8_t& g, std::uint8_t& b) override { buffer_->ConvertNativeValueToRGB(native, r, g, b); }
     void* GetDrawContext() override { return asBuffer_->GetDrawContext(); }
-    bool SetFadeAlpha(std::uint8_t) override { return false; }
+    // Windows cGZWin::set_fade_state / fade_advance (0x0099caad / 0x0099c026): the fade alpha is the private buffer's shade
+    // colour (white, iid 0x86d72b57), which PlotPresent reads back as the blit colour.
+    bool SetFadeAlpha(std::uint8_t alpha) override { return buffer_->SetShadeColor(0xff, 0xff, 0xff, alpha); }
+    bool GetShadeColor(std::uint8_t& r, std::uint8_t& g, std::uint8_t& b, std::uint8_t& a) override { return buffer_->GetShadeColor(r, g, b, a); }
     bool Fill(std::uint32_t color, const cRZRect& rect) override;
     void SetTransparency(std::uint32_t color) override { buffer_->SetTransparency(color); }
     bool GetTransparency() override { return buffer_->GetTransparency(); }
