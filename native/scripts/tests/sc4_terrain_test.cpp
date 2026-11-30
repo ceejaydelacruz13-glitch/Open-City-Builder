@@ -65,6 +65,8 @@ int main(int argc, char** argv) {
     // changing the sea level re-floods; range is checked
     CHECK(!t.SetSeaLevel(500.0f) && t.GetSeaLevel() == 20.0f);
     CHECK(t.SetSeaLevel(30.0f) && t.GetWaterDepthAtVertex(2, 0) == 10.0f);
+    // Windows 0x00743550 resets the surface water: depth = sea - altitude on every vertex, land too (48 m -> -18)
+    CHECK(t.GetWaterDepthAtVertex(4, 4) == 30.0f - 48.0f);
     CHECK(t.SetSeaLevel(20.0f));
 
     // SetAltitude: locked vertices are immune; a wet vertex keeps its surface

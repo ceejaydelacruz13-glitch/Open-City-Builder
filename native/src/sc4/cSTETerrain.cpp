@@ -313,9 +313,14 @@ void cSTETerrain::GetVertexNormal(std::uint32_t x, std::uint32_t z, TerrainVecto
 // ------------------------------------------------------------------------------------ water
 
 bool cSTETerrain::SetSeaLevel(float level) {
+    // Windows 0x00743550: the surface water reset to the new level over the whole map, terrain-changed 0x89171496 posted
+    // (the mini map listens) and the whole terrain redisplayed (vslot 0x110 with altitudes and water).
     if (!(tuning_.minSeaLevel <= level && level <= tuning_.maxSeaLevel)) return false;
     tuning_.seaLevel = level;
-    RecomputeWaterLevel({0, 0, static_cast<std::int32_t>(cellsX_), static_cast<std::int32_t>(cellsZ_)});
+    const TerrainRect all{0, 0, static_cast<std::int32_t>(cellsX_), static_cast<std::int32_t>(cellsZ_)};
+    ResetWaterToSeaLevel(all);
+    PostMessageA(0x89171496, 0, 0, 0, 0);
+    RedisplayTerrain(true, true, all, 0);
     return true;
 }
 
