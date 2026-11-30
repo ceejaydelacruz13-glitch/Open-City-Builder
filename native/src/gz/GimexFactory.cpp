@@ -347,8 +347,8 @@ bool cGZGimexFactory::TranslateGZBufferToGimex(cIGZBuffer* buffer, const cRZRect
                     std::memcpy(&p16, row + x * 2, 2);
                     *out = 0xffu << 24 | widen((p16 >> 11) & 0x1f, 31) << 16 | widen((p16 >> 5) & 0x3f, 63) << 8 | widen(p16 & 0x1f, 31);
                     break;
-                case 7:   // quirk kept (0x0090B408): the source advances one byte per pixel
-                    std::memcpy(&p16, row + x, 2);
+                case 7:   // Windows 0x0090B408: two bytes per pixel (the Mac build advanced one)
+                    std::memcpy(&p16, row + x * 2, 2);
                     *out = ((p16 & 0xf000u) >> 4) | (p16 & 0xf0u);
                     break;
                 case 8: case 9:
