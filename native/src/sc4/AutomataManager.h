@@ -424,50 +424,50 @@ public:
 struct AutomataTuningGlobals {
     cSC4AutomataTuningParams params;   // 0x100b21880 (property 0x4998c89f reads into its first field; see the .cpp note)
 
-    cSC4ResponseCurve f218b0;   float f218d0 = 0.0f;   // 0x4998c89c / 0x4998c89e
-    cSC4ResponseCurve f218d8;   float f218f8 = 0.0f;   // 0x4a511873 / 0x4998c89e (second target)
-    cSC4ResponseCurve f21900;   float f21920 = 0.0f;   // 0xa51188a  / 0xea511de0
-    cSC4ResponseCurve f21928;   float f21948 = 0.0f;   // 0x2a511893 / 0xca511de6
-    cSC4ResponseCurve f21950;   float f21970 = 0.0f;   // 0xca51189a / 0xca511df2
-    cSC4ResponseCurve f21980;   float f219a0 = 0.0f;   // 0x4998c901 / 0x4998c903
+    cSC4ResponseCurve f218b0;   float f218d0 = 3.0f;   // 0x4998c89c / 0x4998c89e
+    cSC4ResponseCurve f218d8;   float f218f8 = 0.5f;   // 0x4a511873 / 0x4998c89e (second target)
+    cSC4ResponseCurve f21900;   float f21920 = 0.1f;   // 0xa51188a  / 0xea511de0
+    cSC4ResponseCurve f21928;   float f21948 = 0.1f;   // 0x2a511893 / 0xca511de6
+    cSC4ResponseCurve f21950;   float f21970 = 3.0f;   // 0xca51189a / 0xca511df2
+    cSC4ResponseCurve f21980;   float f219a0 = 10.0f;  // 0x4998c901 / 0x4998c903
 
-    std::uint32_t f21884 = 0, f21888 = 0;      // 0x4998c900 (u32 array, first two)
-    std::uint8_t f2188c = 0, f21890 = 0;       // 0x4998c902 (byte array, first two)
-    std::uint32_t f21894 = 0;                  // 0x4998c904
-    std::uint32_t f21898 = 0, f2189c = 0;      // 0x4998c905 (u32 array, first two)
-    std::uint8_t f218a0 = 0, f218a4 = 0;       // 0x4998c909 (byte array, first two)
-    std::uint32_t f218a8 = 0;                  // 0x4998c90b (uint32 in the tuning exemplar: the watercraft maximum)
-    float f219a4 = 0.0f, f219a8 = 0.0f, f219ac = 0.0f, f219b0 = 5.0f;   // 0x4998c912..0x4998c915
+    std::uint32_t f21884 = 100, f21888 = 120;  // 0x4998c900 (u32 array, first two)
+    std::uint8_t f2188c = 10, f21890 = 30;     // 0x4998c902 (byte array, first two)
+    std::uint32_t f21894 = 300;                // 0x4998c904
+    std::uint32_t f21898 = 5, f2189c = 10;     // 0x4998c905 (u32 array, first two)
+    std::uint8_t f218a0 = 5, f218a4 = 10;      // 0x4998c909 (byte array, first two)
+    std::uint32_t f218a8 = 100;                // 0x4998c90b (uint32 in the tuning exemplar: the watercraft maximum)
+    float f219a4 = 1.0f, f219a8 = 5.0f, f219ac = 5.0f, f219b0 = 5.0f;   // 0x4998c912..0x4998c915
     float f219b4 = 1.0f;                       // 0x4998c916 (the opacity/duration argument the manager passes to automata)
-    float f219b8 = 0.0f;                       // 0x2a511cbc
+    float f219b8 = 0.7f;                       // 0x2a511cbc
     float f219bc = 0.0f;                       // 0xca5545ea (u32 count / 3600)
-    std::uint32_t f219c0 = 0, f219c4 = 0;      // 0x4998c90a (u32 array, first two)
+    std::uint32_t f219c0 = 0x3f000000, f219c4 = 0x3f333333;   // 0x4998c90a (first two words; Windows copies them raw, defaults are the floats 0.5 / 0.7)
     std::uint32_t f219c8 = 0;                  // 0x4998c91d (uint8 in the tuning exemplar)
     std::int32_t f219cc = 0, f219d0 = 0;       // 0xa9af1e54 / 0xa9af1e55 (byte list -> bit mask, 0xffffffff when missing)
-    std::uint8_t f219d4 = 0, f219d5 = 0;       // 0x4998c918 / 0x4998c919 minus one
+    std::uint8_t f219d4 = 0, f219d5 = 3;       // 0x4998c918 / 0x4998c919 minus one
     std::vector<float> f219d8;                 // 0x4bae8fe0
     float f219e0 = 0.0f;                       // written from f219d8 (the vector's first element, see the .cpp note)
-    float f219f0 = 0.0f;                       // 0x89aec88b
+    float f219f0 = 1.0f;                       // 0x89aec88b
     std::uint8_t f219f4 = 0;                   // 0x89aec88c (uint8: the emergency "close enough" distance in cells)
     std::uint8_t f219f5 = 3;                   // 0x89aec88d
     std::uint32_t f219f8 = 150;                // 0x89aec88e (uint32: the emergency speed in km/h)
     std::uint8_t f219fc = 0;                   // 0xc9ee640d (uint8)
     bool f219fd = true;                        // 0x49be9565
-    float f21a00 = 0.0f;                       // 0xc9c18eae
-    float f21a04 = 0.0f, f21a08 = 0.0f;        // 0xa9d6cc17 (float array, first two)
-    float f21a0c = 0.0f, f21a10 = 0.0f, f21a14 = 0.0f;   // 0xa9d6cc18 (float array, first three)
-    float f21a18 = 0.0f;                       // 0xc9ee640c
+    float f21a00 = 1.0f;                       // 0xc9c18eae
+    float f21a04 = 7.0f, f21a08 = 6.0f;        // 0xa9d6cc17 (float array, first two)
+    float f21a0c = 1.0f, f21a10 = 0.6f, f21a14 = 0.0f;   // 0xa9d6cc18 (float array, first three)
+    float f21a18 = 75.0f;                      // 0xc9ee640c
     float f21a1c = 0.0f, f21a20 = 0.0f;        // 0xc9da95d4 (float array; -90 / 90 for a short one, 0 / 0 without it)
     float f21a24 = -0.5f, f21a28 = 0.5f;       // 0x29dd40c1 (-1 / 1 for a short array)
     float f21a2c = 0.0f, f21a30 = 0.0f;        // 0x29dd40c2 (-1 / 1 for a short array)
     float f21a34 = 0.78539819f, f21a38 = 0.3f; // 0xc9ee640a (degrees, converted to radians) / 0xc9ee640b (both reset to 0 before the read)
     float f21a3c = 0.01f;                      // 0x6a09f62f (reset to 0 before the read)
-    std::uint8_t f21a40 = 0, f21a41 = 0;       // 0x6a09f630
-    std::uint8_t f21a42 = 0, f21a43 = 0;       // 0xea441c97
-    std::uint8_t f21a44 = 0, f21a45 = 0;       // 0x8a441c9c
-    std::uint32_t f21a48 = 0, f21a4c = 0;      // 0x6a440d40 (u32 array, first two)
+    std::uint8_t f21a40 = 0, f21a41 = 10;      // 0x6a09f630
+    std::uint8_t f21a42 = 5, f21a43 = 8;       // 0xea441c97
+    std::uint8_t f21a44 = 0, f21a45 = 8;       // 0x8a441c9c
+    std::uint32_t f21a48 = 140, f21a4c = 150;  // 0x6a440d40 (u32 array, first two)
     std::uint32_t f21a50 = 40;                 // 0xa53fd32 (reset to 20 before the read)
-    float f21a54 = 0.0f, f21a58 = 0.0f, f21a5c = 0.0f, f21a60 = 0.0f;   // 0x6b42922c (the four simulator speed modifiers)
+    float f21a54 = 0.25f, f21a58 = 1.0f, f21a5c = 2.0f, f21a60 = 0.0f;   // 0x6b42922c (the four simulator speed modifiers)
     std::uint32_t f21a64 = 0;                  // 0x6bac0b3e (uint8 in the tuning exemplar)
     float f21a68 = 0.0f, f21a6c = 0.0f;        // 0x4bae8fe1 / 0x4bae8fe2
     std::uint8_t f21a70 = 0;                   // 0xebfb4a0a (uint8)
