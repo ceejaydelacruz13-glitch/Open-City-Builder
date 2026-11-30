@@ -25,7 +25,9 @@ std::string Trim(const char* in) {
 
 int main() {
     CHECK(HTMLIsSpace(" x", 2) && HTMLIsSpace("\t", 1) && HTMLIsSpace("\n", 1) && HTMLIsSpace("\r", 1) && HTMLIsSpace("\f", 1));
-    CHECK(!HTMLIsSpace("a", 1) && !HTMLIsSpace(" ", 0) && !HTMLIsSpace("\v", 1) && !HTMLIsSpace("\xe2\x80\x8b", 3));
+    CHECK(!HTMLIsSpace("a", 1) && !HTMLIsSpace(" ", 0) && !HTMLIsSpace("\v", 1));
+    // the zero-width space U+200B counts, when all three bytes are there (Windows 0x0090a820)
+    CHECK(HTMLIsSpace("\xe2\x80\x8b", 3) && !HTMLIsSpace("\xe2\x80\x8b", 2) && !HTMLIsSpace("\xe2\x80\x8c", 3));
     cRZString text("ab \xc3\xa9z");
     CHECK(HTMLIsSpace(text, 2) && !HTMLIsSpace(text, 0));
     CHECK(HTMLAdvance(text, 0) == 1 && HTMLAdvance(text, 3) == 5);

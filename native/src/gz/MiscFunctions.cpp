@@ -9,7 +9,9 @@ bool HTMLIsSpace(const char* text, int length) {
     if (GetCurrentFrameworkCodePage() == 8) {
         const unsigned b = static_cast<unsigned char>(*text) - 9u;
         if (b < 0x18) return ((0x80001bu >> (b & 0x1f)) & 1) != 0;
-        return false;
+        // Windows 0x0090a820: the zero-width space U+200B (E2 80 8B) counts too
+        return length >= 3 && static_cast<unsigned char>(text[0]) == 0xe2 && static_cast<unsigned char>(text[1]) == 0x80 &&
+               static_cast<unsigned char>(text[2]) == 0x8b;
     }
     const unsigned charLength = static_cast<unsigned>(GetCharLength(text, static_cast<std::uint32_t>(length), -2));
     std::uint16_t ch = 0;
