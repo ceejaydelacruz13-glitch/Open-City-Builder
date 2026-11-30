@@ -150,6 +150,8 @@ int main() {
     cSC4LotDeveloper dev2(&host);
     dev2.ReadSimulatorTunableValues(ex);
     CHECK(dev2.Tunables().flatTolerance == 1.5f && dev2.Tunables().ratioA == 0.1f && dev2.Tunables().ratioC == 0.3f);
+    // the foundation types default to 0x890b7312 when the exemplar names none (Windows constructor 0x006c8650)
+    CHECK(dev2.Tunables().lotFoundationType == 0x890b7312u && dev2.Tunables().buildingFoundationType == 0x890b7312u);
     // with water the lowest vertex is (3,3) and the highest (4,5): slope sqrt(5)
     host.heights[3 * Host::kRow + 3] = 10.0f;
     const std::int64_t cost = dev2.GetLotDevelopmentCost(area);

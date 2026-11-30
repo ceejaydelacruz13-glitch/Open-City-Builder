@@ -64,8 +64,8 @@ struct LotDeveloperTunables {
     float ratioA = 0.2f;                    // +0x124
     float flatTolerance = 0;                // +0x128
     float value12c = 0;                     // +0x12c
-    std::uint32_t lotFoundationType = 0;      // +0x130 (i386 +0xd8): the foundation of a steep lot, unless its configuration names one
-    std::uint32_t buildingFoundationType = 0; // +0x134 (i386 +0xdc): the foundation of a steep building, unless it names one
+    std::uint32_t lotFoundationType = 0x890b7312;      // Windows 0x006c8650 default; +0x130 (i386 +0xd8): the foundation of a steep lot, unless its configuration names one
+    std::uint32_t buildingFoundationType = 0x890b7312; // Windows 0x006c8650 default; +0x134 (i386 +0xdc): the foundation of a steep building, unless it names one
     bool flag138 = false, flag139 = false;
     float levelTolerance = 0;               // +0x13c
     float maxLevelling = 0;                 // +0x140
