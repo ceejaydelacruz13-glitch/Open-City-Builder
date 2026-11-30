@@ -717,16 +717,32 @@ cGZFont::CachedBitmapDataDetail* cGZFont::AddCharData(std::uint32_t character, C
             detail.x1 += static_cast<std::int32_t>(bitmap.width);
         }
         // Advance: the glyph's own (16.16 pixels) or, for fixed width faces, the face's maximum advance (26.6).
-        float advance;
+        std::int32_t raw;   // 16.16 pixels
         if ((face_->FaceFlags() & kFontFaceFlagFixedWidth) == 0) {
-            advance = static_cast<float>(glyph->AdvanceX()) * advanceScale_ * 1.52587890625e-05f;
+            raw = glyph->AdvanceX();
         } else {
             const FontFaceMetrics& m = face_->Metrics();
-            const std::int32_t fixed = FontMulFix(m.maxAdvanceWidth, m.xScale);
-            advance = static_cast<float>(fixed) * advanceScale_ * 0.015625f;
+            raw = FontMulFix(m.maxAdvanceWidth, m.xScale) * 1024;   // 26.6 -> 16.16
         }
-        detail.advance = static_cast<std::uint16_t>(static_cast<std::int32_t>(advance));
-        if (character == 0xfeff || character == 0x200b) detail.advance = 0;   // zero width characters
+        // Windows 0x008991a0..0x00899225: a scale of exactly 1 truncates the unscaled advance; a scale strictly between
+        // 0.98 and 1 leaves every glyph unscaled except the space, which is scaled and kept at least a pixel narrower than
+        // unscaled; any other scale scales every glyph. The space path skips the zero-width test.
+        const std::int32_t unscaled = raw / 0x10000;
+        const auto scaled = [&] { return static_cast<std::int32_t>(static_cast<float>(raw) * advanceScale_ * 1.52587890625e-05f); };
+        bool zeroWidthTest = true;
+        if (advanceScale_ == 1.0f) {
+            detail.advance = static_cast<std::uint16_t>(unscaled);
+        } else if (advanceScale_ <= 0.98f || advanceScale_ >= 1.0f) {
+            detail.advance = static_cast<std::uint16_t>(scaled());
+        } else if (character != 0x20) {
+            detail.advance = static_cast<std::uint16_t>(unscaled);
+        } else {
+            std::int32_t space = static_cast<std::int16_t>(scaled());
+            if (unscaled < space + 1) --space;
+            detail.advance = static_cast<std::uint16_t>(space);
+            zeroWidthTest = false;
+        }
+        if (zeroWidthTest && (character == 0xfeff || character == 0x200b)) detail.advance = 0;   // zero width characters
         if (bitmapMissing) {
             CopyGlyphToSourceData(cache, &detail, static_cast<int>(detail.x0), static_cast<int>(detail.y0), nullptr, 0, 0, 0, 2);
         } else {

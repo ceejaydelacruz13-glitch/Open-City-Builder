@@ -341,6 +341,13 @@ int main() {
         f->SetAdvanceScaling(2.0f, 1.0f);
         CHECK(f->GetAppropriateCachedBitmapData()->glyphs.empty());
         CHECK(f->GetAdvanceWidth("a", 1) == 12);
+        // 59 of the game's font styles use xadvancescale 0.99: between 0.98 and 1 only the space is narrowed, every other
+        // glyph keeps its unscaled advance (Windows 0x008991a0..0x00899225); other scales scale every glyph
+        f->SetAdvanceScaling(0.99f, 1.0f);
+        CHECK(f->GetAdvanceWidth("a", 1) == 6);
+        CHECK(f->GetAdvanceWidth(" ", 1) == 5);
+        f->SetAdvanceScaling(0.95f, 1.0f);
+        CHECK(f->GetAdvanceWidth("a", 1) == 5);
         f->Release();
     }
 
