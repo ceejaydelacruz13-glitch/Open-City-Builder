@@ -107,6 +107,72 @@ for dirpath, _, files in os.walk(SRC):
             rel = os.path.relpath(path, ROOT)
             rows.append((rel, i + 1, name, win, method, mac or (macs[0].zfill(8) if macs else ''), how))
 
+# In-class definitions in headers (phase 6h step 1): the enclosing class from a brace stack, the function by a line in
+# its body that names it and opens its body ("int GetX() const { ... }"). Joined by Class::name like the rest.
+CLASS = re.compile(r'^\s*(?:template\s*<[^>]*>\s*)?(?:class|struct)\s+(?:\w+\s+)*?([A-Za-z_]\w*)\s*(?:final\s*)?(?::[^;{]*)?\{?\s*$')
+INCLASS = re.compile(r'^\s+(?:(?:virtual|static|inline|explicit|constexpr)\s+)*(?:[A-Za-z_][\w:<>,*&\s]*?[\s*&])?(~?[A-Za-z_]\w*)\s*\(([^;{]*)\)\s*(?:const)?\s*(?:noexcept)?\s*(?:override|final)?\s*(?::[^;{]*)?\{')
+KEYWORDS = {'if', 'for', 'while', 'switch', 'return', 'sizeof', 'catch', 'operator'}
+
+
+def strip_code(line):
+    line = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+    line = re.sub(r"'(?:\\.|[^'\\])*'", "''", line)
+    return line.split('//')[0]
+
+
+for dirpath, _, files in os.walk(SRC):
+    for f in sorted(files):
+        if not f.endswith('.h'):
+            continue
+        path = os.path.join(dirpath, f)
+        lines = open(path, encoding='utf-8', errors='replace').read().split('\n')
+        stack = []  # (class name or None, depth when it opened)
+        depth, pending, in_comment = 0, None, False
+        for i, raw in enumerate(lines):
+            text = raw
+            if in_comment:
+                if '*/' not in text:
+                    continue
+                text, in_comment = text.split('*/', 1)[1], False
+            text = re.sub(r'/\*.*?\*/', '', text)
+            if '/*' in text:
+                text, in_comment = text.split('/*', 1)[0], True
+            code = strip_code(text)
+            m = CLASS.match(code)
+            if m and not code.rstrip().endswith(';'):
+                pending = m.group(1)
+            cls = next((c for c, _ in reversed(stack) if c), None)
+            fm = INCLASS.match(code)
+            if fm and cls and stack and stack[-1][1] == depth - 1 and stack[-1][0] == cls and fm.group(1) not in KEYWORDS:
+                name = plain(cls + '::' + fm.group(1))
+                near = ' '.join(lines[max(0, i - 2):i + 1])
+                macs = I386.findall(near)
+                win = method = mac = ''
+                how = 'none'
+                cands = by_name.get(name, [])
+                if len(cands) == 1:
+                    win, method, mac, _ = cands[0]
+                    how = 'name'
+                elif cands:
+                    same = [c for c in cands if c[3] == argc(fm.group(2))]
+                    if len(same) == 1:
+                        win, method, mac, _ = same[0]
+                        how = 'argc'
+                    else:
+                        how = 'ambiguous'
+                rows.append((os.path.relpath(path, ROOT), i + 1, name, win, method, mac, how))
+            for ch in code:
+                if ch == '{':
+                    depth += 1
+                    stack.append((pending, depth - 1))
+                    pending = None
+                elif ch == '}':
+                    depth -= 1
+                    if stack:
+                        stack.pop()
+            if code.strip().endswith(';'):
+                pending = None
+
 with open(OUT, 'w', encoding='utf-8') as out:
     out.write('file\tline\tname\twindows\tmethod\tmac_i386\tjoin\n')
     for r in rows:
