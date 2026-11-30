@@ -833,6 +833,8 @@ bool cSC4BudgetSimulator::Read(cIGZIStream& stream) {
         stream.GetSint64(tax.income);
         loadedTax_[std::size_t(&tax - &taxTypes_[0])] = {tax.weightedAssessed, tax.income};   // SC4_TAXDEBUG
     }
+    // Windows 0x00694c4f: a save older than version 5 with no rate for tax type 8 gets the default rate at Init
+    if (version < 5 && taxTypes_[8].rate == 0.0f) legacyTaxFlag_ = true;
     stream.GetSint64(ordinanceExpenseYtd_);
     stream.GetSint64(ordinanceIncomeYtd_);
     for (std::int64_t& v : ordinanceExpenseByMonth_) stream.GetSint64(v);

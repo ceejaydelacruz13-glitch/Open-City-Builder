@@ -184,6 +184,7 @@ public:
     static void sExchangeFunds(cSC4BudgetSimulator* sim, std::int64_t& value, bool write);
     static void sDepositFunds(cSC4BudgetSimulator* sim, const std::int64_t* amount);   // null parameter = no-op
     void SetLegacyTaxFlag(bool v) { legacyTaxFlag_ = v; }
+    bool LegacyTaxFlag() const { return legacyTaxFlag_; }
 
     // funds
     void SetTotalFunds(std::int64_t value);

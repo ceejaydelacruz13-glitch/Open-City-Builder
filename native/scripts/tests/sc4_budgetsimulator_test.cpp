@@ -187,7 +187,21 @@ int main() {
     CHECK(loaded->GetTotalFunds() == sim->GetTotalFunds() && loaded->GetTotalBorrowed() == sim->GetTotalBorrowed());
     CHECK(loaded->GetTaxRate(2) == 0.5f && loaded->GetWeightedAssessedTaxValue(2) == 100);
     CHECK(loaded->Bonds().size() == sim->Bonds().size());
+    CHECK(loaded->GetTaxRate(8) == 0.0f && !loaded->LegacyTaxFlag());   // a current save keeps a zero rate
     loaded->Release();
+    {
+        // Windows 0x00694c4f: a save older than version 5 with no rate for tax type 8 is marked, and Init gives that
+        // type the default rate; with a rate it is left alone.
+        std::vector<std::uint8_t> old(out.bytes().begin(), out.bytes().end());
+        old[0] = 4;
+        old[1] = 0;
+        auto* legacy = new cSC4BudgetSimulator();
+        legacy->AddRef();
+        PortMemoryIStream oldIn(old.data(), old.size());
+        CHECK(legacy->Read(oldIn));
+        CHECK(legacy->LegacyTaxFlag());
+        legacy->Release();
+    }
     SetBudgetHost(nullptr);
     sim->Release();
     std::printf(failures ? "FAILED\n" : "sc4_budgetsimulator: all passed\n");
