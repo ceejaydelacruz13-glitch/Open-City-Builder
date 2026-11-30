@@ -1,6 +1,7 @@
 /* tools/obinput.c: test-bed input for the original program, run in its Wine prefix by tools/original-session.sh (OB_ACTIONS).
    Build: i686-w64-mingw32-gcc -O2 -o scratch/obinput.exe tools/obinput.c -luser32
-   obinput click X Y | rclick X Y | drag X0 Y0 X1 Y1 | rdrag X0 Y0 X1 Y1 | move X Y | wheel N | key VK | info
+   obinput click X Y | rclick X Y | drag X0 Y0 X1 Y1 | rdrag X0 Y0 X1 Y1 | down X Y | up X Y (the left button
+           alone, so a held drag can be captured) | move X Y | wheel N | key VK | info
            chord VK... (every key down in order, then up in reverse: chord 0x11 0x58 = Ctrl+X) | text STRING (typed)
    Coordinates are client coordinates of the game's main window (the largest visible top-level window). */
 #include <windows.h>
@@ -23,6 +24,8 @@ int main(int argc,char**argv){
     at(x0,y0); Sleep(80); mouse(r?MOUSEEVENTF_RIGHTDOWN:MOUSEEVENTF_LEFTDOWN,0);
     for(k=1;k<=30;k++){ Sleep(30); at(x0+(x1-x0)*k/30,y0+(y1-y0)*k/30); }
     Sleep(100); mouse(r?MOUSEEVENTF_RIGHTUP:MOUSEEVENTF_LEFTUP,0); }
+  else if(!strcmp(argv[1],"down")){ at(atoi(argv[2]),atoi(argv[3])); Sleep(80); mouse(MOUSEEVENTF_LEFTDOWN,0); }
+  else if(!strcmp(argv[1],"up")){ at(atoi(argv[2]),atoi(argv[3])); Sleep(80); mouse(MOUSEEVENTF_LEFTUP,0); }
   else if(!strcmp(argv[1],"move")) at(atoi(argv[2]),atoi(argv[3]));
   else if(!strcmp(argv[1],"wheel")) mouse(MOUSEEVENTF_WHEEL, atoi(argv[2])*WHEEL_DELTA);
   else if(!strcmp(argv[1],"key")){ INPUT i={0}; i.type=INPUT_KEYBOARD; i.ki.wVk=(WORD)strtol(argv[2],0,0); SendInput(1,&i,sizeof i);
