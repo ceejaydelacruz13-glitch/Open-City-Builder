@@ -1152,10 +1152,11 @@ void cSC4GrowthDeveloper::DoIdle(std::uint32_t budgetMilliseconds) {
             // assigned as it stands, so it can be the count itself (out of range) or 1 for a single style.
             std::size_t styleIndex = styleCount;
             std::int32_t itemIndex = 0;
-            const float itemCount = static_cast<float>(growthList_.size());
+            // Windows 0x006b6f32: one reciprocal of the item count (a float), each item's percent i * 100 times it
+            const float inverseCount = 1.0f / static_cast<float>(growthList_.size());
             for (GrowthItem& item : growthList_) {
                 if (styleIndex > 1) {
-                    const float percent = static_cast<float>(itemIndex * 100) / itemCount;
+                    const float percent = static_cast<float>(itemIndex * 100) * inverseCount;
                     if (percent >= threshold) {
                         std::size_t index = styleIndex;
                         std::size_t curveIndex = styleIndex - 2;
