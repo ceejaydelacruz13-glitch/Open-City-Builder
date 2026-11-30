@@ -706,7 +706,7 @@ void cSC4BudgetSimulator::DoMonthlySimulation() {
             --outstandingBonds_;
             PostBondMessage(kBudgetMessageBondRepaid);
         } else {
-            const std::int64_t next = static_cast<std::int64_t>((tunables_.loanInterest / 12.0f) *
+            const std::int64_t next = static_cast<std::int64_t>((tunables_.loanInterest * (1.0f / 12.0f)) *
                                                                   static_cast<float>(bond.remainingPrincipal)) -
                                       payment + bond.remainingPrincipal;
             bond.remainingPrincipal = next;

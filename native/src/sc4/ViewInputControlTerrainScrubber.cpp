@@ -343,14 +343,14 @@ bool cSC4ViewInputControlTerrainScrubber::OnKeyDown(std::uint32_t key, std::uint
     if (!IsOnTop()) return false;
     if (modifiers & 1) {
         if (0x2f < key && key < 0x3a) {
-            baseWidth_ = static_cast<float>(key == 0x30 ? 10 : static_cast<int>(key - 0x30)) / 10.0f;
+            baseWidth_ = static_cast<float>(key == 0x30 ? 10 : static_cast<int>(key - 0x30)) * (1.0f / 10.0f);
             params_.radiusScale = baseWidth_;
             if (echo_[0]) SetCursorEchoPos(echoPosition_, true);
             TraceBrushKey("size", key, modifiers, params_.radiusScale, params_.strengthScale);
             return true;
         }
         if (0x6f < key && key < 0x7a) {
-            baseStrength_ = static_cast<float>(key - 0x6f) / 10.0f;
+            baseStrength_ = static_cast<float>(key - 0x6f) * (1.0f / 10.0f);
             params_.strengthScale = baseStrength_;
             if (echo_[0]) SetCursorEchoPos(echoPosition_, true);
             TraceBrushKey("strength", key, modifiers, params_.radiusScale, params_.strengthScale);

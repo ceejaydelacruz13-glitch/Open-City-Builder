@@ -1063,7 +1063,7 @@ void cSC4Automaton::UpdateOpacity(float milliseconds) {
             value = ClampRatio(opacityTween_.elapsed / duration) * (value - opacityTween_.current) + opacityTween_.current;
         }
     } else {
-        opacityTween_.elapsed += milliseconds / 1000.0f;
+        opacityTween_.elapsed += milliseconds * (1.0f / 1000.0f);
         if (opacityTween_.elapsed < duration) {
             value = ClampRatio(opacityTween_.elapsed / duration) * (value - opacityTween_.current) + opacityTween_.current;
         } else {
@@ -1881,7 +1881,7 @@ void cSC4Automaton::UpdateAnimation(float milliseconds) {
 bool cSC4Automaton::DoAnimationTick(std::uint32_t unknown, float milliseconds) {
     (void)unknown;
     if (speedTween_.elapsed < speedTween_.duration) {
-        speedTween_.elapsed += milliseconds / 1000.0f;
+        speedTween_.elapsed += milliseconds * (1.0f / 1000.0f);
         if (speedTween_.elapsed >= speedTween_.duration) {
             speedTween_.duration = 0.0f;
             speedTween_.current = speedTween_.desired;
@@ -1968,7 +1968,7 @@ bool cSC4Automaton::DoRandomWalkTick(float milliseconds) {
     const auto* behavior = reinterpret_cast<const tBehaviorTemplate*>(state->runtime30);
     if (!behavior) behavior = &sDefaultBehaviorTemplate;
     const auto random = [this](float lo, float hi) { return Host() ? Host()->RandomDouble(lo, hi) : static_cast<double>(lo); };
-    const float seconds = milliseconds / 1000.0f;
+    const float seconds = milliseconds * (1.0f / 1000.0f);
     const float walkTimer = state->walkTimer;
     if (0.0f <= walkTimer) {
         bool walking = std::fabs(behavior->idleDelay[0] - 1e-05f) < 0.0001f;   // no idle delay: the timer is left alone
@@ -1998,7 +1998,7 @@ bool cSC4Automaton::DoRandomWalkTick(float milliseconds) {
             }
             cS3DVector3 heading = state->direction;
             if (!CheckAutomataFlag(kAutomataFlagIgnoreAttractors)) heading = heading + attraction_;
-            const float blend = milliseconds / 500.0f;
+            const float blend = milliseconds * (1.0f / 500.0f);
             heading.z = blend * heading.z + orientation_.z;
             heading.y = blend * heading.y + orientation_.y;
             heading.x = blend * heading.x + orientation_.x;

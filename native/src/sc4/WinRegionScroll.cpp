@@ -154,7 +154,7 @@ bool cSC4WinRegionScroll::GZPaint() {
             fy -= edgeSpeed_;
         }
     }
-    const float seconds = static_cast<float>(elapsed) / 1000.0f;
+    const float seconds = static_cast<float>(elapsed) * (1.0f / 1000.0f);
     float outX = fx, outY = fy;
     if (fx != 0.0f || fy != 0.0f) {
         velocity_[0] = fx;

@@ -778,7 +778,7 @@ void cSTETerrainView3D::SetColorOfWaterSurface() {                              
                 if (!flag738 && waterGlare_) {
                     const std::uint32_t px = static_cast<std::uint32_t>(std::min<std::uint64_t>(sampleX, maxX));
                     const std::uint32_t pz = static_cast<std::uint32_t>(std::min<std::uint64_t>(sampleZ, maxZ));
-                    const float t = static_cast<float>(s.waterGlareMaskBuf->Pixel(static_cast<int>(px), static_cast<int>(pz)) & 0xff) / 255.0f;
+                    const float t = static_cast<float>(s.waterGlareMaskBuf->Pixel(static_cast<int>(px), static_cast<int>(pz)) & 0xff) * (1.0f / 255.0f);
                     const float keep = 1.0f - t, add = t * 255.0f;
                     r = r * keep + add;
                     g = g * keep + add;

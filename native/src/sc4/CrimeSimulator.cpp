@@ -537,7 +537,7 @@ std::uint8_t cSC4CrimeSimulator::AddCrimeEvent(ICrimeLot* lot) {
 
 int cSC4CrimeSimulator::GetRequestedShare(int x0, int z0, int x1, int z1) const {
     const std::uint8_t average = AverageInCellRectU8(*crimeGrid_, x0, z0, x1 - x0, z1 - z0);
-    const float share = shareCurve_.GetOutputValue(static_cast<float>(average) / 255.0f);
+    const float share = shareCurve_.GetOutputValue(static_cast<float>(average) * (1.0f / 255.0f));
     return RoundFloatMagic(share);
 }
 

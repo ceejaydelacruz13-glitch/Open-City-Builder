@@ -286,7 +286,7 @@ bool cSC4NetworkToolUI::DoWinProcMessage(cIGZWin*, cGZMessage& message) {
         if (message.param2 == kAltitudeSlider) {
             // The altitude slider moves the deck by a tenth of its value from the chosen bridge's reference altitude.
             if (bridgeChooser_->GetChildAs(kAltitudeSlider, gz::kGZIID_cIGZWinSlider, reinterpret_cast<void**>(&slider)) && slider) {
-                bridgeAltitudeOffset_ = static_cast<float>(slider->GetValue()) / 10.0f;
+                bridgeAltitudeOffset_ = static_cast<float>(slider->GetValue()) * (1.0f / 10.0f);
                 bridgeAltitudeOverride_ = bridgeAltitudeOffset_ + bridgeAltitude_;
                 previewDirty_ = true;
             }

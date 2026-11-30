@@ -206,7 +206,7 @@ void cSC4TrafficAutomaton::SetDestination(const float* xyz) {
 bool cSC4TrafficAutomaton::DoAnimationTick(std::uint32_t unknown, float milliseconds) {
     (void)unknown;
     if (speedTween_.elapsed < speedTween_.duration) {
-        speedTween_.elapsed += milliseconds / 1000.0f;
+        speedTween_.elapsed += milliseconds * (1.0f / 1000.0f);
         if (speedTween_.elapsed >= speedTween_.duration) {
             speedTween_.duration = 0.0f;
             speedTween_.current = speedTween_.desired;

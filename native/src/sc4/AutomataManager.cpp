@@ -965,7 +965,7 @@ float cSC4AutomataManager::GetClockMultiplier(PopulateLayer layer) {
     if (key < 11 && ((0x640u >> (key & 31)) & 1)) key = static_cast<std::uint32_t>(PopulateLayer::kLayer4);
     auto it = sTuning.clockCurves.find(key);
     if (it == sTuning.clockCurves.end()) return 1.0f;
-    const float input = static_cast<float>(minute) / 60.0f + static_cast<float>(hour);
+    const float input = static_cast<float>(minute) * (1.0f / 60.0f) + static_cast<float>(hour);
     const float out = it->second.GetOutputValue(input);
     static const bool trace = std::getenv("SC4_SPAWNDEBUG") != nullptr;
     if (trace) {   // SC4_SPAWNDEBUG: the city time and each layer's clock multiplier, once per 5 s of real time
@@ -1129,7 +1129,7 @@ void cSC4AutomataManager::UpdateCameraFollow(float deltaMilliseconds) {
         down = (sCamFollowLastRotation & 4) != 0;
     }
 
-    float seconds = deltaMilliseconds / 1000.0f;
+    float seconds = deltaMilliseconds * (1.0f / 1000.0f);
     if (seconds == 0.0f) seconds = 1.0f;   // the original divides by it (a zero delta would be a division by zero)
     const float scale = 1.0f / seconds;
     sCamFollowLastRotation = 0;

@@ -1095,7 +1095,7 @@ bool cSC4WinRegionScreen::GZPaint() {   // @ 0x100237382
             const float length = std::sqrt(deltaY * deltaY + deltaX * deltaX);
             float speed = length * 5.0f;
             if (speed > 1200.0f) speed = 1200.0f;   // minss against 1200.0f
-            const float step = (static_cast<float>(milliseconds) / 1000.0f) * (speed / length);
+            const float step = (static_cast<float>(milliseconds) * (1.0f / 1000.0f)) * (speed / length);
             currentX = step * deltaX + currentX;
             currentY = step * deltaY + currentY;
             targetX_ = currentX;

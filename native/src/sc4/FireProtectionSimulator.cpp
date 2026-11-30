@@ -210,7 +210,7 @@ bool cSC4FireProtectionSimulator::IsFireStation(IFireOccupant* occupant) const {
 float cSC4FireProtectionSimulator::GetStationEfficiency(IFireOccupant* station) {
     float fraction = 0.0f;
     if (!host_->FundingFraction(station, kFireFundingProperty, fraction)) fraction = 0.0f;
-    float efficiency = stationEfficiency_.GetOutputValue(fraction * 100.0f) / 100.0f;
+    float efficiency = stationEfficiency_.GetOutputValue(fraction * 100.0f) * (1.0f / 100.0f);
     if (!host_->LotAllowsDispatch(station)) efficiency *= tunables_.noRoadFactor;
     if (IsStationOnStrike(station)) efficiency *= tunables_.strikeEfficiency;
     return efficiency;
@@ -388,7 +388,7 @@ bool cSC4FireProtectionSimulator::ProtectionGetStationEffect(IFireOccupant* stat
     if (!hasPeak || !hasRadius) return false;
     float factor;
     if (station->IsPropOccupant())
-        factor = stationEfficiency_.GetOutputValue(host_->DepartmentBudgetFraction() * 100.0f) / 100.0f;
+        factor = stationEfficiency_.GetOutputValue(host_->DepartmentBudgetFraction() * 100.0f) * (1.0f / 100.0f);
     else
         factor = GetStationEfficiency(station);
     cSC4ProtectionSimulator::AdjustProtectionEffect(effect, factor);

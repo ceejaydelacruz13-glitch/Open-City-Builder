@@ -591,7 +591,7 @@ bool cSC4Watercraft::DoAnimationTick(std::uint32_t unknown, float milliseconds) 
     static float noticeableDistance = 0.0f;
     if (!noticeableInitialized) {
         noticeableInitialized = true;
-        noticeableDistance = (watercraftHost_ ? watercraftHost_->CityExtent() : 0.0f) / 5.0f;
+        noticeableDistance = (watercraftHost_ ? watercraftHost_->CityExtent() : 0.0f) * (1.0f / 5.0f);
     }
     const cS3DVector3 orientationDelta = simulatedOrientation_ - previousOrientation_;
     const cS3DVector3 positionDelta = simulatedPosition_ - previousPosition_;
@@ -2015,7 +2015,7 @@ bool cSC4Watercraft::DoUndockingTick(float milliseconds) {
 // (group 0x4410) is thrown on command 9 at a standstill. Then the dials and the speed tween.
 bool cSC4Watercraft::TranslatePlayerDriveCommands(tAutomataStatePlayerDrive* state, float milliseconds) {
     if (!state) return false;
-    const float seconds = milliseconds / 1000.0f;
+    const float seconds = milliseconds * (1.0f / 1000.0f);
     IAutomatonGroupTemplate* group = GetAutomataGroup();
     if (!group) return false;
     float playerDriveSpeed = 0.0f;   // group +0x74, else cSC4OccupantGroupTemplate::GetPlayerDriveParams of +0xc

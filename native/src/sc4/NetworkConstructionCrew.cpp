@@ -96,7 +96,7 @@ bool cSC4NetworkConstructionCrew::Init(std::uint32_t penWidthX, float durationSe
     if (g_host) g_host->RegisterCrew(this);
     penWidthX_ = penWidthX;
     duration_ = ToUnsigned(durationSeconds * 1000.0f);
-    speed_ = speed / 1000000.0f;
+    speed_ = speed * (1.0f / 1000000.0f);
     leadModel_ = leadModel;
     followModel_ = followModel;
     pathType_ = pathType;

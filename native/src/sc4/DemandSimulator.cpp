@@ -1183,9 +1183,9 @@ void cSC4DemandSimulator::CalculateJobsPerUnitOfDemand(float* out, std::uint32_t
     if (cSCPropertyHelp::GetPropertyValue(holder, kDemandJobsProperty, values)) {
         for (std::size_t i = 0; i + 1 < values.size(); i += 2) {
             const std::uint32_t property = values[i];
-            if (property == kind + 0x2010u) out[1] = static_cast<float>(values[i + 1]) / 100.0f;
-            else if (property == kind + 0x2020u) out[2] = static_cast<float>(values[i + 1]) / 100.0f;
-            else if (property == kind + 0x2030u) out[3] = static_cast<float>(values[i + 1]) / 100.0f;
+            if (property == kind + 0x2010u) out[1] = static_cast<float>(values[i + 1]) * (1.0f / 100.0f);
+            else if (property == kind + 0x2020u) out[2] = static_cast<float>(values[i + 1]) * (1.0f / 100.0f);
+            else if (property == kind + 0x2030u) out[3] = static_cast<float>(values[i + 1]) * (1.0f / 100.0f);
         }
     }
     h->ReleaseExemplar(holder);

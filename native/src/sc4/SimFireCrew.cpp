@@ -525,7 +525,7 @@ bool cSC4SimFireCrew::DoAnimationTick(std::uint32_t unknown, float milliseconds)
                     GetPosition(&drift.x);
                     drift.x += static_cast<float>(g_host->RandomRange(-75.0, 75.0));
                     drift.z += static_cast<float>(g_host->RandomRange(-75.0, 75.0));
-                    const float step = milliseconds / 500.0f;
+                    const float step = milliseconds * (1.0f / 500.0f);
                     target.x = (drift.x - wander_.x) * step + wander_.x;
                     target.y = (drift.y - wander_.y) * step + wander_.y;
                     target.z = (drift.z - wander_.z) * step + wander_.z;
@@ -551,7 +551,7 @@ bool cSC4SimFireCrew::DoAnimationTick(std::uint32_t unknown, float milliseconds)
                     stream_->Start(0);
                     streamTime_ = 0.0f;
                 } else {
-                    streamTime_ += milliseconds / 1000.0f;
+                    streamTime_ += milliseconds * (1.0f / 1000.0f);
                 }
                 if (splash_ && 0.8f <= streamTime_ && !splash_->IsStarted()) splash_->Start(0);
             }

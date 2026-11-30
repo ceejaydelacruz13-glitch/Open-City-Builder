@@ -853,10 +853,10 @@ void cSC4Helicopter::CalculateEnginePower(HELI_DATA* data, float delta) {
         data->enginePower = clamped;
     }
     if (!engine_) return;
-    engine_->throttle = (engine_->liftControl + 100.0f) / 200.0f;
+    engine_->throttle = (engine_->liftControl + 100.0f) * (1.0f / 200.0f);
     engine_->power = 0.0f;
     if (data->engineEnabled != 0) {
-        const float ratio = data->enginePower / 400.0f;
+        const float ratio = data->enginePower * (1.0f / 400.0f);
         const float clamped = (ratio <= 1.0f) ? ratio : 1.0f;
         engine_->power = engine_->throttle * TypeField(type, 0x64) * ((ratio < 0.0f) ? 0.0f : clamped);
         const float vertical = data->velY;
@@ -1021,7 +1021,7 @@ void cSC4Helicopter::MoveXZReal(HELI_DATA* data, float delta) {
     engine_->upZ = up.z;
     float factor = 1.0f;
     if (data->engineEnabled == 1 && data->speedXZ < 120.0f) {
-        factor = (data->speedXZ / 120.0f) * 0.65f + 0.35f;
+        factor = (data->speedXZ * (1.0f / 120.0f)) * 0.65f + 0.35f;
     }
     engine_->forceX = engine_->power * up.x * factor;
     engine_->forceY = engine_->power * up.y * factor;
@@ -1032,7 +1032,7 @@ void cSC4Helicopter::MoveXZReal(HELI_DATA* data, float delta) {
     float height = rotor->position.y - data->obstacleAltitude;
     if (height <= 0.0f) height = 0.0f;
     if (height < 100.0f) {
-        engine_->forceY += data->mass * 8.0f * ((100.0f - height) / 100.0f);
+        engine_->forceY += data->mass * 8.0f * ((100.0f - height) * (1.0f / 100.0f));
     }
     cS3DVector3 drag{0.0f, 0.0f, 0.0f};
     Get3dDrag(engine_->throttle, data, &drag, data->speedXZ);
@@ -1269,7 +1269,7 @@ void cSC4Helicopter::UpdatePhysics(float delta) {
                                       spawnPosition_.z - position_.z};
             const float distance = Magnitude(toSpawn);
             if (distance >= 1.0f) {
-                float t = delta / 3.0f;
+                float t = delta * (1.0f / 3.0f);
                 if (t > 1.0f) t = 1.0f;
                 const float inv = 1.0f - t;
                 position_ = cS3DVector3{spawnPosition_.x * t + position_.x * inv,
@@ -1334,7 +1334,7 @@ void cSC4Helicopter::AI_ControlHover(float targetAltitude, float delta) {
     const float vertical = physics_->velY * kModelScale;
     const float current = engine_->liftControl;
     const float step = delta * 100.0f;
-    const float aim = ((targetAltitude - (vertical * 0.5f + position_.y)) / 10.0f - vertical) * 0.5f + current;
+    const float aim = ((targetAltitude - (vertical * 0.5f + position_.y)) * (1.0f / 10.0f) - vertical) * 0.5f + current;
     const float next = current + ClampSymmetric(aim - current, step);
     float clamped = (next <= 100.0f) ? next : 100.0f;
     if (next < -150.0f) clamped = -150.0f;

@@ -69,7 +69,7 @@ void cGZPieGraph::SetPercentageTextFont(cIGZFont* font, std::uint32_t color) {  
 void cGZPieGraph::SetMinPercentageToDisplay(float percentage) {   // @ 0x100384b5a
     float value = 0.0f;
     if (0.0f <= percentage) value = percentage;
-    const float fraction = 1.0f < value ? value / 100.0f : value;   // accepts a fraction or a percentage
+    const float fraction = 1.0f < value ? value * (1.0f / 100.0f) : value;   // accepts a fraction or a percentage
     minFraction_ = fraction <= 1.0f ? fraction : 1.0f;
 }
 

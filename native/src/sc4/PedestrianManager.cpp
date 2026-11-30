@@ -164,7 +164,7 @@ float cSC4PedestrianManager::GetCommotionMultiplier(ITrafficNetworkMapOccupant* 
     if (LoadedFlag() == 0) return 1.0f;
     ITrafficAutomataManagerHost* host = TrafficHostOrGlobal();
     if (!host) return 1.0f;
-    return host->AttractionCommotion(occupant) / 50.0f + 1.0f;
+    return host->AttractionCommotion(occupant) * (1.0f / 50.0f) + 1.0f;
 }
 
 // i386 0x000b15a4: a new building sends out the walkers its exemplar names: one DispatchResponseAutomata per group of the

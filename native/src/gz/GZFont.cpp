@@ -178,7 +178,7 @@ void cGZFont::BuildAntialiasingLookupArray() {
     grayCache_.Clear();
     const float exponent = static_cast<float>(std::pow(static_cast<double>(sharpness_) + 1.0, 3.321928094887362));
     for (int i = 0; i < 256; ++i) {
-        const float linear = static_cast<float>(i) / 255.0f;
+        const float linear = static_cast<float>(i) * (1.0f / 255.0f);
         const float powered = std::pow(linear, gamma_);
         float value = (gamma_ != 1.0f) ? powered : linear;
         if (sharpness_ != 0.0f) {

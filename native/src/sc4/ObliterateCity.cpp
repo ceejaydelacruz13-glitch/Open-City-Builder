@@ -207,7 +207,7 @@ void cSC4ObliterateCity::Tick(std::uint64_t elapsedUs) {
 void cSC4ObliterateCity::DoIsolatedRemoval() {
     IObliterateCityHost* host = g_obliterateHost;
     const auto& tuning = Held().tuning;
-    const float seconds = static_cast<float>(sceneUs_) / 1000000.0f;
+    const float seconds = static_cast<float>(sceneUs_) * (1.0f / 1000000.0f);
     if (seconds >= CurveMaxInput(tuning.curve)) {
         StartSmokeScreenFormingState();
         return;

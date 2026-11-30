@@ -333,7 +333,7 @@ bool cSC4PoliceSimulator::ProtectionGetStationEffect(IPoliceOccupant* station, P
     effect.capacity = effect.peak;
     float factor;
     if (station->IsPropOccupant())
-        factor = stationEfficiency_.GetOutputValue(host_->DepartmentBudgetFraction() * 100.0f) / 100.0f;
+        factor = stationEfficiency_.GetOutputValue(host_->DepartmentBudgetFraction() * 100.0f) * (1.0f / 100.0f);
     else
         factor = GetStationEfficiency(station);
     cSC4ProtectionSimulator::AdjustProtectionEffect(effect, factor);

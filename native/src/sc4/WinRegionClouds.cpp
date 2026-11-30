@@ -102,7 +102,7 @@ bool cSC4WinRegionClouds::GZPaint() {
         seconds = 0.0f;
     } else {
         const std::int32_t elapsed = static_cast<std::int32_t>(timer_.GetElapsedTimeU32());
-        seconds = static_cast<float>(elapsed < 201 ? elapsed : 200) / 1000.0f;
+        seconds = static_cast<float>(elapsed < 201 ? elapsed : 200) * (1.0f / 1000.0f);
         timer_.Restart();
     }
     IRegionCloudsDevice* device = g_host ? g_host->Device() : nullptr;

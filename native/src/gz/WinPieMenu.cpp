@@ -260,7 +260,7 @@ int cGZWinPieMenu::CalcItem(int x, int y) {   // 0x100518744
     }
     if (maxRadius_ == 0 || distance_ <= static_cast<float>(static_cast<std::uint32_t>(maxRadius_))) {
         const float spokes = static_cast<float>(spokes_);
-        float position = (angle + static_cast<float>(static_cast<int>(firstDirection_)) * -0.7853982f) * (spokes / 6.2831855f) + 0.5f;
+        float position = (angle + static_cast<float>(static_cast<int>(firstDirection_)) * -0.7853982f) * (spokes * (1.0f / 6.2831855f)) + 0.5f;
         while (spokes <= position) position -= spokes;
         while (position < 0.0f) position += spokes;
         const std::uint32_t index = static_cast<std::uint32_t>(position);

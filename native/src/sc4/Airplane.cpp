@@ -421,9 +421,9 @@ void cSC4Airplane::LoadDriveParameters() {
     field3bc_ = drag;              // +0x3bc
     climbScale_ = (values[5] != 0.0f) ? values[5] : climb * 0.25f;          // +0x394
     descentScale_ = (values[7] != 0.0f) ? values[7] : descent * 0.5f;       // +0x398
-    turnScale_ = (values[9] != 0.0f) ? values[9] : takeoff / 12.0f;         // +0x39c
+    turnScale_ = (values[9] != 0.0f) ? values[9] : takeoff * (1.0f / 12.0f);         // +0x39c
     field3a0_ = (values[0xb] != 0.0f) ? values[0xb] : speed4;               // +0x3a0
-    field3a4_ = (values[0xd] != 0.0f) ? values[0xd] : drag / 10.0f;         // +0x3a4
+    field3a4_ = (values[0xd] != 0.0f) ? values[0xd] : drag * (1.0f / 10.0f);         // +0x3a4
     if (values[0xe] != 0.0f) approachAngle_ = values[0xe];                  // +0x3d0
     if (values[0xf] != 0.0f) approachScale_ = values[0xf];                  // +0x3d4
     if (values[0x10] != 0.0f) approachFactor_ = values[0x10];               // +0x3d8

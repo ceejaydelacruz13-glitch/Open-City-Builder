@@ -44,7 +44,7 @@ const EarthquakeTuning& cSC4DisasterInstanceEarthquake::Tuning() {
     cSCPropertyHelp::GetPropertyValue(exemplar, 0x4a08c506, g_tuning.maxFaultLineSlopeVariation);
     g_tuning.maxFaultLineSlopeVariation = static_cast<float>(static_cast<double>(g_tuning.maxFaultLineSlopeVariation) * 0.017453292519943295);
     cSCPropertyHelp::GetPropertyValue(exemplar, 0x4a08c507, g_tuning.brushTravelSpeed);
-    g_tuning.brushTravelSpeed = g_tuning.brushTravelSpeed / 1000000.0f;
+    g_tuning.brushTravelSpeed = g_tuning.brushTravelSpeed * (1.0f / 1000000.0f);
     cSCPropertyHelp::GetPropertyValue(exemplar, 0x4a08c508, g_tuning.microSecsBetweenShakeEffects);
     cSCPropertyHelp::GetPropertyValue(exemplar, 0x4a08c509, g_tuning.distBetweenAutomataRepulsors);
     return g_tuning;

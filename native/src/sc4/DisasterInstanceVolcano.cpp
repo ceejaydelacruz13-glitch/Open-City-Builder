@@ -238,7 +238,7 @@ bool cSC4DisasterInstanceVolcano::DoMessage(cIGZMessage2* message) {
 void cSC4DisasterInstanceVolcano::DoAnimationTick(std::uint32_t microseconds) {
     if (!g_tuning.lavaShouldFlow || !lavaFlowing_) return;
     lavaTime_ += microseconds;
-    const float seconds = static_cast<float>(lavaTime_) / 1000000.0f;
+    const float seconds = static_cast<float>(lavaTime_) * (1.0f / 1000000.0f);
     if (seconds <= g_tuning.totalLavaSeconds) {
         if (state_ != 5 || !lava_) return;
         // (the original tests the production curve for both rates)

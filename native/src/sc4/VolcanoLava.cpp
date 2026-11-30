@@ -30,7 +30,7 @@ void cSTEVolcanoLava::ReadTuningParameters() {
     Tuning& t = TuningValues();
     cSCPropertyHelp::GetPropertyValue(holder, 0x69987e60, t.lavaColorGradientMapFactor);
     cSCPropertyHelp::GetPropertyValue(holder, 0x69987e61, t.maxFlowRate);
-    t.maxFlowRate = t.maxFlowRate / 1e+06f;
+    t.maxFlowRate = t.maxFlowRate * (1.0f / 1e+06f);
     cSCPropertyHelp::GetPropertyValue(holder, 0x69987e62, t.heightDiffForMaxFlowRate);
     cSCPropertyHelp::GetPropertyValue(holder, 0x69987e63, t.liquidToSolidConversionFactor);
     cSCPropertyHelp::GetPropertyValue(holder, 0x69987e64, t.minAlpha);

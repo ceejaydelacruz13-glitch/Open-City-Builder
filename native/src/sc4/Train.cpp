@@ -333,7 +333,7 @@ bool cSC4Train::DoAnimationTick(std::uint32_t unknown, float milliseconds) {
 // second, command 1 held brakes by +0x14 per second, neither clears it. False without player-drive parameters.
 bool cSC4Train::TranslatePlayerDriveCommands(tAutomataStatePlayerDrive* state, float milliseconds) {
     cSC4Automaton::TranslatePlayerDriveCommands(state, milliseconds);
-    const float seconds = milliseconds / 1000.0f;
+    const float seconds = milliseconds * (1.0f / 1000.0f);
     const tAutomataPlayerDriveParams* params = nullptr;
     if (!vehicleHost_ || !vehicleHost_->FindPlayerDriveParams(this, &params) || !params) return false;
     if (state->history[0] < 0.0f) {

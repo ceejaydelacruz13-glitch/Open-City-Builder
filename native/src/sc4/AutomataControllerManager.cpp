@@ -188,7 +188,7 @@ void cSC4AutomataControllerManager::DoAnimationTick(std::uint32_t data, float de
     IControllerManagerHost* host = g_host;
     const int hour = clock_->Hour();
     const int minute = clock_->Minute();
-    const float t = static_cast<float>(minute) / 60.0f + static_cast<float>(hour);
+    const float t = static_cast<float>(minute) * (1.0f / 60.0f) + static_cast<float>(hour);
     std::int16_t days = now_.days;
     if (t < now_.time) {
         ++days;

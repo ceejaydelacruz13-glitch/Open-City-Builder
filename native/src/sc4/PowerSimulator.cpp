@@ -399,7 +399,7 @@ void cSC4PowerSimulator::ReadSimulatorTunableValues(const cISCPropertyHolder* ex
         std::uint32_t radius = 0;
         if (H::GetPropertyValue(exemplar, 0xa911e2f1, radius)) neighborhoodRadius_ = int(radius);
         float f = 0;
-        if (H::GetPropertyValue(exemplar, 0xe911e2fc, f)) value2b8 = f / 100.0f;
+        if (H::GetPropertyValue(exemplar, 0xe911e2fc, f)) value2b8 = f * (1.0f / 100.0f);
         if (H::GetPropertyValue(exemplar, 0x29121e8b, f)) conditionSafe = f * 0.01f;
         loadCurve(fundingEfficiencyCurve, 0x6911e2df);
         if (H::GetPropertyValue(exemplar, 0xe911e2d1, f)) value35c = f * 0.01f;

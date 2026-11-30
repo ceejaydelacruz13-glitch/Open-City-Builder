@@ -297,13 +297,13 @@ bool cSC4Vehicle::DoAnimationTick(std::uint32_t unknown, float milliseconds) {
     const bool result = cSC4TrafficAutomaton::DoAnimationTick(unknown, milliseconds);
     if (std::fabs(headlightTimer_) >= 0.0001f) {
         if (headlightTimer_ >= 0.0f) {
-            headlightTimer_ -= milliseconds / 1000.0f;
+            headlightTimer_ -= milliseconds * (1.0f / 1000.0f);
             if (!(headlightTimer_ > 0.0f)) {
                 headlightTimer_ = 0.0f;
                 ShowHeadlights(true, false);
             }
         } else {
-            headlightTimer_ += milliseconds / 1000.0f;
+            headlightTimer_ += milliseconds * (1.0f / 1000.0f);
             if (!(headlightTimer_ < 0.0f)) {
                 headlightTimer_ = 0.0f;
                 ShowHeadlights(false, false);
@@ -911,7 +911,7 @@ float cSC4Vehicle::PlayerDriveUpdateSpeed(tAutomataStatePlayerDrive* state, cons
     if (speed <= maxSpeed) maxSpeed = speed;
     float clamped = speed < minSpeed ? minSpeed : maxSpeed;
     if (state->history[0] == -1.0f && state->history[1] == -1.0f) {
-        const float drag = (milliseconds / 1000.0f) * params->F(0x1c);
+        const float drag = (milliseconds * (1.0f / 1000.0f)) * params->F(0x1c);
         if (clamped <= 0.0f) {
             clamped += drag;
             if (clamped > 0.0f) clamped = 0.0f;
@@ -1121,7 +1121,7 @@ bool cSC4Vehicle::DoPullOverTick(float milliseconds) {
             cS3DVector3 steer = state->direction48;
             const float steerLength = Length3(steer);
             if (steerLength > 0.0f) {
-                steer = Scale(steer, (GetRadius() * 1.5f * milliseconds / 1000.0f) / steerLength);
+                steer = Scale(steer, (GetRadius() * 1.5f * milliseconds * (1.0f / 1000.0f)) / steerLength);
             }
             cS3DVector3 heading = state->orientation3c;
             const float headingLength = Length3(heading);

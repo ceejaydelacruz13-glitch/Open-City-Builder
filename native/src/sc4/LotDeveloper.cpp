@@ -2059,7 +2059,7 @@ bool cSC4LotDeveloper::TestDesirability(cSC4Lot& lot, int x, int z) {
         std::int16_t desirability = 0;
         if (profile && g_daily->DeveloperDesirability(profile->purpose, lot.GetOccupantWealth(), x, z, developerPurpose, desirability)) {
             if (developerPurpose == 5) return true;                                    // farms: the counter is left alone
-            if (static_cast<float>(desirability) / 100.0f < tunables_.ratioA) {
+            if (static_cast<float>(desirability) * (1.0f / 100.0f) < tunables_.ratioA) {
                 cRZRandom random(static_cast<std::uint32_t>(z + x * 0x10000));
                 const std::int32_t tolerance = random.RandomSint32RangeUniform(0, 7);
                 SetCounter(lot, kLotPropDesirabilityCounter, count + 1);

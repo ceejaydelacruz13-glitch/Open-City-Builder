@@ -2702,7 +2702,7 @@ bool cSC4ViewInputControlQuery::SetOrGetNeighborConnectionCongestion(cIGZWin* wi
     if (z >= 0) cellZ = z;
     if (cellZ > cellsZ - 1) cellZ = cellsZ - 1;
     const std::uint8_t congestion = traffic->CongestionCell(x, cellZ);
-    const double percent = (static_cast<double>(congestion) / 255.0) * 100.0;
+    const double percent = (static_cast<double>(congestion) * (1.0f / 255.0f)) * 100.0;
     return SetStaticControlNumericPercent(win, id, static_cast<std::uint32_t>(static_cast<std::int64_t>(percent)));
 }
 
@@ -3051,7 +3051,7 @@ void cSC4ViewInputControlQuery::DescribeCell(std::uint32_t zoneType, const float
     if (debug->LotAt(x, z, travelDesignate, jobs)) {
         const std::uint8_t tripLength = debug->TripLength(x, z);
         if (tripLength == 0) cell.AppendString(cRZString("Trip length(n/a) "));
-        else AppendFormatted(cell, "Trip length(%.2f) ", static_cast<double>(static_cast<float>(tripLength) / 255.0f * debug->TripScale()));
+        else AppendFormatted(cell, "Trip length(%.2f) ", static_cast<double>(static_cast<float>(tripLength) * (1.0f / 255.0f) * debug->TripScale()));
         if (!travelDesignate)
             AppendFormatted(cell, "Jobs %d:%d:%d", static_cast<int>(jobs[0]), static_cast<int>(jobs[1]), static_cast<int>(jobs[2]));
     }

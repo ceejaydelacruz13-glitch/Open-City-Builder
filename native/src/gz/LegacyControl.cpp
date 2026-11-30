@@ -1226,7 +1226,7 @@ void cGZLegacyControl::InterpretPropertiesGZWinBMP(cIGZWin* window, tScriptPrope
         std::uint32_t alpha = 0;
         if (GetPropertyUint32(parameters, 0xb00, alpha)) {
             if (alpha > 0xffu) alpha = 0xffu;
-            bmp->SetAlphaBlending(true, static_cast<float>(alpha) / 255.0f);   // vslot [6] (+0x30)
+            bmp->SetAlphaBlending(true, static_cast<float>(alpha) * (1.0f / 255.0f));   // vslot [6] (+0x30)
         }
         std::uint32_t value = 0;
         if (GetPropertyUint32(parameters, 0xf003, value)) bmp->SetWinBMPFlag(1, value != 0);   // vslot [11]

@@ -475,7 +475,7 @@ void cGZGraph::CommitDefaultValues() {   // @ 0x1003798c2
             GetAutomaticAxisMaxValue(static_cast<Axis>(axis), max_[axis]);
             high = max_[axis];
             if (minWasAuto && min_[axis] == high) {
-                high = high != 0.0f ? high / 0.9f : 1.0f;
+                high = high != 0.0f ? high * (1.0f / 0.9f) : 1.0f;
                 max_[axis] = high;
             }
         }
@@ -569,12 +569,12 @@ void cGZGraph::GetAutomaticAxisLabelRect(Axis axis, cRZRect& out) {   // @ 0x100
 
 void cGZGraph::GetAutomaticAxisMinValue(Axis axis, float& out) {   // @ 0x10037a0e8
     const float low = GetLowestAxisValue(axis);
-    out = low < 0.0f ? low / 0.9f : 0.0f;
+    out = low < 0.0f ? low * (1.0f / 0.9f) : 0.0f;
 }
 
 void cGZGraph::GetAutomaticAxisMaxValue(Axis axis, float& out) {   // @ 0x10037a118
     const float high = GetHighestAxisValue(axis);
-    out = high > 0.0f ? high / 0.9f : 0.0f;
+    out = high > 0.0f ? high * (1.0f / 0.9f) : 0.0f;
 }
 
 void cGZGraph::GetAutomaticAxisMajorTickSpacing(Axis axis, float& out) {   // @ 0x10037a1e8

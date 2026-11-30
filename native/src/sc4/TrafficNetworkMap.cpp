@@ -1248,7 +1248,7 @@ void cSC4TrafficNetworkMap::TickSingleIntersection(ITrafficNetworkMapOccupant* o
 
 // 0x10029b7dc
 void cSC4TrafficNetworkMap::TickIntersections(float milliseconds) {
-    const float seconds = milliseconds / 1000.0f;
+    const float seconds = milliseconds * (1.0f / 1000.0f);
     stoplightPhaseA_ = stoplightPhaseA_ + seconds;
     if (tuning_->stoplightPeriodA <= stoplightPhaseA_) {
         stoplightPhaseA_ = 0.0f;

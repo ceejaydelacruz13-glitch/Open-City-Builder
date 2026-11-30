@@ -859,7 +859,7 @@ void cSC4AudioAmbienceLayer::UpdateAmbienceScores() {   // @ 0x10040d3ae
             if (!s.active && s.pending && !paused_) {
                 s.parameter = 0;
                 s.volume = 0;
-                float volume = (static_cast<float>(masterPercent_) / 100.0f) * ZoomDistances()[4];
+                float volume = (static_cast<float>(masterPercent_) * (1.0f / 100.0f)) * ZoomDistances()[4];
                 AmbienceSndEvent start;
                 start.eventId = kEventScoreStart;
                 start.unknown = s.player;
