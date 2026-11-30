@@ -1053,6 +1053,21 @@ void TestUpdateDrawOrder() {
     CHECK(manager.Update(nullptr));
     CHECK((draw.textures == std::vector<int>{5, 3, 1, 2}));
 
+    // A snapshot frame (render property kRenderSnapshot, as the region view thumbnail sets it; Windows 0x00593120) draws and
+    // advances nothing; the next ordinary frame draws again.
+    {
+        cSC4RenderProperties snapshotProperties;
+        SC4DrawContext snapshotContext;
+        snapshotContext.SetRenderProperties(&snapshotProperties);
+        snapshotProperties.SetBoolValue(28, true);
+        draw.textures.clear();
+        CHECK(manager.Update(&snapshotContext));
+        CHECK(draw.textures.empty());
+        snapshotProperties.SetBoolValue(28, false);
+        CHECK(manager.Update(&snapshotContext));
+        CHECK((draw.textures == std::vector<int>{5, 3, 1, 2}));
+    }
+
     // The particles the test added belong to their systems; Stop(false) frees them (an unstarted system must start first).
     for (cSC4ParticlesEffect* effect : effects) {
         if (!effect->IsStarted()) effect->Start(0);

@@ -95,6 +95,12 @@ private:
 // property table as (offset - 0x38) / 0x40 and the int ones in the +0x30 block as (offset - 0x38) / 0x48
 // (RenderPropertyDefaults.inc gives the names and defaults).
 class DefaultSettings final : public IRender3DSettings {
+    // A bool the Graphic Options / Graphics Rules change, read live (the table's default before the properties exist).
+    static bool Live(std::uint32_t index, bool fallback) {
+        auto* properties = dynamic_cast<cSC4RenderProperties*>(SL::spRenderProperties);
+        return properties && properties->NumBoolProperties() > index ? properties->BoolValue(index) : fallback;
+    }
+
 public:
     bool DisablePartialRegionWrites() const override { return false; }   // +0x7b8
     bool ClipRectSupported() const override { return true; }             // +0x638
@@ -107,12 +113,9 @@ public:
     bool ViewCleanupEnabled() const override { return false; }           // +0x938 kUseViewCleanup (bool 36, default 0)
     // +0x738 kRenderSnapshot (bool 28), read live (Windows 0x007c3f80): the region view thumbnail sets it, and the background
     // picture is then laid with lighting off
-    bool ClearViewportPreservesLighting() const override {
-        auto* properties = dynamic_cast<cSC4RenderProperties*>(SL::spRenderProperties);
-        return properties && properties->NumBoolProperties() > 28 && properties->BoolValue(28);
-    }
+    bool ClearViewportPreservesLighting() const override { return Live(28, false); }
     bool TranslatedUpdateRebuildsDrawFrustum() const override { return false; }  // +0x438 kShowUpdateRegions (bool 16, default 0)
-    bool ScreenShakeEnabled() const override { return true; }            // +0x5b8
+    bool ScreenShakeEnabled() const override { return Live(22, true); }  // +0x5b8 kUseScreenShake (Graphics Rules: off at Visual Effects Low)
     int ScreenShakeOffsetX() const override { return 0; }                // +0x30 block, +0x80
     int ScreenShakeOffsetY() const override { return 0; }                // +0x30 block, +0x38
     int DirtyRectangleMaxAgeFrames() const override { return 4; }        // +0x30 block, +0x548 kDirtyRectMergeFrames (int 18, default 4)

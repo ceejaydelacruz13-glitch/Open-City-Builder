@@ -839,7 +839,9 @@ bool cSC4EffectsManager::Update(SC4DrawContext* context) {
         ++decalCount_;
     }
     particleSystemCount_ = static_cast<std::uint32_t>(drawn.size());
-    if (0.0f < flashInverseDuration_) DrawScreenFlashes(context, elapsed);
+    // Windows 0x00593120: only with render property kUseScreenFlash (31; Graphics Rules: off at Visual Effects Low)
+    constexpr std::uint32_t kUseScreenFlash = 31;
+    if (0.0f < flashInverseDuration_ && context && context->RenderBool(kUseScreenFlash)) DrawScreenFlashes(context, elapsed);
     if (0.0f < tintInverseDuration_) UpdateLightingTint(elapsed);
     DeactivateUnusedVisualEffects();
     elapsedSeconds_ = 0.0f;
