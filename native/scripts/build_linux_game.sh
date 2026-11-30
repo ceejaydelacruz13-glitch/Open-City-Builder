@@ -17,7 +17,7 @@ PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libmpg123)"
 # without it the game builds the same and skips the intro.
 FFMPEG_PKGS="libavformat libavcodec libavutil libswscale libswresample"
 if pkg-config --exists $FFMPEG_PKGS; then PKG="$PKG $(pkg-config --cflags $FFMPEG_PKGS) -DOCB_HAVE_FFMPEG"; FFMPEG_LIBS="$(pkg-config --libs $FFMPEG_PKGS)"; else FFMPEG_LIBS=""; fi
-CF="-std=c++20 -stdlib=libc++ -include cstdlib -include cmath -include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH $OPT -Wno-overloaded-virtual -w -Isrc -Iscripts/tests/stubs $PKG"
+CF="-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH $OPT -Wno-overloaded-virtual -w -Isrc -Iscripts/tests/stubs $PKG"
 # The window and taskbar icon (art/logo-256.png) is compiled into the game; a new logo rebuilds the file that includes it.
 mkdir -p build/generated
 if [ ! -f build/generated/app_icon.inc ] || [ ../art/logo-256.png -nt build/generated/app_icon.inc ]; then
