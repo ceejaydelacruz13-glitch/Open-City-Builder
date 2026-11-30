@@ -542,6 +542,8 @@ std::pair<int, int> ownDisagreement(uint32_t vt, uint32_t mac, int part) {
     return {tot, bad};
 }
 
+std::map<uint32_t, std::string> keyHint;  // our primary vtable -> the one class a single keyed method names (stage 0)
+
 // Choose among candidate reference tables by fit: the best must clear `floor` and lead the next by 3.
 bool choose(uint32_t vt, const std::vector<std::pair<uint32_t, int>>& cands, double floor, char how) {
     static const char* dbg = std::getenv("OBNAME_DEBUG");
@@ -554,7 +556,9 @@ bool choose(uint32_t vt, const std::vector<std::pair<uint32_t, int>>& cands, dou
         if (show) std::fprintf(stderr, "  %x %c candidate %s part %d fit %.1f\n", vt, how, mVt[c.first].cls.c_str(), c.second, f);
         if (f > b) { s = b; b = f; bc = c; } else if (f > s) s = f;
     }
-    if (bc.second < 0 || b < floor || b < s + 3) return false;
+    // one key function says this class (stage 0's hint): the best candidate passes below the floor when it is that class
+    bool hinted = bc.second >= 0 && keyHint.count(vt) && keyHint[vt] == mVt[bc.first].cls;
+    if (bc.second < 0 || (b < floor && !hinted) || b < s + 3) return false;
     if (how == 'h' || how == 'q') {
         auto [tot, bad] = sizeDisagreement(vt, bc.first, bc.second);
         if (bad >= 2 && 2 * bad >= tot) return false;
@@ -757,6 +761,9 @@ int seedByKeys() {
     std::map<std::string, int> twoAt;
     for (auto& [k, fs] : ev) if (fs.size() >= 2) { byTwo[k.first].insert(k.second); ++twoAt[k.second]; }
     for (auto& k : clsid) byClsid[k.first].insert(k.second);
+    std::map<uint32_t, std::set<std::string>> byOne;
+    for (auto& [k, fs] : ev) byOne[k.first].insert(k.second);
+    for (auto& [pv, cs] : byOne) if (cs.size() == 1) keyHint[pv] = *cs.begin();
     int n = 0;
     for (uint32_t pv : wPrimary) {
         std::string cls;
