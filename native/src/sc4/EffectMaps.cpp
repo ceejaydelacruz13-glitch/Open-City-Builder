@@ -95,7 +95,7 @@ float cSC4EffectMaps::MapLerpedHeight(unsigned map, float x, float z) const {
 }
 
 // Windows 0x005860a0 (run in a harness against a known surface, s105): central differences at the cell's four corner
-// vertices, the neighbours clamped to the map (below at 0, above at the last vertex; the corner indices themselves are
+// vertices, the neighbors clamped to the map (below at 0, above at the last vertex; the corner indices themselves are
 // not), blended by the z fraction and then by x, and the normal (-sx, 1, -sz) / sqrt(sx^2 + sz^2 + 1) of the slopes
 // (difference * inverse cell size * 0.5).
 void cSC4EffectMaps::MapLerpedNormal(unsigned map, float x, float z, float out[3]) const {

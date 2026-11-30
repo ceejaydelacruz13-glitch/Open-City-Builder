@@ -135,7 +135,7 @@ void ConvertColorKeyToAlphaStridedTwin16(const void* src, uint32_t srcStride, vo
         uint32_t x = 0;
         for (; x + 1 < width; x += 2, s += 4, d += 4) {
             const uint32_t w = Load32(s);
-            // Windows 0x008d0660 (pcmpeqw + pandn): a pixel that matches the key becomes 0, colour and alpha
+            // Windows 0x008d0660 (pcmpeqw + pandn): a pixel that matches the key becomes 0, color and alpha
             const uint32_t keepHigh = ((mask & 0xffff0000u & w) == ((key << 16) & mask)) ? 0x0000ffffu : 0xffffffffu;
             const uint32_t keepLow = ((w & mask & 0xffff) == keyLow) ? 0xffff0000u : 0xffffffffu;
             Store32(d, keepHigh & w & keepLow);

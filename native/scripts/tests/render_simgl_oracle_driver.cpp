@@ -103,10 +103,10 @@ int main() {
     cmpRows("dxt1", nRZSimGL::TintTexture_DXT1, oracle_10036048b, 2, 0, true);
     cmpRows("dxt2345", nRZSimGL::TintTexture_DXT2345, oracle_100360636, 4, 0, true);
 
-    // colour key: bias keys toward pixels that exist in the data. The oracle is the Mac function, which keeps a matching
-    // pixel's colour and clears its alpha; the Windows functions (0x008d0660 / 0x008d0750, pcmpeq + pandn) clear the whole
+    // color key: bias keys toward pixels that exist in the data. The oracle is the Mac function, which keeps a matching
+    // pixel's color and clears its alpha; the Windows functions (0x008d0660 / 0x008d0750, pcmpeq + pandn) clear the whole
     // pixel, so the expected output is the oracle's with every matching pixel zeroed.
-    auto cmpKey = [&](const char* name, auto mine, auto ref, int bpp, uint32_t colourMask) {
+    auto cmpKey = [&](const char* name, auto mine, auto ref, int bpp, uint32_t colorMask) {
         for (uint32_t w : {1u, 2u, 3u, 4u, 5u, 8u, 9u, 16u})
             for (uint32_t h : {1u, 3u, 4u}) {
                 const uint32_t stride = w * bpp + 4;
@@ -122,7 +122,7 @@ int main() {
                         for (uint32_t x = 0; x < w; ++x) {
                             uint32_t pixel = 0;
                             std::memcpy(&pixel, src.data() + size_t(y) * stride + size_t(x) * bpp, bpp);
-                            if ((pixel & colourMask) == (key & colourMask))
+                            if ((pixel & colorMask) == (key & colorMask))
                                 std::memset(b.data() + size_t(y) * stride + size_t(x) * bpp, 0, bpp);
                         }
                     CHECK(a == b, "%s w=%u h=%u", name, w, h);

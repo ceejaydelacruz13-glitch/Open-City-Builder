@@ -1,5 +1,5 @@
-// nRZSimGL colour-key blits against the GOG Windows functions' own outputs (0x008d0750 ARGB8888, 0x008d0660 ARGB1555,
-// run in a 32-bit harness, scratch/s105/winrun): a pixel whose colour matches the key becomes 0, alpha included.
+// nRZSimGL color-key blits against the GOG Windows functions' own outputs (0x008d0750 ARGB8888, 0x008d0660 ARGB1555,
+// run in a 32-bit harness, scratch/s105/winrun): a pixel whose color matches the key becomes 0, alpha included.
 #include <cstdint>
 #include <cstdio>
 
