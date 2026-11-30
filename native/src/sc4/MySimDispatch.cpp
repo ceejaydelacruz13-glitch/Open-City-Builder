@@ -673,12 +673,9 @@ bool cSC4MySimDispatch::jumpToNextSwitch() {
 // 0x1006b2668 setStuck: mark the sim stuck (and the trip impossible) and tell the owner the pylon was not reached.
 void cSC4MySimDispatch::setStuck() {
     const std::uint32_t savedFlags = flags_;
-    bool apply = false;
-    if ((savedFlags & 0x12) == 0) {
-        apply = (savedFlags & kMySimDispatchFlagPlayerDrive) != 0 || travelType_ > 1;
-    } else {
-        apply = (savedFlags & kMySimDispatchFlagPlayerDrive) == 0;
-    }
+    // Windows 0x004320d0: flags 0x12 or travel type 0 / 1, and not while the player drives
+    const bool apply = ((savedFlags & 0x12) != 0 || travelType_ == 0 || travelType_ == 1) &&
+                       (savedFlags & kMySimDispatchFlagPlayerDrive) == 0;
     if (apply) setFlags(0x2401, true);
     setFlags(0x440, true);
     notifyMySim(kDispatchNotifyPylon, 0, 0, 0);
