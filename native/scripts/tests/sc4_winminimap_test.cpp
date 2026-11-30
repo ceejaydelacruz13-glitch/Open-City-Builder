@@ -313,13 +313,14 @@ std::uint32_t GreyShaded(int shade) {
     return (v << 16) | (v << 8) | v;
 }
 
-// The dither table GZPaint inlines (0x100a25290).
+// The dither table GZPaint inlines (0x100a25290). Windows 0x007a6fb0 indexes it by the rows and pixels still to go
+// ((height - row) & 3, (width - col) & 3).
 constexpr std::uint32_t kDither[16] = {0x0000000, 0x8000000, 0x2000000, 0xa000000, 0xc000000, 0x4000000,
                                        0xe000000, 0x6000000, 0x3000000, 0xb000000, 0x1000000, 0x9000000,
                                        0xf000000, 0x7000000, 0xd000000, 0x5000000};
 
-std::uint16_t DitherExpected(std::uint32_t pixel, unsigned width, unsigned height, unsigned col) {
-    const std::uint32_t dither = kDither[(height & 3u) * 4u + ((width - col) & 3u)];
+std::uint16_t DitherExpected(std::uint32_t pixel, unsigned width, unsigned height, unsigned row, unsigned col) {
+    const std::uint32_t dither = kDither[((height - row) & 3u) * 4u + ((width - col) & 3u)];
     const std::uint32_t r = ((((pixel >> 16) & 0xff) * 0xf1f1f1u + dither) >> 20) & 0xfu;
     const std::uint32_t g = ((((pixel >> 8) & 0xff) * 0xf1f1f1u + dither) >> 24) & 0xf0u;
     const std::uint32_t b = (((pixel & 0xff) * 0xf1f1f1u + dither) >> 28) & 0xfu;
@@ -636,8 +637,10 @@ int main() {
         f.host.terrain.defaultDepth = 5.0f;
         CHECK(f.Init());
         f.Build();
-        CHECK(MapPixel(*f.window, 3, 3) == 0x003333ffu);
-        CHECK(BufferPixel(f.window->MapBuffer(), 3, 3) == 0xff3333ffu);
+        // a true blend of the shaded grey 0x65 (Windows 0x007a7ff0): (0x65 * 256 + (0xff - 0x65) * 0x80 + 0x80) >> 8 = 0xb2
+        // blue, not the clamped 0xff of an unscaled add
+        CHECK(MapPixel(*f.window, 3, 3) == 0x003333b2u);
+        CHECK(BufferPixel(f.window->MapBuffer(), 3, 3) == 0xff3333b2u);
     }
     {
         // The water ramp's alpha 0 entries leave the terrain alone.
@@ -714,6 +717,27 @@ int main() {
     // -----------------------------------------------------------------------------------------------------------
     // Overlay: flag 8 replaces the picture, otherwise the overlay is composited over it
     // -----------------------------------------------------------------------------------------------------------
+    {
+        // An overlay wider than the map (24 pixels for 16): rows step by its own stride (Windows 0x007a66f0)
+        Fixture f(16, 16, 16);
+        CHECK(f.Init());
+        auto* overlay = new cGZBuffer();
+        overlay->AddRef();
+        CHECK(overlay->Init(24, 16, cGZBufferColorType{kBufferColorARGB8888, 32}));
+        overlay->Lock(cIGZBuffer::kLockWrite);
+        auto* bits = static_cast<std::uint32_t*>(overlay->GetColorSurfaceBits());
+        const std::uint32_t stride = overlay->GetColorSurfaceStride() >> 2;
+        CHECK(stride >= 24);
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 24; ++x) bits[y * stride + x] = 0xff000000u | (std::uint32_t(x) << 8) | std::uint32_t(y);
+        overlay->Unlock(cIGZBuffer::kLockWrite);
+        f.window->SetOverlay(overlay);
+        overlay->Release();
+        f.window->SetFlags(0xffffffff, f.window->Flags() | 8u);
+        f.Build();
+        CHECK(BufferPixel(f.window->MapBuffer(), 2, 3) == (0xff000000u | (2u << 8) | 3u));
+        CHECK(BufferPixel(f.window->MapBuffer(), 5, 9) == (0xff000000u | (5u << 8) | 9u));
+    }
     {
         Fixture f(16, 16, 16);
         CHECK(f.Init());
@@ -817,6 +841,15 @@ int main() {
         cRZMessage2Standard camera;
         camera.SetType(kMiniMapMsgCameraZoomRotationDone);
         CHECK(f.window->DoMessage(&camera));
+        // Windows 0x007a8ea0: a new rotation (second field) rebuilds the whole picture
+        std::int32_t before[2] = {3, 0}, after[2] = {3, 1};
+        camera.SetVoid1(before);
+        camera.SetVoid2(after);
+        f.window->SetFlags(0xffffffff, 0);
+        CHECK(f.window->DoMessage(&camera));
+        CHECK(f.window->TerrainDirty() && f.window->DirtyBlock(0) == 0xffffffffu && f.window->DirtyBlock(15) == 0xffffffffu);
+        camera.SetVoid1(nullptr);
+        camera.SetVoid2(nullptr);
         camera.SetType(kMiniMapMsgCameraTargetDone);
         CHECK(f.window->DoMessage(&camera));
         cRZMessage2Standard reload;
@@ -907,9 +940,12 @@ int main() {
         f.window->SetDrawState(&f.drawBuffer, &context);
         CHECK(f.window->GZPaint());
         const auto* words = reinterpret_cast<const std::uint16_t*>(target.data());
-        CHECK(words[0] == DitherExpected(pixel, 16, 16, 0));
-        CHECK(words[15] == DitherExpected(pixel, 16, 16, 15));
-        CHECK(words[16 * 5 + 7] == DitherExpected(pixel, 16, 16, 7));
+        CHECK(words[0] == DitherExpected(pixel, 16, 16, 0, 0));
+        CHECK(words[15] == DitherExpected(pixel, 16, 16, 0, 15));
+        CHECK(words[16 * 5 + 7] == DitherExpected(pixel, 16, 16, 5, 7));
+        // row 1 uses matrix row 3 (0xf000000 at column 4), row 0 matrix row 0 (0): the check can see a fixed row index
+        CHECK(DitherExpected(pixel, 16, 16, 1, 4) != DitherExpected(pixel, 16, 16, 0, 4));
+        CHECK(words[16 * 1 + 4] == DitherExpected(pixel, 16, 16, 1, 4));
         CHECK(context.calls.size() >= 1);   // lock r + unlock
         CHECK(context.calls[0] == "lock r");
     }
@@ -932,10 +968,10 @@ int main() {
         CHECK(f.window->GZPaint());
         const auto* words = reinterpret_cast<const std::uint16_t*>(target.data());
         // accumulatedArea_ = area_ + its own top-left = (8, 12) .. (24, 28).
-        CHECK(words[12 * 32 + 8] == DitherExpected(pixel, 16, 16, 0));
+        CHECK(words[12 * 32 + 8] == DitherExpected(pixel, 16, 16, 0, 0));
         CHECK(words[12 * 32 + 7] == 0);
         CHECK(words[11 * 32 + 8] == 0);
-        CHECK(words[27 * 32 + 23] == DitherExpected(pixel, 16, 16, 15));
+        CHECK(words[27 * 32 + 23] == DitherExpected(pixel, 16, 16, 15, 15));
         CHECK(words[28 * 32 + 23] == 0);
     }
 

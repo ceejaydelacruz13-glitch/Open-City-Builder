@@ -4,6 +4,7 @@
 #include "sc4/WinMiniMap.h"
 
 #include <algorithm>
+#include <iterator>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -135,17 +136,15 @@ void Upsample16(std::uint32_t* dst, long dstStride, const std::uint32_t* src, lo
 // 0x1005c6266: copy a size x size image into a buffer, rotated by a quarter-turn count. The mapping the binary
 // implements (destination (column, row) reads source at):
 //   0: (col, row)   1: (size-1-row, col)   2: (size-1-col, size-1-row)   3: (row, size-1-col)
-void RotateBlt(cIGZBuffer* target, const std::uint32_t* src, [[maybe_unused]] int srcStride, unsigned size,
-               int rotation) {
+// Windows 0x007a66f0 (steps from 0x007a65d0): the source steps come from the caller's stride in pixels, which for the
+// overlay path is the overlay buffer's own (it may be wider than the map).
+void RotateBlt(cIGZBuffer* target, const std::uint32_t* src, int srcStride, unsigned size, int rotation) {
     int stepX, stepY;
     switch (rotation) {
-        case 3: stepX = -static_cast<int>(size); stepY = 1; break;
-        case 2: stepX = -1; stepY = -static_cast<int>(size); break;
-        default:
-            stepX = 1;
-            stepY = static_cast<int>(size);
-            if (rotation == 1) { stepY = -1; stepX = static_cast<int>(size); }
-            break;
+        case 1: stepX = srcStride; stepY = -1; break;
+        case 2: stepX = -1; stepY = -srcStride; break;
+        case 3: stepX = -srcStride; stepY = 1; break;
+        default: stepX = 1; stepY = srcStride; break;
     }
     if (!target->Lock(static_cast<cIGZBuffer::eLockFlags>(kMiniMapLockReadOnly))) return;                       // 0x8040
     std::uint32_t* bits = static_cast<std::uint32_t*>(target->GetColorSurfaceBits());
@@ -485,6 +484,12 @@ bool cSC4WinMiniMap::GZOnMouseExit(cIGZWin*) {   // 0x1005c5248
 
 bool cSC4WinMiniMap::GZOnMouseDownR(int, int, std::uint32_t) { return true; }   // 0x1005c5258
 
+void cSC4WinMiniMap::InvalidateTZMap() {
+    std::fill(std::begin(dirtyBlocks_), std::end(dirtyBlocks_), 0xffffffffu);
+    terrainDirty_ = true;
+    needsUpdate_ = true;
+}
+
 void cSC4WinMiniMap::InvalidateTZMapRect(const cRZRect& rect) {   // 0x1005c56ea
     int x0 = rect.left >> 4, x1 = rect.right >> 4;
     int y0 = rect.top >> 4, y1 = rect.bottom >> 4;
@@ -617,7 +622,18 @@ bool cSC4WinMiniMap::DoMessage(cIGZMessage2* message) {   // 0x1005c5260
             if (rect) InvalidateTZMapRect(*rect);
             return true;
         }
-        case kMiniMapMsgCameraZoomRotationDone:
+        case kMiniMapMsgCameraZoomRotationDone: {
+            // Windows 0x007a8ea0: void1 / void2 = the old / new {zoom, rotation}. A new rotation rebuilds the picture
+            // (its shading follows the turned light); an unchanged zoom needs no repaint.
+            const auto* before = static_cast<const std::int32_t*>(standard->GetVoid1());
+            const auto* after = static_cast<const std::int32_t*>(standard->GetVoid2());
+            if (before && after) {
+                if (before[1] != after[1]) InvalidateTZMap();
+                if (before[0] == after[0]) return true;
+            }
+            repaintRequested_ = true;
+            return true;
+        }
         case kMiniMapMsgCameraTargetDone:
             repaintRequested_ = true;
             return true;
@@ -845,16 +861,13 @@ void cSC4WinMiniMap::UpdateTerrainAndZoneMap() {   // 0x1005c637a
                     const std::uint32_t water = waterRamp_[waterIndex];
                     const std::uint32_t alpha = water >> 24;
                     if (alpha != 0) {
-                        const std::uint32_t inverse = 0x100 - alpha;
-                        std::uint32_t r = ((((shaded & 0xff0000) * inverse + 0x800000) >> 8) + (water & 0xff0000)) &
-                                          0x1ff0000;
-                        std::uint32_t g =
-                            ((((shaded & 0xff00) * inverse + 0x8000) >> 8) + (water & 0xff00)) & 0x7ff00;
-                        std::uint32_t b = (((shaded & 0xff) * inverse + 0x80) >> 8) + (water & 0xff);
-                        if (r > 0xff0000) r = 0xff0000;
-                        if (g > 0xff00) g = 0xff00;
-                        if (b > 0xff) b = 0xff;
-                        shaded = r | g | b;
+                        // Windows 0x007a7ff0: the water colour (not premultiplied, nSC4UI::InterpolateRampToPalette)
+                        // blended over the shaded ground by its alpha, two channels at a time
+                        const std::uint32_t rb = ((shaded & 0xff00ff) * 0x100 + ((water & 0xff00ff) - (shaded & 0xff00ff)) * alpha +
+                                                  0x800080) & 0xff00ff00u;
+                        const std::uint32_t g = ((shaded & 0xff00) * 0x100 + ((water & 0xff00) - (shaded & 0xff00)) * alpha + 0x8000) &
+                                                0xff0000u;
+                        shaded = (rb | g) >> 8;
                     }
                     block[index] = shaded;
                 }
@@ -906,8 +919,9 @@ bool cSC4WinMiniMap::GZPaint() {   // 0x1005c6a38
                         auto* dstRow = reinterpret_cast<std::uint8_t*>(desc.pixels) +
                                        static_cast<std::ptrdiff_t>(accumulatedArea_.top) * desc.pitch +
                                        static_cast<std::ptrdiff_t>(accumulatedArea_.left) * 2;
-                        const unsigned ditherY = static_cast<unsigned>(height) & 3u;
                         for (int row = 0; row < height; ++row) {
+                            // Windows 0x007a6fb0: the matrix row counts down with the rows, the column with the pixels
+                            const unsigned ditherY = static_cast<unsigned>(height - row) & 3u;
                             auto* out = reinterpret_cast<std::uint16_t*>(dstRow);
                             for (int i = 0; i < width; ++i) {
                                 const std::uint32_t pixel = src[i];

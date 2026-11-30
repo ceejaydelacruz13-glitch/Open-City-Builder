@@ -279,6 +279,7 @@ public:
     void OnCityShutdown();                                       // 0x1005c568a
     void HookOccupantMessages();                                 // 0x1005c5acc
     void UnhookOccupantMessages();                               // 0x1005c4f76
+    void InvalidateTZMap();                                      // Windows 0x007a66c0: every block dirty
     void InvalidateTZMapRect(const cRZRect& rect);               // 0x1005c56ea
     void InitTZMap();                                            // 0x1005c5a08
     void UpdateTerrainAndZoneMap();                              // 0x1005c637a
