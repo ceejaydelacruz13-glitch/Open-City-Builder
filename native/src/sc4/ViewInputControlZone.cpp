@@ -92,7 +92,8 @@ bool cSC4ViewInputControlZone::Shutdown() {
 }
 
 void cSC4ViewInputControlZone::SetOptionsFromModifiers(std::uint32_t m) {
-    // swap orientation = control (4), extend as streets = !shift (1), examine boundaries = alt (2)
+    // swap orientation = Alt (4), extend as streets = !Shift (1), the third option = Control (2) (Windows 0x004db8b0; the guide:
+    // "hold down Shift while zoning" for no streets, Alt to change the orientation)
     if (g_host && g_host->ZoneDeveloper()) g_host->ZoneDeveloper()->SetOptions((m & 4) >> 2 != 0, (m & 1) == 0, (m & 2) >> 1 != 0);
 }
 

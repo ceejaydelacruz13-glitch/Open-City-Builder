@@ -979,7 +979,11 @@ std::int16_t ToggleKeyState(std::uint32_t vk) {
 
 std::uint32_t Flags() {
     const SDL_Keymod mod = SDL_GetModState();
-    return ((mod & SDL_KMOD_SHIFT) ? 4u : 0u) | ((mod & SDL_KMOD_CTRL) ? 8u : 0u) | ((gButtons & SDL_BUTTON_LMASK) ? 0x10u : 0u);   // 0x10: the left button is down
+    // Windows 0x0098b750: Shift 1, Control 2, Alt 4, then the left / right / middle buttons 0x10 / 0x20 / 0x40 (the same
+    // modifier bits as the keyboard's). The zone tool reads Shift as "no streets".
+    return ((mod & SDL_KMOD_SHIFT) ? 1u : 0u) | ((mod & SDL_KMOD_CTRL) ? 2u : 0u) | ((mod & SDL_KMOD_ALT) ? 4u : 0u) |
+           ((gButtons & SDL_BUTTON_LMASK) ? 0x10u : 0u) | ((gButtons & SDL_BUTTON_RMASK) ? 0x20u : 0u) |
+           ((gButtons & SDL_BUTTON_MMASK) ? 0x40u : 0u);
 }
 // The app destroys its current screen (city -> region, a failed city load). The city view goes with the city screen: it stops being
 // the city's view at once, as SL::spView3DWin does when the original's view is destroyed (a city's managers can still tick from the
@@ -2250,7 +2254,8 @@ int RunScenario(const std::string& path) {
                 gMgr->GZWinMsgPost_Mouse(kGZMsgMouseMove, screenX, screenY, 0);
                 Frame();
             }
-            const bool pressed = view->GZOnMouseDownL(sx0, sy0, 0);
+            const std::uint32_t held = Flags() & 7u;   // Shift / Control / Alt held (keydown), as a player's drag carries them
+            const bool pressed = view->GZOnMouseDownL(sx0, sy0, held);
             std::printf("viewdrag: press %s\n", pressed ? "taken" : "not taken");
             int x = sx0, y = sy0;
             for (int i = 1; i <= steps + over; ++i) {
@@ -2267,7 +2272,7 @@ int RunScenario(const std::string& path) {
                 int fx = x, fy = y;
                 sc4::ICityMouseRouter* router = native::NativeTutorialMouseRouter();
                 const bool filterPasses = !(router && router->IsActive()) || router->ProcessMouse(fx, fy, 0);   // a move query changes nothing
-                view->GZOnMouseMove(x, y, 0x10);   // the left button held (the window manager's modifier flags)
+                view->GZOnMouseMove(x, y, 0x10 | held);   // the left button held (the window manager's modifier flags)
                 int cx = 0, cz = 0;
                 cellAt(x, y, cx, cz);
                 std::printf("viewdrag: move %d at %d,%d over cell %d,%d, tutorial filter %s\n", i, x, y, cx, cz, filterPasses ? "passes" : "BLOCKS");
@@ -2286,7 +2291,7 @@ int RunScenario(const std::string& path) {
                 for (int i = 0; i < 3; ++i) { Frame(); Nap(); }
                 WritePng(held);
             }
-            const bool released = view->GZOnMouseUpL(x, y, 0);
+            const bool released = view->GZOnMouseUpL(x, y, held);
             std::printf("viewdrag: released at %d,%d (%s)\n", x, y, released ? "taken" : "not taken");
         } else if (command == "tutorialfilter") {   // tutorialfilter X Y FLAGS: the city view's tutorial mouse filter at a view point (-1 press, 0 move, 1 release)
             int fx = 0, fy = 0, flags = 0;
