@@ -818,12 +818,13 @@ bool cSC4Vehicle::HandleEnterState(tAutomataState* state) {
     return cSC4TrafficAutomaton::HandleEnterState(state);
 }
 
-// 0x1000e229e: a collision turns the heading half-way towards a fresh random direction, marks the automaton removed and
-// pushes the collide state with a 5 s timer. A null collision point, or already being in the collide state (0x14),
-// answers true without touching anything. The result is the PushState answer.
+// Windows 0x0055c8c0: a collision with another automaton posts the collision message (0x49e64802), turns the heading
+// half-way towards a fresh random direction, marks the automaton removed and pushes the collide state with a 5 s timer.
+// Without the other automaton nothing happens at all (answer true); already being in the collide state (0x14) posts
+// the message and answers true. Otherwise the result is the PushState answer.
 bool cSC4Vehicle::HandleCollision(cSC4Automaton* other, const cS3DVector3& point) {
-    (void)other;
     (void)point;
+    if (!other) return true;
     if (vehicleHost_) vehicleHost_->PostCollisionMessage();
     if (GetBehavior() == kStateCollide) return true;
     cRZRandom random(0xffffffffu);

@@ -1441,14 +1441,22 @@ void TestCollisionAndDamage() {
 
     // HandleCollision posts the message, turns the heading, marks the automaton removed and pushes the collide state.
     vehicle->SetSpeed(1.0f, 0.0f);
+    // Windows 0x0055c8c0: without the other automaton nothing happens, not even the message.
     CHECK(vehicle->HandleCollision(nullptr, Vec(0, 0, 0)));
+    CHECK(world.vehicleHost.collisionMessages == 0);
+    CHECK(!vehicle->CheckAutomataFlag(kAutomataFlagRemoved));
+    CHECK(!vehicle->GetState() || vehicle->GetState()->stateType != kStateCollide);
+    cSC4Vehicle* other = MakeVehicle(world);
+    CHECK(vehicle->HandleCollision(other, Vec(0, 0, 0)));
     CHECK(world.vehicleHost.collisionMessages == 1);
     CHECK(vehicle->CheckAutomataFlag(kAutomataFlagRemoved));
     CHECK(vehicle->GetState() && vehicle->GetState()->stateType == kStateCollide);
     CHECK_NEAR(vehicle->GetState()->timer, 5000.0f);
-    // A second collision while in the collide state answers true without pushing another state.
-    CHECK(vehicle->HandleCollision(nullptr, Vec(0, 0, 0)));
+    // A second collision while in the collide state posts the message and answers true without pushing another state.
+    CHECK(vehicle->HandleCollision(other, Vec(0, 0, 0)));
+    CHECK(world.vehicleHost.collisionMessages == 2);
     CHECK(vehicle->GetState() && vehicle->GetState()->stateType == kStateCollide);
+    other->Release();
 
     // ResolveCollision: a hard impact at the damage threshold creates the accident, disables the car and updates the
     // crash effect.
