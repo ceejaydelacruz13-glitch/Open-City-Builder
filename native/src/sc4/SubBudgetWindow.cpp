@@ -604,6 +604,7 @@ void cSC4SubBudgetWindow::AddCheckButton(cIGZWin* parent, std::uint32_t id, int 
     win->SetFlag(0x20000, true);
     win->SetFlag(0x40000, true);
     win->SetFlag(4, true);
+    button->SetSoundID(0, 0x8a5c324a);   // Windows add_image_button1 0x0077b7b0: the check buttons' click sound
     button->SetChecked(checked);
     win->GZWinMoveTo(x, y);
     parent->ChildAdd(win);
