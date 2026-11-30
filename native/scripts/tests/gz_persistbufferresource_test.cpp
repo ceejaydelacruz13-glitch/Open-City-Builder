@@ -186,7 +186,17 @@ int main() {
         cIGZBuffer* b2 = Buf(r2);
         CHECK(b2->GetPixel(0, 0) == 0xff030201 && b2->GetPixel(0, 1) == 0xff090807);
         b2->Release(); r2->Release();
-        // 32 bit: alpha is not read (opaque)
+        // 32 bit with 8 alpha bits in the descriptor keeps its alpha (Windows 0x00978a69)
+        {
+            MemoryRecord a;
+            a.bytes = tga(1, 1, 32, 2, 0x28, {1, 2, 3, 0x40});
+            auto* ra = Make(host, kBufferColorARGB8888, 32);
+            CHECK(ra->LoadTGAFromRecord(&a));
+            cIGZBuffer* ba = Buf(ra);
+            CHECK(ba->GetPixel(0, 0) == 0x40030201u);
+            ba->Release(); ra->Release();
+        }
+        // 32 bit with no alpha bits in the descriptor: opaque
         MemoryRecord rec3;
         rec3.bytes = tga(1, 1, 32, 2, 0x20, {1, 2, 3, 0x40});
         auto* r3 = Make(host, kBufferColorARGB8888, 32);

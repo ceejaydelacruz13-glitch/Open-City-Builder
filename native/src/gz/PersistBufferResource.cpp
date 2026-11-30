@@ -571,8 +571,9 @@ bool cGZPersistBufferResource::LoadTGAFromRecord(cIGZPersistDBSerialRecord* reco
         if (colorType_.type == 1 && buffer_->GetColorType().type == kBufferColorARGB4444) {
             translate_ARGB8_to_ARGB4_dither(width, height, source, sourcePitch);
         } else {
-            // (the alpha channel of a 32 bit Targa is not read: the converter fills an opaque alpha)
-            cRZRGBColorConverter(target, Format(0x20, 0, 0xff0000, 0xff00, 0xff)).Convert(destination, destinationPitch, source, sourcePitch, width, height);
+            // Windows 0x00978a69: the alpha mask comes from the descriptor's alpha bits (0xff000000 for 8)
+            const std::uint32_t alpha = ~(0xffffffffu >> (descriptor & 0xf));
+            cRZRGBColorConverter(target, Format(0x20, alpha, 0xff0000, 0xff00, 0xff)).Convert(destination, destinationPitch, source, sourcePitch, width, height);
         }
     } else if (pixelDepth == 24) {
         cRZRGBColorConverter(target, Format(0x18, 0, 0xff0000, 0xff00, 0xff)).Convert(destination, destinationPitch, source, sourcePitch, width, height);
