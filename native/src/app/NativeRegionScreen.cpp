@@ -317,8 +317,23 @@ public:
         cIGZString* text = controls ? controls->DefaultText(0x5377be31) : nullptr;
         out.AssignFromCString(text ? text->ToChar() : "...");
     }
-    sc4::cISCPropertyHolder* SignpostTuning() override { return nullptr; }
+    // cSC4WinRegionView::InitSignpost (Windows 0x007b4b80): the empty tile's budget 0x6a9c7718 from the tuning exemplar
+    // {6534284a, e7e2c2db, c8e8f6c5} (retail leaves it out: 10000 on both builds). Kept for the process.
+    sc4::cISCPropertyHolder* SignpostTuning() override {
+        if (!signpostTuning_ && SL::spRM) {
+            void* resource = nullptr;
+            if (SL::spRM->GetResource(cGZPersistResourceKey{sc4::kRegionViewSignpostTuningType, sc4::kRegionViewSignpostTuningGroup,
+                                                            sc4::kRegionViewSignpostTuningInstance},
+                                      0xa52160f5, &resource, 0, nullptr) &&
+                resource)
+                signpostTuning_ = static_cast<sc4::cISCResExemplar*>(resource)->AsISCPropertyHolder();
+        }
+        return signpostTuning_;
+    }
     cIGZWin* ChildWindowForCursorPos(cIGZWin* window, int x, int y) override { return nSC4UI::GetChildWindowForCursorPos(window, x, y); }
+
+private:
+    sc4::cISCPropertyHolder* signpostTuning_ = nullptr;
 } g_viewHost;
 
 // ---- the region view as the screen's IRegionView ------------------------------------------------------------------------------
