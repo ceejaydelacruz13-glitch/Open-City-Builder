@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 #include "rz/PortMemoryStreams.h"
@@ -32,6 +33,17 @@ int main() {
 
     // defaults: noon, 100x, night 20:00-04:00
     CHECK(clock.GetHour() == 12 && clock.GetMinute() == 0 && clock.GetTimePercentage() == 0.5f);
+    {   // Windows 0x00445420 multiplies by float(1/86400) (0x37422e45); dividing by 86400 differs at 83 s (0x3a7bd402)
+        Host quiet;                                 // its own host: the setters post hour / minute messages
+        cSC424HourClock exact(&quiet);
+        exact.SetHour(0);
+        exact.SetMinute(1);
+        exact.SetSeconds(23);                       // 83 s
+        const float got = exact.GetTimePercentage();
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &got, 4);
+        CHECK(bits == 0x3a7bd401u);
+    }
     float mag = 0; clock.GetTimeMagnification(mag);
     CHECK(mag == 100.0f && !clock.IsNight());
     CHECK(clock.GetEventHour(0) == 20 && clock.GetEventHour(1) == 4 && clock.GetEventHour(7) == 0);

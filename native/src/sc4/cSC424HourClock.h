@@ -66,9 +66,9 @@ public:
     bool Init();        // starts the timer, reads tunables
     bool Shutdown();
 
-    float GetTimePercentage() const { return static_cast<float>(timeSeconds_) / 86400.0f; }
+    float GetTimePercentage() const { return static_cast<float>(timeSeconds_) * (1.0f / 86400.0f); }   // Windows 0x00445420: times float(1/86400)
     void SetTimePercentage(float fraction);
-    float GetVisualTimePercentage() const { return static_cast<float>(visualSeconds_) / 86400.0f; }
+    float GetVisualTimePercentage() const { return static_cast<float>(visualSeconds_) * (1.0f / 86400.0f); }   // Windows 0x00445450
     std::uint32_t GetHour() const { return timeSeconds_ / 3600; }
     std::uint32_t GetVisualHour() const { return visualSeconds_ / 3600; }
     void SetHour(std::uint32_t hour);

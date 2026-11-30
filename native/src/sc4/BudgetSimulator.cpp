@@ -354,7 +354,7 @@ std::int64_t cSC4BudgetSimulator::ComputeTax() {
 // ------------------------------------------------------------------------------------------------ bonds
 
 std::int64_t cSC4BudgetSimulator::GetMonthlyPaymentForLoan(std::int64_t principal) const {
-    const double monthly = static_cast<double>(tunables_.loanInterest) / 12.0;
+    const double monthly = static_cast<double>(tunables_.loanInterest) * (1.0 / 12.0);   // Windows 0x0068fef0: times double(1/12)
     const double growth = std::pow(monthly + 1.0, -static_cast<double>(tunables_.loanMonths));
     return static_cast<std::int64_t>((static_cast<double>(principal) * monthly) / (1.0 - growth));
 }

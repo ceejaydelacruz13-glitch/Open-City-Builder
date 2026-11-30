@@ -701,7 +701,7 @@ void cSC4Helicopter::LoadPlayerDriveParameters(HELI_TYPE_DATA* type) {
     if (!host) return;
     const float* values = host->FindPlayerDriveParameters(GetAutomataGroup());
     if (!values) return;
-    const float collective = (values[2] * 1000.0f) / 0.3f;
+    const float collective = values[2] * 1000.0f * kInvModelScale;   // Windows 0x00534270 multiplies by float(1/0.3)
     if (collective != 0.0f) {
         float converted = collective;
         std::memcpy(&type->words[0x6c / 4], &converted, sizeof converted);
@@ -725,7 +725,7 @@ void cSC4Helicopter::LoadDriveParameters(HELI_TYPE_DATA* type) {
     set(0x60, values[0]);
     set(0x64, values[1]);
     set(0x68, values[2]);
-    set(0x6c, (values[3] * 1000.0f) / 0.3f);
+    set(0x6c, values[3] * 1000.0f * kInvModelScale);   // Windows 0x005340a0 multiplies by float(1/0.3)
     set(0x70, values[4]);
     set(0x74, values[5]);
     set(0x0c, values[6] * 572.9578f);

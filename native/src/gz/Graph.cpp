@@ -664,7 +664,7 @@ void cGZGraph::DrawTicks(cIGZBuffer* buffer, std::uint32_t axisMask) {   // @ 0x
             minorBottom = bottom + minorLength_[0];
             minorTop = minorGrid_[0] ? graphArea_.top : graphArea_.bottom;
         }
-        for (float value = min_[0]; value <= majorSpacing_[0] / 100.0f + max_[0]; value += majorSpacing_[0]) {
+        for (float value = min_[0]; value <= majorSpacing_[0] * 0.01f + max_[0]; value += majorSpacing_[0]) {
             const int x = ValueToPixel(value, kAxisHorizontal, false);
             DrawLine(buffer, x, gridEnd, x, length + bottom, color, 1);
             if (minorTicks_[0]) {
@@ -684,7 +684,7 @@ void cGZGraph::DrawTicks(cIGZBuffer* buffer, std::uint32_t axisMask) {   // @ 0x
             minorLeft = left - minorLength_[1];
             minorRight = minorGrid_[1] ? graphArea_.right : graphArea_.left;
         }
-        for (float value = min_[1]; value <= majorSpacing_[1] / 100.0f + max_[1]; value += majorSpacing_[1]) {
+        for (float value = min_[1]; value <= majorSpacing_[1] * 0.01f + max_[1]; value += majorSpacing_[1]) {
             const int y = ValueToPixel(value, kAxisVertical, false);
             DrawLine(buffer, left - length, y, gridEnd, y, color, 1);
             if (minorTicks_[1]) {
@@ -723,7 +723,7 @@ void cGZGraph::DrawTickText(cIGZBuffer* buffer, std::uint32_t axisMask) {   // @
         cIGZFont* font = tickFont_[1];
         const int height = font->CharHeight(nullptr, 0);
         const int right = (graphArea_.left - 2) - majorLength_[1];
-        for (float value = min_[1]; value <= majorSpacing_[1] / 100.0f + max_[1]; value += majorSpacing_[1]) {
+        for (float value = min_[1]; value <= majorSpacing_[1] * 0.01f + max_[1]; value += majorSpacing_[1]) {
             const std::string text = FormatTick(value, decimals_[1]);
             const std::uint32_t length = static_cast<std::uint32_t>(text.size());
             cRZRect rect;

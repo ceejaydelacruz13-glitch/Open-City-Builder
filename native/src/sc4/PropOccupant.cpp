@@ -232,7 +232,7 @@ void cSC4PropOccupant::SetTimeOfDayRange(float start, float end) {
     timeEnd_ = static_cast<std::uint8_t>(static_cast<int>(end * 10.0f));
     IPropHost* host = g_host;
     if (host && !(end < 0.0f) && !(start < 0.0f) && start != end) {
-        const float now = static_cast<float>(host->ClockHour()) + static_cast<float>(host->ClockMinute()) / 60.0f;
+        const float now = static_cast<float>(host->ClockHour()) + static_cast<float>(host->ClockMinute()) * (1.0f / 60.0f);   // Windows 0x005ed48e: times float(1/60)
         SetPropTimerState(kPropTimerTimeOfDay, now <= end && start <= now);
     }
 }
