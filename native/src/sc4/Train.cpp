@@ -715,7 +715,7 @@ bool cSC4Train::ChooseNewDestination() {
 }
 
 // 0x00393292: leaving the network at a station (building groups 0x1300, 0x1302, 0x1509) the train takes a path of the
-// tile and stands there for 4.8 seconds.
+// tile and stands there for 5 seconds (Windows 0x00557170).
 bool cSC4Train::HandleExitNetwork(ITrafficAutomatonOccupant* occupant, std::uint32_t key, void* lot, const SC4RectInt32& rect) {
     if (lot && vehicleHost_ &&
         (vehicleHost_->IsLotBuildingInGroup(lot, kStationGroup1300) || vehicleHost_->IsLotBuildingInGroup(lot, kStationGroup1302) ||
@@ -1013,7 +1013,7 @@ bool cSC4MassTransitTrain::Read(cIGZIStream& stream) {
 }
 
 // 0x004b11b2: after choosing where to go, a train whose nose is on a lot's cell while the cell its path leaves toward has
-// no lot stands for 4.8 seconds: it has reached the far end of a station.
+// no lot stands for 5 seconds: it has reached the far end of a station.
 bool cSC4MassTransitTrain::ChooseNewDestination() {
     const bool result = cSC4Train::ChooseNewDestination();
     if (GetBehavior() == kStatePlayerDrive || CheckAutomataFlag(kAutomataFlagMarkedForRemove) || !vehicleHost_ || !trafficHost_) return result;

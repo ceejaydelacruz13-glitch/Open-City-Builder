@@ -110,7 +110,7 @@ bool cSC4Bus::Read(cIGZIStream& stream) {
 }
 
 // 0x00391418: leaving the network at a bus stop (building group 0x1301) the bus takes a path of the tile and stands
-// there for 4.8 seconds.
+// there for 5 seconds.
 bool cSC4Bus::HandleExitNetwork(ITrafficAutomatonOccupant* occupant, std::uint32_t key, void* lot, const SC4RectInt32& rect) {
     if (lot && vehicleHost_ && vehicleHost_->IsLotBuildingInGroup(lot, kBusStationGroup) && ChooseRandomPath(occupant, key)) {
         PushState(kTrafficStateStopAtStation, nullptr, kBusStationStopMilliseconds, false, 0, 0, nullptr);

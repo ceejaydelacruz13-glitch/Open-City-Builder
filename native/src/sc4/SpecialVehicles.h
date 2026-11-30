@@ -16,7 +16,7 @@ constexpr std::uint32_t kMayorLimoGZCLSID = 0x4c0dd224;
 constexpr std::uint32_t kBusGZCLSID = 0xaa9f4a3d;
 constexpr std::uint32_t kMayorLimoTuningProperty = 0xec15654a;   // three floats: cost, aura radius, aura magnitude
 constexpr std::uint32_t kBusStationGroup = 0x1301;               // the building a bus stops at
-constexpr float kBusStationStopMilliseconds = 4800.0f;           // 0x459c4000
+constexpr float kBusStationStopMilliseconds = 5000.0f;           // 0x459c4000 (Windows 0x005240d0)
 constexpr float kBusNearbyPedRadius = 16.0f;                     // DoStopAtStationTick's kfNearbyPedRadius
 
 // The animated figures the two crime vehicles carry (model resources, group 0xbadb57f1).

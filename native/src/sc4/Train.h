@@ -56,7 +56,7 @@ constexpr std::uint32_t kStationGroup1303 = 0x1303, kStationGroup1307 = 0x1307;
 constexpr std::uint32_t kTrainPathTypeRail = 3, kTrainPathTypeElevated = 4, kTrainPathTypeMonorail = 6, kTrainPathType7 = 7;
 
 constexpr std::uint32_t kAutomataFlagPulled = 0x10000000;       // a car its engine moves (the trailer cars' flag)
-constexpr float kTrainStationStopMilliseconds = 4800.0f;        // 0x459c4000
+constexpr float kTrainStationStopMilliseconds = 5000.0f;        // 0x459c4000 (Windows 0x0053ca20)
 constexpr std::uint32_t kMassTransitStationSfx = 0x0c16dc50;    // the state's sound
 constexpr float kTrainCollideMilliseconds = 20000.0f;           // 0x469c4000
 constexpr float kTrainCarWreckMilliseconds = 10000.0f;          // 0x00a70824

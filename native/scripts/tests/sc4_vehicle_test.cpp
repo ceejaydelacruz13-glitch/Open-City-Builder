@@ -939,12 +939,12 @@ void TestTrain() {
         engine->PopState();
         CHECK(car->GetBehavior() != kTrafficStateStopAtStation);
 
-        // a station's lot (building group 0x1300) stops the train for 4.8 s on a path of the tile; any other lot ends it
+        // a station's lot (building group 0x1300) stops the train for 5 s on a path of the tile; any other lot ends it
         int lot = 0;
         world.vehicleHost.lotGroup = kStationGroup1300;
         CHECK(engine->HandleExitNetwork(rail, key, &lot, SC4RectInt32{}));
         CHECK(engine->GetBehavior() == kTrafficStateStopAtStation && !engine->GetMarkedForRemove());
-        CHECK_NEAR(engine->GetState()->timer, 4800.0f);
+        CHECK_NEAR(engine->GetState()->timer, 5000.0f);
         engine->PopState();
 
         // a wreck: the engine and its cars go into the collide state for twenty seconds, the cars at the engine's speed
@@ -1041,7 +1041,7 @@ void TestTrain() {
         world.vehicleHost.boxOccupants = {walker->AsOccupant()};
         world.automatonHost.belowAnswer = 1;   // the coin says not this tick
         CHECK(bus2->DoStopAtStationTick(100.0f));
-        CHECK_NEAR(bus2->GetState()->timer, 4700.0f);
+        CHECK_NEAR(bus2->GetState()->timer, 4900.0f);
         CHECK(!walker->GetMarkedForRemove());
         world.automatonHost.belowAnswer = 0;
         CHECK(bus2->DoStopAtStationTick(100.0f));
