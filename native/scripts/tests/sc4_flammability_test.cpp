@@ -239,6 +239,18 @@ int main() {
     }
     unlink(path.c_str());
 
+    {   // QueryInterface (Windows 0x006ae390): 1, the interface id and the serializable; not the class id
+        auto* q = new cSC4FlammabilitySimulator(nullptr);
+        q->AddRef();
+        void* out = nullptr;
+        CHECK(q->QueryInterface(0xe4fda3d4, &out) && out == static_cast<cIGZSerializable*>(q));
+        q->Release();
+        CHECK(q->QueryInterface(kGZIID_cISC4FlammabilitySimulator, &out));
+        q->Release();
+        CHECK(!q->QueryInterface(kFlammabilitySimulatorClassId, &out));
+        q->Release();
+    }
+
     // SC4ReadGZSerializable round trip: the city-load serializer creates the object from its class id
     // through the factory, then QueryInterface(0xe4fda3d4) hands out the cIGZSerializable view.
     std::string rtPath = "/tmp/sc4_flam_rt_" + std::to_string(getpid()) + ".sc4";

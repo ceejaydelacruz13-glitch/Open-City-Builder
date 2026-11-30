@@ -16,12 +16,13 @@ const cGZPersistResourceKey kTunablesKey{0x6534284a, 0xe7e2c2db, 0xa8f41ee3};
 
 cSC4FlammabilitySimulator::cSC4FlammabilitySimulator(IFlammabilityHost* host) : host_(host) {}
 
-// 0x1000c2caa: the original answers +0 for iid 1 / 0x48f41617, +8 for the message target and +0x10 for
-// the serializable. The port keeps a single cIGZSerializable base, so every accepted id resolves to `this`;
-// the serializable id is what the city-load serializer (SC4ReadGZSerializable) asks for.
+// 0x1000c2caa (Windows 0x006ae390): the original answers +0 for iid 1 / 0x48f41617, its message-target view for
+// 0x452294aa and the serializable for 0xe4fda3d4; not its class id. The port keeps a single cIGZSerializable base
+// and takes its messages through the host (OnMessage), so it has no message-target view to answer with; the
+// serializable id is what the city-load serializer (SC4ReadGZSerializable) asks for.
 bool cSC4FlammabilitySimulator::QueryInterface(std::uint32_t iid, void** out) {
     if (iid == 0xe4fda3d4) *out = static_cast<cIGZSerializable*>(this);
-    else if (iid == 1 || iid == kGZIID_cISC4FlammabilitySimulator || iid == kFlammabilitySimulatorClassId)
+    else if (iid == 1 || iid == kGZIID_cISC4FlammabilitySimulator)
         *out = static_cast<cIGZUnknown*>(this);
     else return false;
     AddRef();
