@@ -111,7 +111,13 @@ void cSC4EffectMaps::MapLerpedNormal(unsigned map, float x, float z, float out[3
     out[2] = -(inv * slopeX);
 }
 
-bool cSC4EffectMaps::ClipToMap(SC4CellRect& rect) const { return Intersect(rect, mapRect_); }
+// Windows 0x0048ed90: a rectangle that misses the map becomes all zeros (the next ring of AddRectToMap /
+// SetValueAboveTerrain then grows from the map's corner).
+bool cSC4EffectMaps::ClipToMap(SC4CellRect& rect) const {
+    if (Intersect(rect, mapRect_)) return true;
+    rect = SC4CellRect{0, 0, 0, 0};
+    return false;
+}
 
 // Adds value / (spread + 1) to every cell of the rectangle and of `spread` surrounding rings.
 void cSC4EffectMaps::AddRectToMap(unsigned map, SC4CellRect rect, float value, unsigned spread) {

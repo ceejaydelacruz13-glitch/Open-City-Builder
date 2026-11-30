@@ -31,6 +31,11 @@ int main() {
     CHECK(maps->MapVertexHeight(1, 2, 2) == 150.0f + 4.0f + 2.0f + 6.0f);
     maps->ClearMaps();
     CHECK(maps->MapValue(1, 2, 2) == 0.0f);
+    // a rectangle wholly outside the map: the clip zeroes it, so its next ring paints the map's corner (Windows
+    // 0x005863d0 with the clip 0x0048ed90)
+    maps->AddRectToMap(1, {100, 100, 101, 101}, 4.0f, 1);
+    CHECK(maps->MapValue(1, 0, 0) == 2.0f && maps->MapValue(1, 1, 1) == 2.0f && maps->MapValue(1, 2, 2) == 0.0f);
+    maps->ClearMaps();
 
     maps->SetValueAboveTerrain(1, {4, 3, 4, 3}, 8.0f, 2);       // 8, then 8*(2/3), then 8*(4/9) in the rings
     CHECK(maps->MapValue(1, 4, 3) == 8.0f);
