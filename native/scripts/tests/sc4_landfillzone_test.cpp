@@ -509,6 +509,12 @@ void TestZotSpiral() {
 }
 
 void TestCostsAndTerrain() {
+    {   // before the tuning exemplar: the Windows statics (0x00b0d2a4..0x00b0d2bc)
+        const LandfillTunables fresh{};
+        CHECK(fresh.decayRate == 0.1f && fresh.levelToleranceThreshold == 1.0f && fresh.maxGarbageToTakePerMonth == 40000u);
+        CHECK(fresh.maxGarbageToTakePerMonthPerTile == 5000 && fresh.maxGarbageToDecayPerMonthPerZone == 3000u);
+        CHECK(fresh.defaultLandfillTileCost == 0 && fresh.costPerCellHeightChange == 1.0f && fresh.moveWithTerrain);
+    }
     Host host;
     host.tunables.defaultLandfillTileCost = 7;
     cSC4LandfillZone zone(&host, FullRegion(10, 20, 11, 21));   // 4 cells
@@ -523,6 +529,7 @@ void TestCostsAndTerrain() {
     // terrain change: tile at height 100, terrain 105 -> moves when allowed
     tile.pos[0] = 160; tile.pos[1] = 100; tile.pos[2] = 320;
     host.adjust = 104;
+    host.tunables.moveWithTerrain = false;
     zone.HandleCellTerrainChange(10, 20);
     CHECK(tile.pos[1] == 100.0f && host.refreshes == 0);   // moveWithTerrain off
     host.tunables.moveWithTerrain = true;

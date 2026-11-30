@@ -656,7 +656,7 @@ void TestInitShutdown() {
     auto* bare = new cSC4LandfillDeveloper();
     CHECK(bare->Init());
     CHECK(bare->TunablesWereRead());
-    CHECK(Near(LandfillDeveloperTunables().levelToleranceThreshold, 0.0f));   // untouched
+    CHECK(Near(LandfillDeveloperTunables().levelToleranceThreshold, 1.0f));   // untouched: the Windows default
     CHECK(fixture.exemplarCalls == 2);
     CHECK(bare->Shutdown());
     delete bare;

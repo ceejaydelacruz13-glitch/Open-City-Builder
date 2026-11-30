@@ -57,15 +57,16 @@ public:
     void Inflate(int neighborType);                                // @ 0x1000ae73c; 1 also grows diagonally
 };
 
+// The values before the tuning exemplar is read are the Windows statics (0x00b0d2a4..0x00b0d2bc, tile cost 0x00b490a8 in .bss).
 struct LandfillTunables {   // cSC4LandfillDeveloper statics (0x100afdff0..0x100afe00b)
-    float decayRate = 0.0f;                          // 0x100afdff0 kLandfillDecayRate        property 0x4a280510
-    float levelToleranceThreshold = 0.0f;            // 0x100afdff4 kLevelToleranceThreshold  property 0x4a280513
-    std::uint32_t maxGarbageToTakePerMonth = 0;      // 0x100afdff8 kMaxGarbageToTakePerMonth property 0x4a677e5b
-    std::uint32_t maxGarbageToDecayPerMonthPerZone = 0;   // 0x100afe000 (property 0x4a677e5e)
-    std::int32_t maxGarbageToTakePerMonthPerTile = 0;     // 0x100afdffc (read as a uint32; property 0x4a677e5c)
+    float decayRate = 0.1f;                          // 0x100afdff0 kLandfillDecayRate        property 0x4a280510
+    float levelToleranceThreshold = 1.0f;            // 0x100afdff4 kLevelToleranceThreshold  property 0x4a280513
+    std::uint32_t maxGarbageToTakePerMonth = 40000;  // 0x100afdff8 kMaxGarbageToTakePerMonth property 0x4a677e5b
+    std::uint32_t maxGarbageToDecayPerMonthPerZone = 3000;   // 0x100afe000 (property 0x4a677e5e)
+    std::int32_t maxGarbageToTakePerMonthPerTile = 5000;  // 0x100afdffc (read as a uint32; property 0x4a677e5c)
     std::int64_t defaultLandfillTileCost = 0;        // 0x100b214f8 kDefaultLandfillTileCost   property 0x4a677e5f
-    float costPerCellHeightChange = 0.0f;            // 0x100afe008 kCostPerCellHeightChange  property 0x2aa00fe7
-    bool moveWithTerrain = false;                    // 0x100afe004 kbMoveWithTerrain        property 0x4a677e5d
+    float costPerCellHeightChange = 1.0f;            // 0x100afe008 kCostPerCellHeightChange  property 0x2aa00fe7
+    bool moveWithTerrain = true;                     // 0x100afe004 kbMoveWithTerrain        property 0x4a677e5d
     // Not developer statics: the zone's two automata controller templates (_kGarbageTruckGeneratorName / _kGarbageTruckAttractorName,
     // the strings next to "flock_of_seagulls" in the executable): the garbage trucks leave from and return to the zone's road cell.
     const char* garbageTruckGeneratorName = "garbage_out";
