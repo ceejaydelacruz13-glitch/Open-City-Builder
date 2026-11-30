@@ -1,5 +1,8 @@
 #include "sc4/ParkManager.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include <algorithm>
 
 #include "rz/cRZMessage2Standard.h"
@@ -164,6 +167,9 @@ bool cSC4ParkManager::DoMessage(cIGZMessage2* message) {
 }
 
 void cSC4ParkManager::DoMonthlySimulation() {
+    if (static const bool debug = std::getenv("SC4_DEBUG") != nullptr; debug)
+        std::fprintf(stderr, "parks: month: %zu parks, %zu zoos, department %s, funding %.2f, threshold %.2f\n", parks_.size(), zoos_.size(),
+                     department_ ? "yes" : "no", department_ ? department_->GetFundingPercentage() : 0.0f, threshold_);
     if (parks_.empty()) return;
     float funding = department_ ? department_->GetFundingPercentage() : 0.0f;
     bool changed = false;

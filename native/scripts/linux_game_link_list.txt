@@ -722,6 +722,7 @@ src/app/NativeProps.cpp
 src/app/NativeDemandHost.cpp
 src/app/NativeSimHosts.cpp
 src/app/NativeAura.cpp
+src/app/NativeParks.cpp
 src/app/NativeCityDetail.cpp
 src/app/NativePropDeveloper.cpp
 src/app/NativePower.cpp
