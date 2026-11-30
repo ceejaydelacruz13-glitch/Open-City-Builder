@@ -122,7 +122,8 @@ public:
         if (std::getenv("SC4_MAPVIEWDEBUG")) {
             static std::size_t last = ~std::size_t(0);
             if (cells_.size() != last) {
-                std::fprintf(stderr, "marked cells: drawing %zu cells (%zu colours), cell size %.1f x %.1f, first", cells_.size(), colors_.size(), cellX_, cellZ_);
+                std::fprintf(stderr, "marked cells: drawing %zu cells (%zu colours), cell size %.1f x %.1f, hidden %08x, first", cells_.size(), colors_.size(), cellX_, cellZ_,
+                             depthInvert_ ? depthInvertColor_ : 0u);
                 for (std::size_t i = 0; i < cells_.size() && i < 4; ++i)
                     std::fprintf(stderr, " %d,%d=%08x", cells_[i].x, cells_[i].z, i < colors_.size() ? colors_[i] : cellColor_);
                 std::fprintf(stderr, "\n");
