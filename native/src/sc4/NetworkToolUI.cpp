@@ -278,7 +278,10 @@ bool cSC4NetworkToolUI::DoWinProcMessage(cIGZWin*, cGZMessage& message) {
     if (message.type != kGZMsgCommand) return false;
     if (message.param1 == kSenderButton) {
         OnButtonActivated(static_cast<std::uint32_t>(message.param2));
-    } else if (message.param1 == kSenderSlider && bridgeChooser_) {
+        return true;
+    }
+    if (message.param1 != kSenderSlider) return false;   // Windows 0x00647000: other senders' commands are not handled
+    if (bridgeChooser_) {
         gz::cIGZWinSlider* slider = nullptr;
         if (message.param2 == kAltitudeSlider) {
             // The altitude slider moves the deck by a tenth of its value from the chosen bridge's reference altitude.
