@@ -112,6 +112,7 @@ void cGZCanvasW32::OnMouseWheel(int x, int y, std::uint32_t nativeFlags) {
     int delta = static_cast<int>(nativeFlags) >> 16;
     int scaled = delta * 100;
     int notches = scaled < 120000 ? scaled / 0x78 : 100;     // wheel units (120 per notch) as a percentage, capped at 100
+    notches *= 3;   // Windows 0x0098bf20: times the system's wheel scroll lines (SPI 0x68; 3, its default, on Linux)
     PostMouse(kMouseWheel, point.x, point.y, Modifiers(nativeFlags, false), notches);
 }
 

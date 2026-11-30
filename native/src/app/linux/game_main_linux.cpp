@@ -1005,6 +1005,10 @@ void SendCanvasMouseMessage(std::uint32_t type, int x, int y, std::uint32_t extr
         const int delta = static_cast<std::int16_t>(extra >> 16);
         const int scaled = delta * 100;
         wheel = scaled < 120000 ? scaled / 0x78 : 100;
+        // Windows 0x0098bf20 multiplies by the system's wheel scroll lines (SPI 0x68, at most 10); Linux has no such
+        // setting, so the Windows default of 3 lines a notch applies
+        constexpr int kWheelScrollLines = 3;
+        wheel *= kWheelScrollLines;
     }
     cRZAutoRefCount<gz::cGZMouseMessage> message(new gz::cGZMouseMessage());
     message->Initialize(type, cRZPoint{x, y}, Flags(), wheel);
