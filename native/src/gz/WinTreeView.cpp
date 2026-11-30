@@ -484,7 +484,7 @@ int cGZWinTreeView::InsertNode(TV_NodeInsertInfo* info) {   // @ 0x10051a77a
         if (rowHeight_ < height) rowHeight_ = height;
     }
     node->parent = parent;
-    // Placement: -2 first child, -3 last child, -4 sorted by text, >= 0 after the sibling with that id.
+    // Placement: -2 first child, -3 last child, -4 sorted by text, >= 0 before the sibling with that id.
     std::list<GZWinTreeView_TreeNode*>& children = parent->children;
     std::list<GZWinTreeView_TreeNode*>::iterator position = children.end();
     switch (info->insertAfter) {
@@ -509,10 +509,12 @@ int cGZWinTreeView::InsertNode(TV_NodeInsertInfo* info) {   // @ 0x10051a77a
         }
         default:
             if (info->insertAfter >= 0) {
+                // Windows 0x009d3a7a: BEFORE the sibling with that id (first child: at the front); not among the children:
+                // at the end
                 position = children.end();
                 for (auto it = children.begin(); it != children.end(); ++it) {
                     if ((*it)->id == info->insertAfter) {
-                        position = std::next(it);
+                        position = it;
                         break;
                     }
                 }
@@ -1014,32 +1016,28 @@ void cGZWinTreeView::CheckForScrollbars() {   // @0x10051ca18
     const int height = drawArea_.bottom - drawArea_.top;
     int canvasWidth = canvas_ ? static_cast<int>(canvas_->Width()) : 0;
     int needWidth = -width + canvasWidth + static_cast<int>(gutterX_) * 2;
-    int rowsWithoutBars = static_cast<int>(visibleRowCount_) -
-                          RoundNearest(static_cast<float>(height + static_cast<int>(gutterY_) * -2) /
-                                       static_cast<float>(rowHeight_));
+    // Windows 0x009d0331: the rows that fit are FLOORED (the height and row height converted as unsigned), the bar thickness
+    // in rows is CEILED, and both "would the other bar be needed" sums must be greater than zero
+    const float fitHeight = static_cast<float>(static_cast<std::uint32_t>(height - static_cast<int>(gutterY_) * 2));
+    const float rowHeight = static_cast<float>(static_cast<std::uint32_t>(rowHeight_));
+    int rowsWithoutBars = static_cast<int>(visibleRowCount_) - static_cast<int>(std::floor(fitHeight / rowHeight));
     if (needWidth > 0) {
         CreateHorizontalScrollbar();
         hScrollVisible_ = true;
     }
-    bool noVerticalBar = true;
-    if (rowsWithoutBars >= 1) {
+    if (rowsWithoutBars > 0) {
         CreateVerticalScrollbar();
         vScrollVisible_ = true;
-        noVerticalBar = false;
     }
     if (!hScrollVisible_) {
-        int sum;
-        const bool overflow = __builtin_add_overflow(needWidth, scrollbarThickness_, &sum);
-        if (noVerticalBar || sum == 0 || overflow) {
+        if (vScrollVisible_ && static_cast<int>(scrollbarThickness_) + needWidth > 0) hScrollVisible_ = true;
+        if (!hScrollVisible_) {
             RemoveHorizontalScrollbar();
             goto vertical;
         }
-        hScrollVisible_ = true;
-    } else if (noVerticalBar) {
-        int sum;
-        const bool overflow = __builtin_add_overflow(
-            rowsWithoutBars, RoundNearest(static_cast<float>(scrollbarThickness_) / static_cast<float>(rowHeight_)), &sum);
-        if (sum != 0 && !overflow) vScrollVisible_ = true;
+    } else if (!vScrollVisible_) {
+        const float thickness = static_cast<float>(static_cast<std::uint32_t>(scrollbarThickness_));
+        if (static_cast<int>(std::ceil(thickness / rowHeight)) + rowsWithoutBars > 0) vScrollVisible_ = true;
     }
     CreateHorizontalScrollbar();
 vertical:
@@ -1069,7 +1067,7 @@ void cGZWinTreeView::UpdateScrollbarValues() {   // @0x10051cb56
         const std::uint32_t rowsFit = viewHeight / rowHeight;
         int maximum = static_cast<int>(visibleRowCount_) - static_cast<int>(rowsFit);
         if (hScrollVisible_)
-            maximum += RoundNearest(static_cast<float>(scrollbarThickness_) / static_cast<float>(rowHeight));
+            maximum += static_cast<int>(std::ceil(static_cast<float>(scrollbarThickness_) / static_cast<float>(rowHeight)));   // Windows 0x009d049b: ceil
         int minimum = 0, currentMaximum = 0;
         vScrollbar_->GetMinMax(minimum, currentMaximum);
         if (currentMaximum != maximum) {
@@ -1136,7 +1134,8 @@ void cGZWinTreeView::RecalculateAll() {   // @ 0x100519ac4
     destRect_.right = destRect_.left + static_cast<int>(viewWidth);
     destRect_.bottom = destRect_.top + static_cast<int>(viewRectHeight);
     rowsPerPage_ = static_cast<int>(viewRectHeight / rowHeight_);
-    rowsThatFit_ = RoundNearest(static_cast<float>(viewRectHeight) / static_cast<float>(rowHeight_));
+    // Windows 0x009d354f: the partly visible bottom row counts (ceil)
+    rowsThatFit_ = static_cast<int>(std::ceil(static_cast<float>(viewRectHeight) / static_cast<float>(rowHeight_)));
     bottomRow_ = rowsThatFit_ - 1 + topRow_;
     needsRecalc_ = false;
 }
@@ -1202,69 +1201,73 @@ void cGZWinTreeView::DrawNode(GZWinTreeView_TreeNode* node, std::uint32_t& row, 
         x = static_cast<int>((minMaxBoxSize_ + halfIcon + iconGutter_) * indent + halfIcon);
         y = static_cast<int>((row - static_cast<std::uint32_t>(topRow_)) * rowHeight_);
         if (row >= static_cast<std::uint32_t>(topRow_)) {
-            if (GetTVFlag(kTVFlagLines) && canvas_) {
-                for (std::size_t i = 0; i < lines.size(); ++i) {
-                    if (static_cast<std::uint32_t>(i) == indent || !lines[i]) continue;
+            // Windows 0x009d17a8: guide lines, leaf connectors and the +/- box are all drawn only with the Lines flag; without
+            // it no box is recorded (so none can be clicked)
+            if (GetTVFlag(kTVFlagLines)) {
+                if (GetTVFlag(kTVFlagLines) && canvas_) {
+                    for (std::size_t i = 0; i < lines.size(); ++i) {
+                        if (static_cast<std::uint32_t>(i) == indent || !lines[i]) continue;
+                        if (canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
+                            const int lineX = static_cast<int>((minMaxBoxSize_ + halfIcon + iconGutter_) * i +
+                                                               (minMaxBoxSize_ >> 1) + halfIcon);
+                            canvas_->DrawLine(lineX, y, lineX, static_cast<int>(rowHeight_) + y, lineColor_, lineThickness_);
+                            canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
+                        }
+                    }
+                }
+                const int boxTop = static_cast<int>(((rowHeight_ - minMaxBoxSize_) >> 1) + static_cast<std::uint32_t>(y));
+                const bool drawUpper = GetTVFlag(kTVFlagDrawGroupRow) || row != 0;
+                if (node->childCount == 0) {
+                    if (canvas_ && canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
+                        const int half = static_cast<int>(minMaxBoxSize_ >> 1);
+                        const int mid = boxTop + half;
+                        const int centerX = half + x;
+                        const int box = static_cast<int>(minMaxBoxSize_);
+                        canvas_->DrawLine(centerX, mid, x + box, mid, lineColor_, lineThickness_);
+                        if (drawUpper) canvas_->DrawLine(centerX, boxTop, centerX, mid, lineColor_, lineThickness_);
+                        if (!lastChild) canvas_->DrawLine(centerX, mid, centerX, box + boxTop, lineColor_, lineThickness_);
+                        int branchEnd = static_cast<int>(iconGutter_) + x + box;
+                        if (!GetTVFlag(kTVFlagCentreIcons)) branchEnd += box;
+                        canvas_->DrawLine(x + box, mid, branchEnd, mid, lineColor_, lineThickness_);
+                        if (drawUpper) canvas_->DrawLine(centerX, y, centerX, boxTop, lineColor_, lineThickness_);
+                        if (!lastChild)
+                            canvas_->DrawLine(centerX, boxTop + box, centerX, static_cast<int>(rowHeight_) + y,
+                                              lineColor_, lineThickness_);
+                        canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
+                    }
+                } else if (canvas_) {
+                    if (canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockBox))) {
+                        cRZRect boxRect;
+                        boxRect.left = x;
+                        boxRect.top = boxTop;
+                        boxRect.right = x + static_cast<int>(minMaxBoxSize_);
+                        boxRect.bottom = boxTop + static_cast<int>(minMaxBoxSize_);
+                        DrawRectangleOutline(canvas_, boxRect, lineColor_, lineThickness_);   // @ 0x1002b3deb
+                        canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockBox));
+                        node->boxRect = boxRect;
+                        node->boxDrawn = true;
+                    }
+                    const int box = static_cast<int>(minMaxBoxSize_);
+                    const int half = box >> 1;
+                    // The plus / minus arm length: bit 1 clear -> half-1, then bit 0 clear -> back to half-1.
+                    int length = half;
+                    if ((box & 2) == 0) length = half - 1;
+                    if (box & 1) length = (box & 2) ? half - 1 : half;
                     if (canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
-                        const int lineX = static_cast<int>((minMaxBoxSize_ + halfIcon + iconGutter_) * i +
-                                                           (minMaxBoxSize_ >> 1) + halfIcon);
-                        canvas_->DrawLine(lineX, y, lineX, static_cast<int>(rowHeight_) + y, lineColor_, lineThickness_);
+                        const int centreX = x + (box - length) / 2;
+                        const int centreY = boxTop + half;
+                        canvas_->DrawLine(centreX, centreY, centreX + length, centreY, lineColor_, lineThickness_);
+                        canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
+                    }
+                    if (!node->expanded && canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
+                        const int centreX = x + half;
+                        const int centreY = boxTop + (box - length) / 2;
+                        canvas_->DrawLine(centreX, centreY, centreX, centreY + length, lineColor_, lineThickness_);
                         canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
                     }
                 }
-            }
-            const int boxTop = static_cast<int>(((rowHeight_ - minMaxBoxSize_) >> 1) + static_cast<std::uint32_t>(y));
-            const bool drawUpper = GetTVFlag(kTVFlagDrawGroupRow) || row != 0;
-            if (node->childCount == 0) {
-                if (canvas_ && canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
-                    const int half = static_cast<int>(minMaxBoxSize_ >> 1);
-                    const int mid = boxTop + half;
-                    const int centerX = half + x;
-                    const int box = static_cast<int>(minMaxBoxSize_);
-                    canvas_->DrawLine(centerX, mid, x + box, mid, lineColor_, lineThickness_);
-                    if (drawUpper) canvas_->DrawLine(centerX, boxTop, centerX, mid, lineColor_, lineThickness_);
-                    if (!lastChild) canvas_->DrawLine(centerX, mid, centerX, box + boxTop, lineColor_, lineThickness_);
-                    int branchEnd = static_cast<int>(iconGutter_) + x + box;
-                    if (!GetTVFlag(kTVFlagCentreIcons)) branchEnd += box;
-                    canvas_->DrawLine(x + box, mid, branchEnd, mid, lineColor_, lineThickness_);
-                    if (drawUpper) canvas_->DrawLine(centerX, y, centerX, boxTop, lineColor_, lineThickness_);
-                    if (!lastChild)
-                        canvas_->DrawLine(centerX, boxTop + box, centerX, static_cast<int>(rowHeight_) + y,
-                                          lineColor_, lineThickness_);
-                    canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
-                }
-            } else if (canvas_) {
-                if (canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockBox))) {
-                    cRZRect boxRect;
-                    boxRect.left = x;
-                    boxRect.top = boxTop;
-                    boxRect.right = x + static_cast<int>(minMaxBoxSize_);
-                    boxRect.bottom = boxTop + static_cast<int>(minMaxBoxSize_);
-                    DrawRectangleOutline(canvas_, boxRect, lineColor_, lineThickness_);   // @ 0x1002b3deb
-                    canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockBox));
-                    node->boxRect = boxRect;
-                    node->boxDrawn = true;
-                }
-                const int box = static_cast<int>(minMaxBoxSize_);
-                const int half = box >> 1;
-                // The plus / minus arm length: bit 1 clear -> half-1, then bit 0 clear -> back to half-1.
-                int length = half;
-                if ((box & 2) == 0) length = half - 1;
-                if (box & 1) length = (box & 2) ? half - 1 : half;
-                if (canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
-                    const int centreX = x + (box - length) / 2;
-                    const int centreY = boxTop + half;
-                    canvas_->DrawLine(centreX, centreY, centreX + length, centreY, lineColor_, lineThickness_);
-                    canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
-                }
-                if (!node->expanded && canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
-                    const int centreX = x + half;
-                    const int centreY = boxTop + (box - length) / 2;
-                    canvas_->DrawLine(centreX, centreY, centreX, centreY + length, lineColor_, lineThickness_);
-                    canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
-                }
-            }
-        }
+                    }
+}
     } else {
         if (!GetTVFlag(kTVFlagDrawGroupRow)) {
             const std::size_t count = node->children.size();
@@ -1278,16 +1281,17 @@ void cGZWinTreeView::DrawNode(GZWinTreeView_TreeNode* node, std::uint32_t& row, 
             return;
         }
     }
+    // the item sits after the box and icon gutter; a group row drawn with DrawGroupRow has no such indent (Windows 0x009d17a8)
+    const std::uint32_t itemIndent = node->groupNode ? 0u : minMaxBoxSize_ + iconGutter_;
     if (row >= static_cast<std::uint32_t>(topRow_)) {
         if (GetTVFlag(kTVFlagLines) && canvas_ && node->childCount != 0 && node->expanded &&
             canvas_->Lock(static_cast<cIGZBuffer::eLockFlags>(kLockLine))) {
-            const int lineX = static_cast<int>(halfIcon + static_cast<std::uint32_t>(x) + iconGutter_ + minMaxBoxSize_ +
-                                               (minMaxBoxSize_ >> 1));
+            const int lineX = static_cast<int>(halfIcon + static_cast<std::uint32_t>(x) + itemIndent + (minMaxBoxSize_ >> 1));
             const int midY = static_cast<int>((rowHeight_ >> 1) + static_cast<std::uint32_t>(y));
             canvas_->DrawLine(lineX, midY, lineX, static_cast<int>(rowHeight_ >> 1) + midY, lineColor_, lineThickness_);
             canvas_->Unlock(static_cast<cIGZBuffer::eLockFlags>(kLockLine));
         }
-        DrawItem(canvas_, node, x + static_cast<int>(minMaxBoxSize_) + static_cast<int>(iconGutter_), y);
+        DrawItem(canvas_, node, x + static_cast<int>(itemIndent), y);
     }
     ++row;
     if (row > static_cast<std::uint32_t>(bottomRow_) || !node->expanded || node->childCount == 0) return;
@@ -1494,50 +1498,43 @@ bool cGZWinTreeView::GZOnMouseDownL(int x, int y, std::uint32_t) {   // @ 0x1005
         SendTreeMessage(kGZMsgTreeViewCommand, static_cast<std::uint64_t>(node->id), 0);
         return true;
     }
-    bool onImage = node->iconDrawn && inside(node->imageRect);
-    if (!onImage && node->textDrawn && inside(node->textRect)) {
-        if (!doubleClick || !(g_lastAreaClicked.left == node->textRect.left &&
-                              g_lastAreaClicked.top == node->textRect.top &&
-                              g_lastAreaClicked.right == node->textRect.right &&
-                              g_lastAreaClicked.bottom == node->textRect.bottom)) {
-            g_lastAreaClicked = node->textRect;
-            goto select;
-        }
-        goto doubleClickHit;
+    // Windows 0x009d1031: the text rectangle is tested first, then the image; a click on neither only sends the command.
+    // A double click on the same rectangle sends the double-click message; a box or group row then toggles and stops, any
+    // other row goes on to the selection (without recording the rectangle).
+    const bool onText = node->textDrawn && inside(node->textRect);
+    const bool onImage = !onText && node->iconDrawn && inside(node->imageRect);
+    if (!onText && !onImage) {
+        SendTreeMessage(kGZMsgTreeViewCommand, static_cast<std::uint64_t>(node->id), 0);
+        return true;
     }
-    if (onImage) {
-        if (!doubleClick || !(g_lastAreaClicked.left == node->imageRect.left &&
-                              g_lastAreaClicked.top == node->imageRect.top &&
-                              g_lastAreaClicked.right == node->imageRect.right &&
-                              g_lastAreaClicked.bottom == node->imageRect.bottom)) {
-            g_lastAreaClicked = node->imageRect;
-            goto select;
+    const cRZRect& area = onText ? node->textRect : node->imageRect;
+    const bool sameArea = g_lastAreaClicked.left == area.left && g_lastAreaClicked.top == area.top &&
+                          g_lastAreaClicked.right == area.right && g_lastAreaClicked.bottom == area.bottom;
+    if (doubleClick && sameArea) {
+        SendTreeMessage(kGZMsgTreeViewDoubleClick, static_cast<std::uint64_t>(node->id), 0);
+        if (node->boxDrawn || node->groupNode) {
+            const bool wasExpanded = node->expanded;
+            node->expanded = !wasExpanded;
+            if (wasExpanded) {
+                UpdateTreeNodesOnExpandCollapse(node, false, true);
+                selectionDirty_ = true;
+            }
+            needsRecalc_ = true;
+            InvalidateSelfAndParents();
+            SendTreeMessage(node->expanded ? kGZMsgTreeViewExpand : kGZMsgTreeViewCollapse,
+                            static_cast<std::uint64_t>(node->id), 0);
+            SendTreeMessage(kGZMsgTreeViewCommand, static_cast<std::uint64_t>(node->id), 0);
+            return true;
         }
-        goto doubleClickHit;
+    } else {
+        g_lastAreaClicked = area;
     }
-select:
     if (!control || !GetTVFlag(kTVFlagMultiSelect)) {
         AddSelection(node->id, true);
     } else if (node->selected) {
         RemoveSelection(node->id);
     } else {
         AddSelection(node->id, false);
-    }
-    SendTreeMessage(kGZMsgTreeViewCommand, static_cast<std::uint64_t>(node->id), 0);
-    return true;
-doubleClickHit:
-    SendTreeMessage(kGZMsgTreeViewDoubleClick, static_cast<std::uint64_t>(node->id), 0);
-    if (node->boxDrawn || node->groupNode) {
-        const bool wasExpanded = node->expanded;
-        node->expanded = !wasExpanded;
-        if (wasExpanded) {
-            UpdateTreeNodesOnExpandCollapse(node, false, true);
-            selectionDirty_ = true;
-        }
-        needsRecalc_ = true;
-        InvalidateSelfAndParents();
-        SendTreeMessage(node->expanded ? kGZMsgTreeViewExpand : kGZMsgTreeViewCollapse,
-                        static_cast<std::uint64_t>(node->id), 0);
     }
     SendTreeMessage(kGZMsgTreeViewCommand, static_cast<std::uint64_t>(node->id), 0);
     return true;

@@ -177,8 +177,8 @@ int main() {
     CHECK(std::strcmp(tree->GetNodeText(2)->Data(), "two") == 0);
     CHECK(tree->InsertNode(0, -2, cRZString("zero"), nullptr) == 4);   // -2 = first child
     CHECK(tree->GetNodeChildren(0, children) && children[0] == 4 && children[1] == 1);
-    CHECK(tree->InsertNode(0, 1, cRZString("after one"), nullptr) == 5);   // after sibling 1
-    CHECK(tree->GetNodeChildren(0, children) && children[1] == 1 && children[2] == 5 && children[3] == 2);
+    CHECK(tree->InsertNode(0, 1, cRZString("before one"), nullptr) == 5);   // BEFORE sibling 1 (Windows 0x009d3a7a)
+    CHECK(tree->GetNodeChildren(0, children) && children[0] == 4 && children[1] == 5 && children[2] == 1 && children[3] == 2);
     CHECK(tree->InsertNode(999, -3, cRZString("orphan"), nullptr) == -1);
     // Sorted children under node 1.
     CHECK(tree->InsertNode(1, -4, cRZString("pear"), nullptr) == 6);
