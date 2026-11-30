@@ -617,7 +617,10 @@ void cSC4PoliceSimulator::CheckForJailbreakStart() {
     }
 }
 
+// Windows 0x006e08a0: with no jailbreak the caller's list is left as it is and the answer is 0; otherwise the list is
+// replaced (CopyOccupantList) and its length answered.
 int cSC4PoliceSimulator::GetJailbreakBuildings(std::list<IPoliceOccupant*>& out) const {
+    if (jailbreakBuildings_.empty()) return 0;
     out.assign(jailbreakBuildings_.begin(), jailbreakBuildings_.end());
     return static_cast<int>(out.size());
 }
