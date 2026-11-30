@@ -40,7 +40,7 @@ public:
     void Write(cIGZOStream& stream) const;
 
 private:
-    float NextMulUnit() noexcept;  // next MUL value as a float in [-0.5, 0.5)
+    double NextMulUnit() noexcept;  // next MUL value in [-0.5, 0.5), exact (the original keeps it in x87 precision)
 
     std::uint32_t lcgState_ = 0;
     std::int32_t mulState_ = 0;

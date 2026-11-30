@@ -64,24 +64,25 @@ std::int32_t cRZRandom::RandomSint32RangeGaussianFast(std::int32_t lo, std::int3
     return static_cast<std::int32_t>((mean * static_cast<std::uint32_t>(hi - lo)) >> 32) + lo;
 }
 
-// Shared by the floating-point API: advances MUL (seeding from clock() if zero) and maps the
-// int to a float in [-0.5, 0.5).
-float cRZRandom::NextMulUnit() noexcept {
+// Shared by the floating-point API: advances MUL (seeding from clock() if zero) and maps the int to [-0.5, 0.5).
+// Windows 0x0091372e loads the int exactly (fild) and multiplies in x87 precision; s * 2^-32 is exact in a double, so
+// the value is not rounded to float first.
+double cRZRandom::NextMulUnit() noexcept {
     std::int32_t s = mulState_;
     if (s == 0) s = static_cast<std::int32_t>(std::clock());
     s = static_cast<std::int32_t>(static_cast<std::uint32_t>(s) * static_cast<std::uint32_t>(kMulFactor));
     mulState_ = s;
-    return static_cast<float>(s) * kUnitScale;
+    return static_cast<double>(s) * static_cast<double>(kUnitScale);
 }
 
 // cRZRandom::RandomDoubleUniform() @ 0x10003d500
 double cRZRandom::RandomDoubleUniform() noexcept {
-    return static_cast<double>(NextMulUnit()) + 0.5;
+    return NextMulUnit() + 0.5;
 }
 
 // cRZRandom::RandomDoubleRangeUniform(double, double) @ 0x10003d3e4
 double cRZRandom::RandomDoubleRangeUniform(double lo, double hi) noexcept {
-    return (hi - lo) * (static_cast<double>(NextMulUnit()) + 0.5) + lo;
+    return (hi - lo) * (NextMulUnit() + 0.5) + lo;
 }
 
 // cRZRandom::RandomDoubleGaussian() @ 0x10003d540 — Marsaglia polar method; the second value of
@@ -93,9 +94,9 @@ double cRZRandom::RandomDoubleGaussian() noexcept {
     }
     double u, v, s;
     do {
-        u = static_cast<double>(NextMulUnit()) + 0.5;
+        u = NextMulUnit() + 0.5;
         u = u + u - 1.0;
-        v = static_cast<double>(NextMulUnit()) + 0.5;
+        v = NextMulUnit() + 0.5;
         v = v + v - 1.0;
         s = v * v + u * u;
     } while (s >= 1.0 || s == 0.0);
@@ -115,9 +116,9 @@ double cRZRandom::RandomDoubleRangeGaussian(double lo, double hi) noexcept {
 
 // cRZRandom::RandomDoubleRangeGaussianFast(double, double) @ 0x10003d70a
 double cRZRandom::RandomDoubleRangeGaussianFast(double lo, double hi) noexcept {
-    const double a = static_cast<double>(NextMulUnit()) + 0.5;
-    const double b = static_cast<double>(NextMulUnit()) + 0.5;
-    const double c = static_cast<double>(NextMulUnit()) + 0.5;
+    const double a = NextMulUnit() + 0.5;
+    const double b = NextMulUnit() + 0.5;
+    const double c = NextMulUnit() + 0.5;
     return (a + b + c) * (hi - lo) * (1.0 / 3.0) + lo;
 }
 
