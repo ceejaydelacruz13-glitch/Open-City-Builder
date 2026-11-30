@@ -52,13 +52,12 @@ std::uint32_t PropDeveloperSeed() {
     return (secondsOfDay + days * kSecondsPerDay) * kPropSeedMultiplier;
 }
 
-// std::random_shuffle's no-generator overload is gone from C++17; the original picks a uniform index with
-// std::rand() (libc++ walks i from the back and swaps with rand() % (i + 1)). Kept so the ordering quirk
-// (a fresh shuffle every lights-on/off message) survives.
+// The original's std::random_shuffle (Windows 0x006db010, MSVC): forward from the second element, each swapped with
+// rand() % (k + 1). A fresh shuffle every lights-on/off message.
 void ShuffleProps(std::vector<cISC4PropOccupant*>& props) {
-    for (std::size_t i = props.size(); i > 1; --i) {
-        const std::size_t j = static_cast<std::size_t>(std::rand()) % i;
-        std::swap(props[i - 1], props[j]);
+    for (std::size_t k = 1; k < props.size(); ++k) {
+        const std::size_t j = static_cast<std::size_t>(std::rand()) % (k + 1);
+        std::swap(props[k], props[j]);
     }
 }
 
