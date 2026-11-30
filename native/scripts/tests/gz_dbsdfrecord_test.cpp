@@ -34,8 +34,15 @@ int main() {
     std::remove(pathB.c_str());
     cGZPersistResourceKey key{0x11111111, 0x22222222, 0x33333333};
 
-    // Create (mode 3): write only. The file must already exist (the open flag set has no create bit).
-    WriteAll(pathA, "");
+    // Create (mode 3): write only, a NEW file (Windows 0x0097a435: cRZFile::Open(2, 0, 1) = CREATE_NEW).
+    WriteAll(pathB, "");
+    {
+        auto* existing = new cGZDBSDFRecord(nullptr);
+        existing->AddRef();
+        CHECK(!existing->Init(key, cRZString(pathB.c_str()), cIGZPersistDBSDFRecord::kModeCreate));   // it exists: refused
+        existing->Release();
+        std::remove(pathB.c_str());
+    }
     {
         auto* rec = new cGZDBSDFRecord(nullptr);
         rec->AddRef();

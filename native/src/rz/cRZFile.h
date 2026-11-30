@@ -7,10 +7,10 @@
 // read-buffer window (file offset / byte count), +0xc8/+0xcc write-buffer file offset / fill.
 //
 // Quirks kept on purpose (callers were tuned against them):
-//  * Copy(source, dest, overwrite=false) fails whenever the *source* exists (the existence check
-//    is applied to the first argument).
+//  * Copy(source, dest, overwrite=false) fails when the destination exists (Windows 0x0091a2f9; the Mac build tested
+//    the source, so a copy without overwrite always failed).
 //  * SetAttribute returns true when chmod FAILS.
-//  * GetPathDirectory always yields an empty string and false (it returns the drive buffer).
+//  * GetPathDirectory: the drive + directory as Windows 0x0091a847 answers it (the Mac build always answered empty).
 //  * Seek with an origin other than 0/1/2 returns the current position.
 //  * Paths: backslashes become '/', the encoding conversion is the identity on UTF-8 (the original
 //    converts from the current locale code page, which is UTF-8 on macOS).

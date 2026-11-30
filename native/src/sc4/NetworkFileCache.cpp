@@ -452,8 +452,8 @@ std::uint32_t NetworkFileCache::GetTimeCreated(const cRZString& key) {
 void NetworkFileCache::GetTimeNow() { (void)std::time(nullptr); }
 
 // 0x1006322d0: registers a file that either already lives in the cache directory (copyFile == false) or has to be
-// copied into it under a new name (copyFile == true). See the header for the GetPathDirectory and GetNewCacheFileName
-// quirks that decide which branch actually runs on macOS.
+// copied into it under a new name (copyFile == true). See the header for how GetPathDirectory and GetNewCacheFileName
+// decide the branch.
 bool NetworkFileCache::AddNewCachedData(const cRZString& key, const cRZString& fileName, bool copyFile, bool flags,
                                         int expirationTime) {
     if (key.str().empty()) return false;
@@ -559,7 +559,7 @@ bool NetworkFileCache::RemoveCachedData(const cRZString& key) {
 }
 
 // 0x1006332e8: "<time><extension>.cache", one second back per attempt, accepted when cRZFile::Open(2, 0, 1) succeeds
-// (O_WRONLY|O_EXCL without O_CREAT: on Darwin that only opens an existing file — see the header). 10000 attempts.
+// (CREATE_NEW: the name is free and the empty file is made, see the header). 10000 attempts.
 bool NetworkFileCache::GetNewCacheFileName(const cRZString& key, cRZString& outName) {
     std::int32_t stamp = static_cast<std::int32_t>(std::time(nullptr));
     const std::string extension = CacheFileExtension(key);

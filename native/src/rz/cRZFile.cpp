@@ -128,7 +128,7 @@ bool cRZFile::Open(int access, int creation, int shareFlags) {
     unsigned flags = access == 2 ? kOpenWriteOnly : 0u;
     if (access == 3) flags = kOpenReadWrite;
     switch (creation) {
-        case 0: flags |= kOpenExclusive; break;
+        case 0: flags |= kOpenCreate | kOpenExclusive; break;   // Windows 0x00919b00: CREATE_NEW (the Mac build left out O_CREAT)
         case 1: flags |= kOpenCreate | kOpenTruncate; break;
         case 3: flags |= kOpenCreate; break;
         case 4: flags |= kOpenTruncate; break;
@@ -503,7 +503,7 @@ bool cRZFile::FileExists(const cIGZString& path) {
 bool cRZFile::Copy(const cIGZString& source, const cIGZString& dest, bool overwrite) {
     if (source.ReverseFindChars(".DS_Store", 0xffffffffu, true) != static_cast<std::size_t>(-1))
         return true;  // Finder metadata is silently skipped
-    if (!overwrite && FileExists(source)) return false;  // (sic) checks the source, see header
+    if (!overwrite && FileExists(dest)) return false;    // Windows 0x0091a2f9: CopyFileA(.., bFailIfExists = !overwrite)
     int in = ::open(NativePath(source), 0);
     if (in == -1) return false;
     int out = ::open(NativePath(dest), kOpenWriteOnly | kOpenCreate | kOpenTruncate, kFilePermissions);   // macOS 0x601
@@ -663,9 +663,11 @@ bool cRZFile::GetPathExtension(const cIGZString& path, cIGZString& out) {
 bool cRZFile::GetPathDirectory(const cIGZString& path, cIGZString& out) {
     char drive[1], dir[0x100], name[0x100], ext[0x100];
     Splitpath(path.ToChar(), drive, dir, name, ext);
-    // The original reports the drive buffer here, which Splitpath always leaves empty.
-    out.AssignFromChars(drive, 0);
-    return false;
+    // Windows 0x0091a847: the drive followed by the directory (with its trailing separator); true when not empty. The Mac
+    // build answered its empty drive buffer, so its callers worked in the current directory.
+    const std::string result = std::string(drive) + dir;
+    out.AssignFromChars(result.data(), static_cast<std::uint32_t>(result.size()));
+    return !result.empty();
 }
 
 bool cRZFile::GetPathName(const cIGZString& path, cIGZString& out, bool includeExtension) {

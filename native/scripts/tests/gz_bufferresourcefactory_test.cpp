@@ -116,14 +116,14 @@ int main() {
     CHECK(f->LoadFromSerialRecord(&back, &rec2, false) && back && Same(back, src));
     CHECK(!f->LoadFromResourceId(3, &back, false, {3, 1}, false) && !f->LoadFromResourceId(nullptr, 1, &back));
 
-    // file round trip (SaveToFile writes into an existing empty file)
+    // file round trip (SaveToFile's record mode 3 creates a NEW file: Windows 0x0097a435 opens with CREATE_NEW)
     const char* tmp = std::getenv("TMPDIR");
     std::string path = std::string(tmp ? tmp : "/tmp") + "/sc4_bufresfactory_" + std::to_string(getpid()) + ".bin";
     std::remove(path.c_str());
-    { std::FILE* touch = std::fopen(path.c_str(), "wb"); if (touch) std::fclose(touch); }   // mode 3 opens an existing empty file
     cRZString p(path.c_str());
     CHECK(!f->SaveToFile(p, nullptr));
     CHECK(f->SaveToFile(p, src));
+    CHECK(!f->SaveToFile(p, src));   // the file exists now: CREATE_NEW refuses it
     cIGZBuffer* fromFile = nullptr;
     CHECK(f->LoadFromFile(p, &fromFile, false, {kBufferColorRGB565, 16}, false) && fromFile && Same(fromFile, src));
     std::remove(path.c_str());

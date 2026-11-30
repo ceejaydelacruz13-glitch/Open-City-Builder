@@ -376,8 +376,11 @@ int main() {
         const std::vector<std::string> music = Sorted(station->MusicPlaylist());
         // drs_a.mp3 and drs_zz.mp3 (*.mp3), drs_b.wav (*.wav), drs_notes.xa (*.xa) and the two drs_list.m3u entries.
         // The two playlist files themselves (the .m3u and the empty .pls) are removed by ExpandPlayLists.
-        const std::vector<std::string> expectedMusic = {"drs_a.mp3", "drs_b.wav", "drs_c.mp3", "drs_notes.xa",
-                                                        "drs_zz.mp3", "sub/drs_c2.mp3"};
+        // Playlist entries resolve against the playlist's folder (cRZFile::GetPathDirectory, Windows 0x0091a847).
+        const std::string musicDir = fixture.Station("Alpha") + "Music/";
+        const std::vector<std::string> expectedMusic = Sorted(std::list<cRZString>{cRZString("drs_a.mp3"), cRZString("drs_b.wav"),
+            cRZString((musicDir + "drs_c.mp3").c_str()), cRZString("drs_notes.xa"), cRZString("drs_zz.mp3"),
+            cRZString((musicDir + "sub/drs_c2.mp3").c_str())});
         CHECK(music == expectedMusic);
         CHECK_EQ(Sorted(station->DjPlaylist()), (std::vector<std::string>{"drs_dj1.mp3"}));
         CHECK_EQ(Sorted(station->CommercialPlaylist()), (std::vector<std::string>{"drs_comm1.mp3"}));
@@ -403,14 +406,14 @@ int main() {
             std::list<cRZString> list = {cRZString("drs_a.mp3"), cRZString("drs_list.m3u"),
                                          cRZString("missing.m3u")};
             CHECK(station->ExpandPlayLists(DiskRadioStationHost()->MusicDirectory(station), list));
-            CHECK_EQ(Names(list), (std::vector<std::string>{"drs_a.mp3", "drs_c.mp3", "sub/drs_c2.mp3"}));
+            CHECK_EQ(Names(list), (std::vector<std::string>{"drs_a.mp3", musicDir + "drs_c.mp3", musicDir + "sub/drs_c2.mp3"}));
         }
         {
             // The extension test ignores case, so an upper-case name is expanded as well.
             WriteFile(fixture.Station("Alpha") + "Music/UPPER.M3U", "drs_u.mp3\n");
             std::list<cRZString> list = {cRZString("UPPER.M3U")};
             CHECK(station->ExpandPlayLists(DiskRadioStationHost()->MusicDirectory(station), list));
-            CHECK_EQ(Names(list), (std::vector<std::string>{"drs_u.mp3"}));
+            CHECK_EQ(Names(list), (std::vector<std::string>{musicDir + "drs_u.mp3"}));
         }
 
         // Another station directory: the call sign is re-read.

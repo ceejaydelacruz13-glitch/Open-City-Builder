@@ -266,12 +266,10 @@ int main() {
         CHECK(seg->AbortRecord(&w));
         CHECK(ReadAll(dir + "0000000200000009.png") == "BBBBBB");
 
-        // create: the key is not yet in the segment; the file must already exist (no create bit) -> fails otherwise
+        // create: the key is not yet in the segment; its file is made new (CREATE_NEW, Windows 0x0097a435)
         cGZPersistResourceKey fresh{0x11, 7, 0x55};
         cIGZPersistDBRecord* c = nullptr;
-        CHECK(!seg->CreateNewRecord(fresh, &c) && !c);
         CHECK(!seg->TestForRecord(fresh));
-        WriteAll(dir + "00000055.png", "");
         CHECK(seg->CreateNewRecord(fresh, &c) && c);
         CHECK(c->SetFieldVoid("fresh", 5));
         CHECK(seg->TestForRecord(fresh));

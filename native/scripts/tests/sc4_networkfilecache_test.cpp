@@ -26,7 +26,6 @@ static_assert(sizeof(NetworkFileCacheInfo) == 0x48, "NetworkFileCacheInfo is 0x4
 
 namespace {
 
-std::string TimeStamp() { return std::to_string(static_cast<long>(std::time(nullptr))); }
 
 void WriteFile(const std::string& path, const std::string& content) {
     std::FILE* f = std::fopen(path.c_str(), "wb");
@@ -47,6 +46,9 @@ std::string ReadFile(const std::string& path) {
 }
 
 bool Exists(const std::string& path) { return std::filesystem::exists(path); }
+bool EndsWith(const std::string& text, const std::string& tail) {
+    return text.size() >= tail.size() && text.compare(text.size() - tail.size(), tail.size(), tail) == 0;
+}
 
 std::uint32_t Length(const std::string& text) { return static_cast<std::uint32_t>(text.size()); }
 
@@ -67,8 +69,6 @@ int main() {
     std::filesystem::create_directories(cacheDirectory);
     std::filesystem::create_directories(sourceDirectory);
     const std::string iniPath = cacheDirectory + "/FileCache.ini";
-    // The candidate names the cache derives from a key; pinned to the time stamp this test starts with.
-    const std::string stamp = TimeStamp();
 
     {
         NetworkFileCacheInfo probe;
@@ -158,21 +158,11 @@ int main() {
     // The RAM entry has no file name, so the file accessor only reports failure and writes nothing.
     CHECK(!cache->GetCachedDataAsFile(ramKey, nullptr));
     CHECK(cache->GetCachedFileInfo(ramKey, info) && info.fileName.str().empty());
-    // ForceCachedDataIntoFile builds its own output string, so it does try to materialise a cache file. The candidate
-    // name that GetNewCacheFileName generated is left in the entry even when the candidate search fails, so the call
-    // reports success with a name whose file was never created (quirk kept).
-    CHECK(!Exists(cacheDirectory + "/" + stamp + ".txt.cache"));
+    // ForceCachedDataIntoFile asks GetNewCacheFileName for a name: the first free time-stamped candidate is created
+    // (cRZFile::Open creation 0 = CREATE_NEW, Windows 0x00919b00) and the data is written into it.
     CHECK(cache->ForceCachedDataIntoFile(ramKey));
-    CHECK(cache->GetCachedFileInfo(ramKey, info));
-    CHECK(!info.fileName.str().empty() && info.fileName.str() != stamp + ".txt.cache");   // last failed attempt
-    CHECK(!Exists(cacheDirectory + "/" + stamp + ".txt.cache"));
-    // A fresh entry does write the data out once the candidate name exists.
-    CHECK(cache->RemoveCachedData(ramKey));
-    CHECK(cache->AddNewCachedData(ramKey, payload.data(), Length(payload), true, true, -1));
-    WriteFile(cacheDirectory + "/" + stamp + ".txt.cache", "");
-    CHECK(cache->ForceCachedDataIntoFile(ramKey));
-    CHECK(cache->GetCachedFileInfo(ramKey, info) && info.fileName.str() == stamp + ".txt.cache");
-    CHECK(ReadFile(cacheDirectory + "/" + stamp + ".txt.cache") == payload);
+    CHECK(cache->GetCachedFileInfo(ramKey, info) && EndsWith(info.fileName.str(), ".txt.cache"));
+    CHECK(ReadFile(cacheDirectory + "/" + info.fileName.str()) == payload);
 
     // ---------------------------------------------------------------- a RAM entry that takes over caller memory
     const cRZString borrowedKey("http://example.com/borrowed");
@@ -187,20 +177,20 @@ int main() {
     CHECK(!cache->IsCachedDataPresent(borrowedKey));
 
     // ---------------------------------------------------------------- file data: the copy path
-    // GetNewCacheFileName accepts a name only when cRZFile::Open(2, 0, 1) succeeds, i.e. O_WRONLY|O_EXCL without
-    // O_CREAT, which on Darwin only opens an existing file: pre-create the candidate.
+    // GetNewCacheFileName creates the first free "<time>.jpg.cache" and the source is copied over it.
     const std::string sourceFile = sourceDirectory + "/photo.jpg";
     WriteFile(sourceFile, "JPEGDATA");
-    const std::string jpgCandidate = cacheDirectory + "/" + stamp + ".jpg.cache";
-    WriteFile(jpgCandidate, "");
     const cRZString fileKey("http://example.com/photos/photo.jpg");
     CHECK(cache->AddNewCachedData(fileKey, cRZString(sourceFile.c_str()), true, false, -1));
+    CHECK(cache->GetCachedFileInfo(fileKey, info));
+    const std::string jpgName = info.fileName.str();
+    const std::string jpgCandidate = cacheDirectory + "/" + jpgName;
     CHECK(cache->IsCachedDataPresent(fileKey));
     CHECK(cache->IsCachedDataPresentAsFileData(fileKey));
     CHECK(!cache->IsCachedDataPresentAsRAMData(fileKey));
     CHECK(cache->GetCachedDataSize(fileKey) == 8);
     CHECK(cache->GetCachedFileInfo(fileKey, info));
-    CHECK(info.fileName.str() == stamp + ".jpg.cache");                    // GetPathName dropped the directory
+    CHECK(EndsWith(info.fileName.str(), ".jpg.cache") && info.fileName.str().find('/') == std::string::npos);
     CHECK(info.flags == 0);
     CHECK(info.data == nullptr);
     CHECK(ReadFile(jpgCandidate) == "JPEGDATA");                           // the copy landed in the cache directory
@@ -216,25 +206,23 @@ int main() {
     fileData->Release();
     CHECK(cache->IsCachedDataPresentAsRAMData(fileKey));                   // now RAM-backed as well
 
-    // The copy path fails when no candidate cache file exists: GetNewCacheFileName finds no name, the recorded name is
-    // the source's bare name, and GetFileLength cannot find it in the cache directory.
+    // A second copy gets its own name (the first candidate exists now, so the search steps back a second).
     const std::string sourceFile2 = sourceDirectory + "/notes.zzz";
     WriteFile(sourceFile2, "abc");
-    const cRZString missingKey("http://example.com/notes.zzz");
-    CHECK(!cache->AddNewCachedData(missingKey, cRZString(sourceFile2.c_str()), true, false, -1));
-    CHECK(!cache->IsCachedDataPresent(missingKey));
-    CHECK(cache->Entries().find(missingKey) == cache->Entries().end());
+    const cRZString secondKey("http://example.com/photos/photo2.jpg");
+    CHECK(cache->AddNewCachedData(secondKey, cRZString(sourceFile2.c_str()), true, false, -1));
+    CHECK(cache->GetCachedFileInfo(secondKey, info) && EndsWith(info.fileName.str(), ".jpg.cache"));
+    CHECK(info.fileName.str() != jpgName && ReadFile(cacheDirectory + "/" + info.fileName.str()) == "abc");
+    CHECK(ReadFile(jpgCandidate) == "JPEGDATA");
 
-    // copyFile == false still takes the copy path, because cRZFile::GetPathDirectory always reports an empty
-    // directory (see cRZFile.h) and the cache directory is never empty.
+    // copyFile == false with a file already in the cache directory: GetPathDirectory (Windows 0x0091a847) matches the
+    // cache directory, nothing is copied and the bare name is recorded.
     const std::string inCacheSource = cacheDirectory + "/already.bmp";
     WriteFile(inCacheSource, "BMP");
-    const std::string bmpCandidate = cacheDirectory + "/" + stamp + ".bmp.cache";
-    WriteFile(bmpCandidate, "");
     const cRZString bmpKey("http://example.com/already.bmp");
     CHECK(cache->AddNewCachedData(bmpKey, cRZString(inCacheSource.c_str()), false, true, -1));
-    CHECK(cache->GetCachedFileInfo(bmpKey, info) && info.fileName.str() == stamp + ".bmp.cache");
-    CHECK(ReadFile(bmpCandidate) == "BMP");
+    CHECK(cache->GetCachedFileInfo(bmpKey, info) && info.fileName.str() == "already.bmp");
+    CHECK(cache->GetCachedDataSize(bmpKey) == 3);
 
     // ---------------------------------------------------------------- expiration
     const cRZString expiredKey("http://example.com/expired");
@@ -261,32 +249,27 @@ int main() {
         {"http://example.com/x.abcdefg", ".abcdefg.cache"},
     };
     for (const NameCase& nameCase : kNameCases) {
-        const std::string candidate = cacheDirectory + "/" + stamp + nameCase.suffix;
-        WriteFile(candidate, "candidate");
         cRZString name;
         CHECK(cache->GetNewCacheFileName(cRZString(nameCase.key), name));
-        CHECK(name.str() == stamp + nameCase.suffix);
+        // "<time><suffix>", created empty in the cache directory
+        CHECK(EndsWith(name.str(), nameCase.suffix) && name.str().size() > std::string(nameCase.suffix).size());
+        CHECK(Exists(cacheDirectory + "/" + name.str()) && ReadFile(cacheDirectory + "/" + name.str()).empty());
     }
-    // A key the candidate search cannot satisfy: 10000 failed opens, then false. The output keeps the last attempt.
+    // An existing candidate is skipped: the same key twice gives two names.
     {
-        cRZString name;
-        CHECK(!cache->GetNewCacheFileName(cRZString("http://example.com/absent.qwert"), name));
-        const std::string suffix = ".qwert.cache";
-        CHECK(name.str().size() > suffix.size() &&
-              name.str().compare(name.str().size() - suffix.size(), suffix.size(), suffix) == 0);
+        cRZString first, second;
+        CHECK(cache->GetNewCacheFileName(cRZString("http://example.com/twice.qwert"), first));
+        CHECK(cache->GetNewCacheFileName(cRZString("http://example.com/twice.qwert"), second));
+        CHECK(first.str() != second.str() && EndsWith(second.str(), ".qwert.cache"));
     }
     // GetNewCacheFilePath returns the full path, with the cache directory as the default base.
     {
         const cRZString baseDirectory((sourceDirectory + "/").c_str());
-        const std::string pathCandidate = sourceDirectory + "/" + stamp + ".bin.cache";
-        WriteFile(pathCandidate, "path");
         cRZString path;
         CHECK(cache->GetNewCacheFilePath(cRZString("http://example.com/x.bin"), path, &baseDirectory));
-        CHECK(path.str() == pathCandidate);
-        const std::string defaultCandidate = cacheDirectory + "/" + stamp + ".dat.cache";
-        WriteFile(defaultCandidate, "path");
+        CHECK(path.str().rfind(sourceDirectory + "/", 0) == 0 && EndsWith(path.str(), ".bin.cache") && Exists(path.str()));
         CHECK(cache->GetNewCacheFilePath(cRZString("http://example.com/y.dat"), path, nullptr));
-        CHECK(path.str() == defaultCandidate);
+        CHECK(path.str().rfind(cacheDirectory + "/", 0) == 0 && EndsWith(path.str(), ".dat.cache") && Exists(path.str()));
     }
 
     // ---------------------------------------------------------------- INI round-trip
@@ -299,7 +282,7 @@ int main() {
     CHECK(ini.find("CacheEntry00000=") != std::string::npos);
     CHECK(ini.find(ramKey.ToChar()) != std::string::npos);
     CHECK(ini.find(fileKey.ToChar()) != std::string::npos);
-    CHECK(ini.find(stamp + ".jpg.cache") != std::string::npos);
+    CHECK(ini.find(jpgName) != std::string::npos);
     CHECK(ini.find("8,0,432000") != std::string::npos || ini.find("8,1,432000") != std::string::npos);
 
     // ---------------------------------------------------------------- reload: the INI rebuilds the entry

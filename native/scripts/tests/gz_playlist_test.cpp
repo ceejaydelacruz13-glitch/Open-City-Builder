@@ -15,6 +15,8 @@ static std::string Resolve(const char* base, const char* path) {
     return out.ToChar();
 }
 
+// Relative entries resolve against the playlist's own folder (cRZFile::GetPathDirectory, Windows 0x0091a847).
+static std::string InTemp(const char* entry) { return (std::filesystem::temp_directory_path() / "").string() + entry; }
 static std::filesystem::path Write(const char* name, const std::string& content) {
     const auto p = std::filesystem::temp_directory_path() / name;
     std::ofstream(p, std::ios::binary) << content;
@@ -86,9 +88,9 @@ int main() {
         CHECK(OpenFile(list, f));
         CHECK(list.Entries().size() == 3);
         if (list.Entries().size() == 3) {
-            CHECK(std::string(list.Entries()[0].path.ToChar()) == "one\\a.mp3" && std::string(list.Entries()[0].title.ToChar()) == "one\\a");   // GetPathName splits on '/' only
+            CHECK(std::string(list.Entries()[0].path.ToChar()) == InTemp("one\\a.mp3") && std::string(list.Entries()[0].title.ToChar()) == "one\\a");   // GetPathName splits on '/' only
             CHECK(std::string(list.Entries()[1].path.ToChar()) == "C:\\x\\b.ogg" && std::string(list.Entries()[1].title.ToChar()) == "C:\\x\\b");
-            CHECK(std::string(list.Entries()[2].path.ToChar()) == "c.mp3" && list.Entries()[2].length == 0);
+            CHECK(std::string(list.Entries()[2].path.ToChar()) == InTemp("c.mp3") && list.Entries()[2].length == 0);
         }
         std::filesystem::remove(f);
     }
@@ -100,7 +102,7 @@ int main() {
         CHECK(list.Entries().size() == 2);
         if (list.Entries().size() == 2) {
             CHECK(list.Entries()[0].length == 123 && std::string(list.Entries()[0].title.ToChar()) == "First Song");
-            CHECK(std::string(list.Entries()[0].path.ToChar()) == "d\\one.mp3");
+            CHECK(std::string(list.Entries()[0].path.ToChar()) == InTemp("d\\one.mp3"));
             CHECK(list.Entries()[1].length == 45 && std::string(list.Entries()[1].title.ToChar()) == "Second");
         }
         std::filesystem::remove(f);
@@ -118,8 +120,8 @@ int main() {
         CHECK(OpenFile(list, f));
         CHECK(list.Entries().size() == 2);
         if (list.Entries().size() == 2) {
-            CHECK(std::string(list.Entries()[0].path.ToChar()) == "x\\one.mp3" && std::string(list.Entries()[0].title.ToChar()) == "One" && list.Entries()[0].length == 60);
-            CHECK(std::string(list.Entries()[1].path.ToChar()) == "two.mp3" && std::string(list.Entries()[1].title.ToChar()) == "Two");
+            CHECK(std::string(list.Entries()[0].path.ToChar()) == InTemp("x\\one.mp3") && std::string(list.Entries()[0].title.ToChar()) == "One" && list.Entries()[0].length == 60);
+            CHECK(std::string(list.Entries()[1].path.ToChar()) == InTemp("two.mp3") && std::string(list.Entries()[1].title.ToChar()) == "Two");
             CHECK(list.Entries()[1].length == std::uint32_t(-1));
         }
         std::filesystem::remove(f);

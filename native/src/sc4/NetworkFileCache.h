@@ -42,18 +42,15 @@
 //   +0x44 uint32 expirationTime          (0x7fffffff when the duration was negative)
 //
 // Known quirks kept on purpose (asserted by scripts/tests/sc4_networkfilecache_test.cpp):
-//  * GetNewCacheFileName/GetNewCacheFilePath verify a candidate name with cRZFile::Open(2, 0, 1), i.e. O_WRONLY|O_EXCL
-//    without O_CREAT (0x1000361c8, creation mode 0 = 0x800). On Darwin that opens an *existing* file for writing, so a
-//    name is only accepted when a file with that name already exists: the "new" name is the current time stamp, shifted
-//    back one second at a time, of the first of 10000 candidates that already exists. The candidate file is created
-//    empty in the PC original; here nothing is created.
+//  * GetNewCacheFileName/GetNewCacheFilePath take the candidate "<time><extension>.cache" that cRZFile::Open(2, 0, 1)
+//    can create (creation 0 = CREATE_NEW, Windows 0x00919b00): the first that does not exist yet, stepping back one
+//    second per attempt (10000 attempts), and it is left behind empty. (The Mac build opened only EXISTING names.)
 //  * The cache file name extension is derived from the key: rfind('.'), accepted for 2..8 characters, every character
 //    outside [0-9A-Za-z.] is erased, and ".cache" is appended unconditionally — so "x/a.jpg" asks for "<time>.jpg.cache"
 //    and a key without a usable extension for "<time>.cache".
 //  * AddNewCachedData(key, fileName, ...) only takes the "already in the cache directory" fast path when
-//    GetPathDirectory(fileName) (lower-cased) equals the lower-cased cache directory. cRZFile::GetPathDirectory always
-//    returns an empty string (0x100038466, see cRZFile.h), so on macOS the fast path never triggers and `copyFile`
-//    decides: true always copies, false copies only when the directories differ (i.e. always).
+//    GetPathDirectory(fileName) (lower-cased) equals the lower-cased cache directory (Windows 0x0091a847 answers the
+//    real directory; the Mac build's was always empty, so it always copied).
 //  * If GetNewCacheFileName fails, AddNewCachedData falls through with the *bare source file name* recorded, and then
 //    fails the GetFileLength check (the file is not in the cache directory), returning false. Nothing is inserted.
 //  * The source name recorded by the copy path is the result of GetPathName (name + extension, no directory).

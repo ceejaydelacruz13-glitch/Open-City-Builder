@@ -33,7 +33,8 @@ int main() {
         CHECK(cRZFile::GetPathName(cRZString("/q/r/s.sc4"), o, true) && !strcmp(o.ToChar(), "s.sc4"));
         CHECK(cRZFile::GetPathName(cRZString("/q/r/s.sc4"), o, false) && !strcmp(o.ToChar(), "s"));
         CHECK(cRZFile::GetPathExtension(cRZString("/q/r/s.sc4"), o) && !strcmp(o.ToChar(), ".sc4"));
-        CHECK(!cRZFile::GetPathDirectory(cRZString("/q/r/s.sc4"), o) && o.Strlen() == 0);
+        CHECK(cRZFile::GetPathDirectory(cRZString("/q/r/s.sc4"), o) && std::string(o.ToChar()) == "/q/r/");   // Windows 0x0091a847
+        CHECK(!cRZFile::GetPathDirectory(cRZString("s.sc4"), o) && o.Strlen() == 0);
     }
 
     // Buffered write / read-back across buffer boundaries
@@ -114,7 +115,18 @@ int main() {
         CHECK(cRZFile::FileExists(p));
         CHECK(cRZFile::Copy(p, cp, true));
         CHECK(cRZFile::GetLength(cp) == cRZFile::GetLength(p));
-        CHECK(!cRZFile::Copy(p, cp, false));                       // source exists -> fails (sic)
+        CHECK(!cRZFile::Copy(p, cp, false));                       // the destination exists -> fails (Windows 0x0091a2f9)
+        cRZString fresh((std::string(dir) + "/c.bin").c_str());
+        CHECK(cRZFile::Copy(p, fresh, false) && cRZFile::GetLength(fresh) == cRZFile::GetLength(p));   // a new destination copies
+        // creation 0 is CREATE_NEW (Windows 0x00919b00): a new file is made, an existing one refuses
+        {
+            cRZFile made((std::string(dir) + "/new.bin").c_str());
+            CHECK(made.Open(2, 0, 1));
+            made.Close();
+            CHECK(cRZFile::FileExists(cRZString((std::string(dir) + "/new.bin").c_str())));
+            cRZFile again((std::string(dir) + "/new.bin").c_str());
+            CHECK(!again.Open(2, 0, 1));
+        }
         CHECK(cRZFile::Copy(cRZString("/x/.DS_Store"), cp, true));  // skipped, reports success
         CHECK(cRZFile::GetAttribute(p, cRZFile::kAttrReadable | cRZFile::kAttrWritable | cRZFile::kAttrFile));
         CHECK(!cRZFile::GetAttribute(p, cRZFile::kAttrDirectory));
