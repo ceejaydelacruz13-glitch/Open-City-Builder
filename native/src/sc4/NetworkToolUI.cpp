@@ -406,8 +406,9 @@ int cSC4NetworkToolUI::LastDragDirection() {
     std::vector<SC4PointU> cells;
     tool_->GetDraggedCells(cells);
     if (cells.size() > 2) {
+        // Windows 0x00645c32: the last cell against the one two before it
         const SC4PointU& last = cells[cells.size() - 1];
-        const SC4PointU& before = cells[cells.size() - 2];
+        const SC4PointU& before = cells[cells.size() - 3];
         const int dx = static_cast<int>(last.x - before.x);
         const int dz = static_cast<int>(last.z - before.z);
         if (dx != 0 || dz != 0) {
