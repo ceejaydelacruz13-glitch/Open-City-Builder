@@ -134,14 +134,18 @@ public:
                 if (colStart[z] - 1 <= r.right && r.left <= colEnd[z] + 1) return true;   // a cell of margin: either end may be inclusive
             return false;
         };
+        // kRenderSnapshot (the region view thumbnail's frames): Windows DrawOverlays 0x00738a50 draws nothing for a dynamic
+        // manager (0 and 1), and DrawDecals 0x00736790 takes only the smooth decals (mask 0x91 instead of 0x11).
+        const bool snapshot = native::RenderBool(native::kRenderSnapshot);
+        const std::uint32_t mask = snapshot ? 0x91u : 0x11u;
         for (int index = 0; index < 4; ++index) {
             cSTEOverlayManager* manager = g_managers[index];
-            if (!manager) continue;
+            if (!manager || (snapshot && manager->IsDynamic())) continue;
             const bool water = (index & 1) != 0;
             auto& slots = manager->Overlays();
             for (std::uint32_t i = 0; i < slots.size(); ++i) {
                 const cOverlay& overlay = slots[i];
-                if (overlay.freeLink != -1 || (overlay.flags & 0x11u) != 0x11u) continue;   // DrawDecals' mask without smoothing
+                if (overlay.freeLink != -1 || (overlay.flags & mask) != mask) continue;   // DrawDecals' mask
                 // the decal's texture, or the rendered text of a label (cISC4CachedStringTexture, DrawDecals 0x10072aa56)
                 const int textureId = overlay.texture ? overlay.texture->GlTextureId() : overlay.stringTexture ? overlay.stringTexture->GlTextureId() : 0;
                 if (!textureId) continue;

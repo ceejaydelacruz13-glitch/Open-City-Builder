@@ -2,6 +2,8 @@
 #include "sc4/RegionViewThumbnail.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 #include "gz/GimexFactory.h"
@@ -333,6 +335,8 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
                     }
                 }
                 written = SC4WriteCityRegionViewThumbnails(segment, image, mask, layerImage, layerMask);
+                if (std::getenv("SC4_DEBUG"))
+                    std::printf("thumbnail: %ux%u written %d\n", static_cast<unsigned>(image->Width()), static_cast<unsigned>(image->Height()), written ? 1 : 0);
             }
             if (layerMask) layerMask->Release();
             if (layerImage) layerImage->Release();

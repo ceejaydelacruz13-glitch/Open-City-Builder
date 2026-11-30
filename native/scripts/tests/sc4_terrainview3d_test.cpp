@@ -130,6 +130,22 @@ int main() {
     // border strata heights follow the terrain edge
     CHECK(Near(S.borderPoints[3][0][2].y, terrain.Vertices()[terrain.GetVertIndex(0, 2)].altitude));
     CHECK(Near(S.waterBoxPoints[3][9 + 2].y, std::min(terrain.Vertices()[terrain.GetVertIndex(0, 2)].altitude, 15.0f)));
+    // city-edge wall shading (Windows 0x007558b0): under height 70 a ramp up from top, at 70 and above the brighter bottom shade.
+    // The port had the cases swapped (a point at 200 wrapped past 255 in the byte: the dark bands).
+    {
+        const float keep0 = S.borderPoints[0][0][0].y, keep1 = S.borderPoints[0][0][1].y;
+        S.borderPoints[0][0][0].y = 10.0f;
+        S.borderPoints[0][0][1].y = 200.0f;
+        cSTETerrainView3D::LightBorderCliffs();
+        const double top = std::min(255.0 * static_cast<double>(S.cityEdgeBrightnessKludgeFactor), 254.0), bottom = std::min(top + top, 254.0);
+        const float slope = static_cast<float>((bottom - top) * static_cast<double>(0.0142857144f));
+        CHECK(S.borderPoints[0][0][1].diffuse[0] == static_cast<int>(bottom));
+        CHECK(S.borderPoints[0][0][0].diffuse[0] == static_cast<int>(static_cast<double>(slope) * 10.0 + top));
+        CHECK(S.borderPoints[0][0][0].diffuse[0] < S.borderPoints[0][0][1].diffuse[0]);
+        S.borderPoints[0][0][0].y = keep0;
+        S.borderPoints[0][0][1].y = keep1;
+        cSTETerrainView3D::LightBorderCliffs();
+    }
 
     // ---- texture spans -------------------------------------------------------------------------------------
     auto setKey = [&](int x, int z, int layer, std::uint16_t key, std::uint8_t alpha) {

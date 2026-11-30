@@ -200,8 +200,10 @@ public:
         const struct { cSTEOverlayManager* manager; bool decals, water; } layers[3] = {
             {g_manager, false, false}, {DecalOverlayManager(0), true, false}, {DecalOverlayManager(1), true, true}};
         static const bool pieceShadows = std::getenv("SC4_NOPIECESHADOWS") == nullptr;   // dev: leave the shadow decals out
+        const bool snapshot = native::RenderBool(native::kRenderSnapshot);
         for (const auto& layer : layers) {
           if (!layer.manager) continue;
+          if (snapshot && layer.manager->IsDynamic()) continue;   // Windows DrawOverlays 0x00738a50: dynamic managers draw nothing in a snapshot
           if (layer.decals && !pieceShadows) continue;
           auto& slots = layer.manager->Overlays();
           const int grow = layer.decals ? 1 : 0;

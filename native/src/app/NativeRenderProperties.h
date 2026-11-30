@@ -28,6 +28,7 @@ inline float RenderFloat(std::uint32_t index) {
 
 // bool indices
 constexpr std::uint32_t kRenderUseOverlayCulling = 27;
+constexpr std::uint32_t kRenderSnapshot = 28;   // set by the region view thumbnail for its frames
 // int indices
 constexpr std::uint32_t kRenderShadowDebug = 4, kRenderShadowQuality = 12, kRenderModelLODOffset = 22;
 // float indices

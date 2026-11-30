@@ -13,6 +13,7 @@
 #include <memory>
 #include <vector>
 
+#include "app/NativeRenderProperties.h"
 #include "app/NativeUi.h"
 #include "render/gd/IGZGDriver.h"
 #include "s3d/FSH.h"
@@ -147,6 +148,8 @@ public:
     // The grid switch's preference: SL::spPreferences byte 1, read by Init when the view was not restored from a city file and
     // written back by Shutdown (i386 0x004f74a4 / Shutdown).
     bool PreferenceDisplayGrid() const override { return SL::spPreferences && SL::spPreferences[1] != 0; }
+    // kRenderSnapshot (Windows 0x00756d20 reads it at render properties +0x39c): no water glare in a snapshot frame
+    bool RenderFlag738() const override { return RenderBool(kRenderSnapshot); }
     void StorePreferenceDisplayGrid(bool on) override { if (SL::spPreferences) SL::spPreferences[1] = on ? 1 : 0; }
     std::shared_ptr<sc4::IPixelBuffer> GetBuffer(std::uint32_t instance, int) override {
         std::vector<std::uint8_t> bytes;
@@ -277,6 +280,7 @@ public:
     int Zoom() const override { return vu_.Zoom(); }
     int Rotation() const override { return vu_.Rotation(); }
     int Pass() const override { return pass_; }
+    bool GridSuppressed() const override { return RenderBool(kRenderSnapshot); }   // Windows DrawGrid 0x00757650: no grid in a snapshot
     const sc4::TerrainFrustumPlanes& DrawFrustum() const override { return draw_; }
     const sc4::TerrainFrustumPlanes& ViewFrustum() const override { return view_; }
     void GetVisibleEdges(int& a, int& b) const override { vu_.GetVisibleEdges(a, b); }

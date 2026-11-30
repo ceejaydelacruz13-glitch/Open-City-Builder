@@ -772,6 +772,11 @@ void cSC4EffectsManager::GetStatsString(cRZString& out) {
 // slot lists, and a system started during this frame first advances on the next one. Then the decals, the screen
 // flash / lighting tint, the recycling of finished effects, and the tick time restarts.
 bool cSC4EffectsManager::Update(SC4DrawContext* context) {
+    // Windows 0x00593120: nothing advances or draws while the draw context's render property kRenderSnapshot (28) is set,
+    // which the region view thumbnail sets for its frames (Windows 0x005ddec0): the saved thumbnail has no smoke, clouds,
+    // decals or flashes, and the elapsed time carries over to the next frame.
+    constexpr std::uint32_t kRenderSnapshot = 28;
+    if (context && context->RenderBool(kRenderSnapshot)) return true;
     const float elapsed = elapsedSeconds_;
     IParticlesDrawContext* draw = host_ ? host_->ParticlesDrawContext(context) : nullptr;
     particlesDrawn_ = 0;

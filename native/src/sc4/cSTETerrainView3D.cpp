@@ -842,14 +842,18 @@ void cSTETerrainView3D::LightBorderCliffs() {                                   
         // luminance rounded with the 1.5 * 2^15 trick, then n - (n >> 8) and masked to a byte
         const float lumf = h->ColorToLuminance(rgba[0], rgba[1], rgba[2]);
         const std::uint32_t rounded = static_cast<std::uint32_t>(static_cast<std::int32_t>(std::nearbyint(lumf * 256.0f)));   // (int)(x + 49152.0) bit trick
-        const float base = static_cast<float>((rounded - (rounded >> 8)) & 0xff) * s.cityEdgeBrightnessKludgeFactor;
-        const float top = std::min(base, 254.0f);
-        const float bottom = std::min(top + top, 254.0f);
+        // Windows 0x007558b0 (x87, read from the asm): top = min(byte * kludge, 254), bottom = min(2 * top, 254); a point under
+        // height 70 ramps from top at 0 by (bottom - top) * 0.0142857 per meter, a point at 70 or above takes bottom. (The port had
+        // the two cases swapped: above 70 the ramp passed 254 and wrapped in the byte, the dark bands on the city-edge walls.)
+        const double base = static_cast<double>((rounded - (rounded >> 8)) & 0xff) * static_cast<double>(s.cityEdgeBrightnessKludgeFactor);
+        const double top = std::min(base, 254.0);
+        const double bottom = std::min(top + top, 254.0);
+        const float slope = static_cast<float>((bottom - top) * static_cast<double>(0.0142857144f));   // FSTP float
         for (std::uint32_t i = 0; i < n; ++i) {
             for (int layer = 0; layer < 3; ++layer) {
                 TerrainBorderPoint& p = s.borderPoints[side][layer][i];
                 const float yv = p.y;
-                const float shade = yv < 70.0f ? bottom : ((bottom - top) / 70.0f) * yv + top;   // below 70: fVar16; above: ramp
+                const double shade = yv < 70.0f ? static_cast<double>(slope) * static_cast<double>(yv) + top : bottom;
                 const std::uint8_t c = static_cast<std::uint8_t>(static_cast<int>(shade));
                 p.diffuse[0] = p.diffuse[1] = p.diffuse[2] = c;
             }

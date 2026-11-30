@@ -32,6 +32,7 @@
 #include "sc4/DBSegment.h"
 #include "sc4/QuadGrid.h"
 #include "sc4/RenderProperties.h"
+#include "sc4/ServiceLocator.h"
 #include "sc4/SimStreamOps.h"
 
 namespace sc4 {
@@ -104,7 +105,12 @@ public:
     bool StaticViewRedrawOnViewportChange() const override { return true; }   // +0xb8
     bool DrawDynamicViewEnabled() const override { return true; }        // +0x78
     bool ViewCleanupEnabled() const override { return false; }           // +0x938 kUseViewCleanup (bool 36, default 0)
-    bool ClearViewportPreservesLighting() const override { return false; }   // +0x738
+    // +0x738 kRenderSnapshot (bool 28), read live (Windows 0x007c3f80): the region view thumbnail sets it, and the background
+    // picture is then laid with lighting off
+    bool ClearViewportPreservesLighting() const override {
+        auto* properties = dynamic_cast<cSC4RenderProperties*>(SL::spRenderProperties);
+        return properties && properties->NumBoolProperties() > 28 && properties->BoolValue(28);
+    }
     bool TranslatedUpdateRebuildsDrawFrustum() const override { return false; }  // +0x438 kShowUpdateRegions (bool 16, default 0)
     bool ScreenShakeEnabled() const override { return true; }            // +0x5b8
     int ScreenShakeOffsetX() const override { return 0; }                // +0x30 block, +0x80
