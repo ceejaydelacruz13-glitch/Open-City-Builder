@@ -181,6 +181,12 @@ int main() {
     ctx.log.clear();
     bar->GZPaint();
     CHECK(ctx.log[0] == "blt 0,60,20,80>0,0,20,20");                         // pressed: state 3
+    // dragged off the arrow while still pressed: drawn normal again (Windows 0x009d86d9)
+    bar->GZOnMouseMove(150, 5, 0);
+    ctx.log.clear();
+    bar->GZPaint();
+    CHECK(bar->PressedPart() == 1 && ctx.log[0] == "blt 0,20,20,40>0,0,20,20");
+    bar->GZOnMouseMove(5, 5, 0);
     bar->GZOnMouseUpL(5, 5, 0);
     bar->SetFlag(kWinEnabled, false);
     ctx.log.clear();

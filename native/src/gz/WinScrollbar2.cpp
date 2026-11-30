@@ -343,7 +343,9 @@ void cGZWinScrollbar2::PaintSkinned() {
     auto state = [&](int part) { return enabled ? (pressed_ == part ? 3 : (hovered_ == part ? 2 : 1)) : 0; };
     if (arrows_) {
         const int cell = static_cast<int>(horizontal ? arrows_->Height() : arrows_->Width()) >> 2;
-        const int first = state(1) * cell, last = state(4) * cell;
+        // Windows 0x009d86d9: an arrow shows pressed only while the cursor is still over it (the thumb keeps `state`)
+        auto arrowState = [&](int part) { return enabled ? (hovered_ == part ? (pressed_ == part ? 3 : 2) : 1) : 0; };
+        const int first = arrowState(1) * cell, last = arrowState(4) * cell;
         ctx->Blt(arrows_, rect(0, first, arrow, first + cell), rect(0, 0, arrow, cell));
         ctx->Blt(arrows_, rect(arrow, last, arrow * 2, last + cell), rect(extent - arrow, 0, extent, cell));
     }
