@@ -1187,6 +1187,23 @@ int main() {
         CHECK(maker->DeferredOperations()[0].arg1 == 0);
         CHECK(maker->DeferredOperations()[0].arg2 == 2);
         maker->EnableDeferredOccupantOperations(false);
+        // coalescing (Windows 0x00494b30): a "destroyed" record blanks every earlier record of its occupant back to the
+        // "created" one, which cancels both; a "changed" record goes when an EARLIER "inserted" one exists
+        {
+            using Op = sc4::DeferredOccupantOperation;
+            maker->PushDeferredForTest(occupant, Op::kCreated);
+            maker->PushDeferredForTest(occupant, Op::kShown);
+            maker->PushDeferredForTest(occupant, Op::kDestroyed);
+            maker->CoalesceDeferredOccupantOperations();
+            const auto& q = maker->DeferredOperations();
+            CHECK(q.size() == 3 && q[0].operation == 0 && q[1].operation == 0 && q[2].operation == 0);
+            maker->ClearDeferredForTest();
+            maker->PushDeferredForTest(occupant, Op::kInserted);
+            maker->PushDeferredForTest(occupant, Op::kChanged);
+            maker->CoalesceDeferredOccupantOperations();
+            CHECK(q.size() == 2 && q[0].operation == Op::kInserted && q[1].operation == 0);
+            maker->ClearDeferredForTest();
+        }
         // the city messages
         message.type = sc4::kMessageCityLoaded;
         CHECK(maker->DoMessage(&message));
@@ -1325,10 +1342,10 @@ int main() {
             const int noChanges = host.rendererChanges;
             maker->DoOccupantHilighted(occupant, 2, 2);
             CHECK(host.rendererChanges == noChanges);
-            // moving the occupant rewrites the translation only for props / flora
+            // moving the occupant rewrites the translation for props, flora and buildings (Windows 0x004937d0)
             model->transform.translation[0] = -1;
-            maker->DoOccupantMoved(occupant, false, sc4::kModelOccupantTypeBuilding);
-            CHECK(model->transform.translation[0] == -1);   // building: untouched
+            maker->DoOccupantMoved(occupant, false, 0x12345678u);
+            CHECK(model->transform.translation[0] == -1);   // another type: untouched
             occupant->type = sc4::kModelOccupantTypeProp;
             const int updatesBefore = host.rendererUpdates;
             maker->DoOccupantMoved(occupant, false, sc4::kModelOccupantTypeProp);

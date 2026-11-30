@@ -587,28 +587,27 @@ void cSC4ModelMaker::EnableDeferredOccupantOperations(bool enable) {
     if (previous > 0 && deferredDepth_ < 1 && !deferred_.empty()) CommitDeferredOccupantOperations();
 }
 
-void cSC4ModelMaker::CommitDeferredOccupantOperations() {
-    if (deferred_.empty()) return;
-    // Pass 1: a "destroyed" record cancels an earlier "created" record for the same occupant (and vice versa); the
-    // cancelled pair is dropped from both slots.
+void cSC4ModelMaker::CoalesceDeferredOccupantOperations() {
+    // Pass 1 (Windows 0x00494b30): a "destroyed" record blanks every earlier record of the same occupant, back to and
+    // including a "created" one, which also cancels the "destroyed" record itself.
     for (std::size_t i = deferred_.size(); i-- > 0;) {
         if (deferred_[i].operation != DeferredOccupantOperation::kDestroyed) continue;
         for (std::size_t j = i; j-- > 0;) {
-            if (deferred_[j].occupant != deferred_[i].occupant) continue;
+            if (deferred_[j].occupant != deferred_[i].occupant || !deferred_[j].occupant) continue;
             const std::uint8_t earlier = deferred_[j].operation;
             DeferredOccupantOperation blank;
             std::swap(deferred_[j], blank);
             if (earlier == DeferredOccupantOperation::kCreated) {
                 DeferredOccupantOperation blankLater;
                 std::swap(deferred_[i], blankLater);
+                break;
             }
-            break;
         }
     }
-    // Pass 2: a "changed" record is dropped when a later "inserted" record for the same occupant exists.
+    // Pass 2: a "changed" record is dropped when an earlier "inserted" record for the same occupant exists.
     for (std::size_t i = deferred_.size(); i-- > 0;) {
         if (deferred_[i].operation != DeferredOccupantOperation::kChanged) continue;
-        for (std::size_t j = i; ++j < deferred_.size();) {
+        for (std::size_t j = i; j-- > 0;) {
             if (deferred_[j].occupant == deferred_[i].occupant &&
                 deferred_[j].operation == DeferredOccupantOperation::kInserted) {
                 DeferredOccupantOperation blank;
@@ -617,6 +616,11 @@ void cSC4ModelMaker::CommitDeferredOccupantOperations() {
             }
         }
     }
+}
+
+void cSC4ModelMaker::CommitDeferredOccupantOperations() {
+    if (deferred_.empty()) return;
+    CoalesceDeferredOccupantOperations();
     for (const DeferredOccupantOperation& record : deferred_) {
         if (!record.occupant || record.operation == 0) continue;
         const bool visible = (record.occupant->GetFlags() & kOccupantFlagVisible) != 0;
@@ -688,7 +692,8 @@ void cSC4ModelMaker::DoOccupantChanged(cISC4Occupant* occupant, bool flag, std::
 
 void cSC4ModelMaker::DoOccupantMoved(cISC4Occupant* occupant, bool flag, std::uint32_t type) {
     if (!occupant) return;
-    if (type != kModelOccupantTypeFlora && type != kModelOccupantTypeProp) return;
+    // Windows 0x004937d0: flora, props and buildings (the Mac build left buildings out)
+    if (type != kModelOccupantTypeFlora && type != kModelOccupantTypeProp && type != kModelOccupantTypeBuilding) return;
     if (deferredDepth_ > 0) {
         PushDeferred(occupant, DeferredOccupantOperation::kMoved);
         return;
