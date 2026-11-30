@@ -602,6 +602,7 @@ public:
     const FerryTerminal* FerryTerminalByDeparture(int x, int z) const;
     const FerryTerminal* FerryTerminalByArrival(int x, int z) const;
     std::uint32_t FerryRiderTotal() const { return ferryRiderTotal_; }
+    void SetFerryRiderTotal(std::uint32_t riders) { ferryRiderTotal_ = riders; }   // inspection for the tests
     cSC4WaterPathFinder* WaterPathFinder() const { return waterPathFinder_; }
     void DoLotActivated(ITrafficLot* lot);                         // 0x00723AF0
     void DoLotDeactivated(ITrafficLot* lot);                       // 0x0071E2F0

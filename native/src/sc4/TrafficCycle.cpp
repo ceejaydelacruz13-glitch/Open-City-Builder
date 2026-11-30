@@ -1996,7 +1996,7 @@ void cSC4TrafficSimulator::DoMonthlySimulation() {
     host_->RecordHistory(0xea5ba01d, std::uint32_t(std::int64_t(statsPublished_[0].average * 100.0f)));
     host_->RecordHistory(0x8a5d4116, std::uint32_t(std::int64_t(avgCarCommute_ * 25.0f)));
     for (std::uint32_t i = 0; i < 9; ++i) host_->RecordHistory(0xabb8faac + i, typeCountsPublished_[i]);
-    host_->RecordHistory(0xec0bdbf8, 0);
+    host_->RecordHistory(0xec0bdbf8, ferryRiderTotal_);   // Windows 0x00718ac0: +0x43c, the ferry riders of the last pass
 }
 
 // ---- routes (§4.3, §4.5) --------------------------------------------------------------------------------------------------

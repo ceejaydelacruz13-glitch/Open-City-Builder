@@ -109,6 +109,8 @@ const FakePathFinder::Call* FindCall(const FakePathFinder& pf, const char* name)
 }
 
 struct Host : ITrafficHost {
+    std::map<std::uint32_t, std::uint32_t> history;
+    void RecordHistory(std::uint32_t id, std::uint32_t value) override { history[id] = value; }
     int cellsX = 0, cellsZ = 0;
     void CityCellCount(int& x, int& z) override { x = cellsX; z = cellsZ; }
     std::uint32_t simDate = 0;
@@ -1283,6 +1285,11 @@ int main() {
         unlink(path.c_str());
         unlink(again.c_str());
         sc4::SetSerializableFactory(nullptr);
+        // DoMonthlySimulation (Windows 0x00718ac0) records the ferry riders of the last pass under 0xec0bdbf8
+        back.SetFerryRiderTotal(37);
+        host.history.clear();
+        back.DoMonthlySimulation();
+        CHECK(host.history.count(0xec0bdbf8) == 1 && host.history[0xec0bdbf8] == 37);
         fresh.Shutdown();
         back.Shutdown();
         host.cellsX = host.cellsZ = 0;
