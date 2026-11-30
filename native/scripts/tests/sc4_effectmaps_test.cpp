@@ -54,6 +54,18 @@ int main() {
     maps->MapLerpedNormal(1, 20.0f, 20.0f, n);
     CHECK(n[1] > 0.9f && n[1] <= 1.0f);
     CHECK(maps->MapLerpedHeight(1, 16.0f, 16.0f) == maps->MapVertexHeight(1, 1, 1));
+    // between vertices (Windows 0x00585b00): the z-neighbours blend by the x fraction, then by the z fraction
+    maps->AddRectToMap(1, {2, 2, 2, 2}, 40.0f, 0);   // a bump on one corner: the surface is not planar
+    {
+        const float h00 = maps->MapVertexHeight(1, 1, 1), h01 = maps->MapVertexHeight(1, 1, 2);
+        const float h10 = maps->MapVertexHeight(1, 2, 1), h11 = maps->MapVertexHeight(1, 2, 2);
+        const float tx = 0.25f, tz = 0.75f;   // x 20, z 28 at 16 units a cell
+        const float low = h00 + (h01 - h00) * tx, high = h10 + (h11 - h10) * tx;
+        const float expected = low + (high - low) * tz;
+        const float lowOld = h00 + (h01 - h00) * tz, highOld = h10 + (h11 - h10) * tz;
+        CHECK(lowOld + (highOld - lowOld) * tx != expected);   // the check can tell the two blends apart
+        CHECK(maps->MapLerpedHeight(1, 20.0f, 28.0f) == expected);
+    }
     maps->Release();
     std::printf(failures ? "FAILED\n" : "OK\n");
     return failures != 0;

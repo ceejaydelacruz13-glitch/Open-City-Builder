@@ -81,16 +81,17 @@ float cSC4EffectMaps::MapVertexHeight(unsigned, unsigned x, unsigned z) const {
     return height <= offset ? offset : height;
 }
 
-// Bilinear interpolation of the four surrounding vertices.
+// The four surrounding vertices blended as the original does (Windows 0x00585b00): the pairs that differ in z are
+// blended by the x fraction, then the two results by the z fraction.
 float cSC4EffectMaps::MapLerpedHeight(unsigned map, float x, float z) const {
     const float fx = x * inverseCellSize_, fz = z * inverseCellSize_;
     const std::int32_t ix = FloorTrick(fx), iz = FloorTrick(fz);
     const float tx = fx - static_cast<float>(ix), tz = fz - static_cast<float>(iz);
     const float h00 = MapVertexHeight(map, ix, iz), h01 = MapVertexHeight(map, ix, iz + 1);
     const float h10 = MapVertexHeight(map, ix + 1, iz), h11 = MapVertexHeight(map, ix + 1, iz + 1);
-    const float low = h00 + (h01 - h00) * tz;
-    const float high = h10 + (h11 - h10) * tz;
-    return low + (high - low) * tx;
+    const float low = h00 + (h01 - h00) * tx;
+    const float high = h10 + (h11 - h10) * tx;
+    return low + (high - low) * tz;
 }
 
 // Surface normal from the bilinear slopes of the four surrounding vertices. (The original blends twelve samples
