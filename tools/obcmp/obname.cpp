@@ -8,6 +8,7 @@
 //      destructor two slots (complete, deleting) where ours has one, puts overrides of a secondary base's functions
 //      into the primary table, and declares overloads in source order where ours groups them in reverse. The `ret N`
 //      of each of our slots must agree with the argument list of the name it gets.
+//   0. (first) classes by keys their methods own on both sides: a unique class ID from GetGZCLSID, or 2+ functions;
 //   5. a paired class's one constructor and one destructor, by name (classes.tsv lists ours by class).
 // Stages 3-5 add pairs, so 2-5 run again until nothing changes.
 //
@@ -25,7 +26,7 @@
 //   classes.tsv    primary-vtable  class  votes  runner-up-votes  slots  named-slots
 //   vtables.tsv    vtable  mac-class  part  votes                 (every paired vtable, secondary ones too)
 // --truth-*: functions/classes whose names are known some other way; the precision of each stage against them is
-// printed (a pairing nothing checks is a guess). OBNAME_OWNSTATS=1 prints, per paired table, how many aligned slots differ in
+// printed (a pairing nothing checks is a guess). OBNAME_NOKEYS=1 skips stage 0 (its control). OBNAME_OWNSTATS=1 prints, per paired table, how many aligned slots differ in
 // ownership (own vs inherited); OBNAME_DEBUG=<our vtable> traces the choice of its reference table. --holdout N undoes every Nth stage-1 pair and scores what the
 // later stages make of those functions (a control of stages 2, 2b and 4).
 #include <algorithm>
@@ -711,6 +712,66 @@ int pairVtables() {
     return int(vtPairs.size() - before);
 }
 
+// Stage 0, before the votes: classes by the IDs and strings their methods own. A key (string, 32-bit ID, returned
+// ID) found in one function on each side ties our function to the reference one; when ours fills an own slot of a
+// class and the reference one is a method of class X, that is evidence for the class being X. A class pairs when
+// its GetGZCLSID returns an ID unique to X's (the class ID names the class), or when 2+ different functions say X
+// and no other class has that support. Siblings with the same slots (the vehicles) are told apart this way where the
+// slot votes swap them. Float-like IDs (low 16 bits zero) do not count.
+int seedByKeys() {
+    std::map<int, std::vector<int>> wk, mk;
+    for (size_t w = 0; w < W.feats.size(); ++w) for (int f : W.feats[w]) wk[f].push_back(int(w));
+    for (size_t m = 0; m < M.feats.size(); ++m) for (int f : M.feats[m]) mk[f].push_back(int(m));
+    std::map<uint32_t, std::set<uint32_t>> fnVts;
+    for (auto& [vt, slots] : wVt) for (const WSlot& sl : slots) if (sl.kind == "own") fnVts[sl.target].insert(vt);
+    std::map<uint32_t, uint32_t> primOf;
+    for (uint32_t pv : wPrimary) primOf[pv] = pv;
+    for (auto& [pv, secs] : wLayout) for (uint32_t sv : secs) primOf[sv] = pv;
+    std::map<std::pair<uint32_t, std::string>, std::set<int>> ev;
+    std::set<std::pair<uint32_t, std::string>> clsid;
+    for (auto& [f, ws] : wk) {
+        if (ws.size() != 1) continue;
+        auto it = mk.find(f);
+        if (it == mk.end() || it->second.size() != 1) continue;
+        const std::string& key = featKey[size_t(f)];
+        if (key[0] == 'k' && key.size() >= 4 && key.compare(key.size() - 4, 4, "0000") == 0) continue;
+        const std::string& n = M.name[size_t(it->second[0])];
+        if (n.find("thunk") != std::string::npos) continue;
+        std::string head = n.substr(0, n.find('('));
+        size_t sep = head.rfind("::");
+        if (sep == std::string::npos) continue;
+        std::string cls = head.substr(0, sep);
+        bool isClsid = (key[0] == 'k' || key[0] == 'r') && n.size() > 20 &&
+                       n.compare(n.size() - 20, 20, "::GetGZCLSID() const") == 0;
+        for (uint32_t vt : fnVts[W.addr[size_t(ws[0])]]) {
+            auto pp = primOf.find(vt);
+            if (pp == primOf.end()) continue;
+            ev[{pp->second, cls}].insert(ws[0]);
+            if (isClsid) clsid.insert({pp->second, cls});
+        }
+    }
+    std::map<std::string, uint32_t> macOf;
+    std::map<std::string, int> macCount;
+    for (auto& [a, mv] : mVt) { macOf[mv.cls] = a; ++macCount[mv.cls]; }
+    std::map<uint32_t, std::set<std::string>> byClsid, byTwo;
+    std::map<std::string, int> twoAt;
+    for (auto& [k, fs] : ev) if (fs.size() >= 2) { byTwo[k.first].insert(k.second); ++twoAt[k.second]; }
+    for (auto& k : clsid) byClsid[k.first].insert(k.second);
+    int n = 0;
+    for (uint32_t pv : wPrimary) {
+        std::string cls;
+        if (byClsid[pv].size() == 1) cls = *byClsid[pv].begin();
+        else if (byClsid[pv].empty() && byTwo[pv].size() == 1 && twoAt[*byTwo[pv].begin()] == 1) cls = *byTwo[pv].begin();
+        if (cls.empty() || macCount[cls] != 1 || vtPairs.count(pv) || !wVt.count(pv)) continue;
+        uint32_t mac = macOf[cls];
+        int part = firstPart(mac);
+        if (macUsed.count({mac, part})) continue;
+        addPair(pv, mac, part, 0, 0, 'i');
+        ++n;
+    }
+    return n;
+}
+
 // Stage 5: a paired class's constructor and destructor. Ours lists them by class (classes.tsv); when a class has one
 // of each kind and the reference build one signature of it (its complete and base-object copies share the name), the
 // two pair, and the call graph goes on from there.
@@ -796,6 +857,11 @@ int nameSlots() {
             uint32_t fn = w.kind == "thunk" ? w.method : w.target;
             int wi = W.find(fn), mi = M.find(best[size_t(j)].target);
             bool anchored = wi >= 0 && mi >= 0 && W.partner[wi] == mi;
+            // a slot whose two functions differ in size more than 8x is misaligned (or folded): no name from it
+            if (!anchored && wi >= 0 && mi >= 0 && w.kind != "deleting-dtor") {
+                int a = W.ninst[size_t(wi)], b = M.ninst[size_t(mi)];
+                if (std::min(a, b) > 0 && std::max(a, b) > 80 && 8 * std::min(a, b) < std::max(a, b)) continue;
+            }
             int b = argBytes(best[j].name);
             bool popsOk = w.kind == "deleting-dtor" || (w.pops >= 0 && b >= 0 && b == w.pops);
             char how = (anchored || popsOk) ? 'S' : 's';
@@ -976,6 +1042,8 @@ int main(int argc, char** argv) {
         }
         std::fprintf(stderr, "seeded %d vtables\n", n);
     }
+    if (!std::getenv("OBNAME_NOKEYS"))  // the control: the run without stage 0
+        std::fprintf(stderr, "stage 0 keys: %d classes paired by the IDs and strings of their methods\n", seedByKeys());
     for (int round = 1; round <= 12; ++round) {
         int g = stageGraph();
         int b = stageBSim();
@@ -996,7 +1064,13 @@ int main(int argc, char** argv) {
         int none = 0;
         for (auto [w, m] : heldOut) {
             if (W.partner[size_t(w)] < 0) { ++none; continue; }
-            (W.partner[size_t(w)] == m ? r[W.how[size_t(w)]].first : r[W.how[size_t(w)]].second)++;
+            // a thunk and its body are one function: the name decides
+            auto bare = [](std::string x) { auto t = x.find("thunk to "); return t == std::string::npos ? x : x.substr(t + 9); };
+            bool same = W.partner[size_t(w)] == m || bare(M.name[size_t(W.partner[size_t(w)])]) == bare(M.name[size_t(m)]);
+            (same ? r[W.how[size_t(w)]].first : r[W.how[size_t(w)]].second)++;
+            if (!same && std::getenv("OBNAME_HOLDOUT_WRONG"))
+                std::fprintf(stderr, "  held-out wrong %x (%c): %s, was %s\n", W.addr[size_t(w)], W.how[size_t(w)],
+                             M.name[size_t(W.partner[size_t(w)])].c_str(), M.name[size_t(m)].c_str());
         }
         std::fprintf(stderr, "held out: %d not paired again;", none);
         for (auto [h, rw] : r) std::fprintf(stderr, " %c %d right %d wrong;", h ? h : '?', rw.first, rw.second);
