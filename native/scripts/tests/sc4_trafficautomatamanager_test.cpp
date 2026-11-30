@@ -984,6 +984,7 @@ int main() {
         auto* manager = new cSC4TrafficAutomataManager(&host);
         manager->AddRef();
         CHECK(manager->Init());
+        manager->SetMaxCount(100);   // room for the creates below (over the maximum, a create is refused: 0x00510701)
         manager->SetDefaultTypes(1, 1);
         manager->SetDefaultGroup(0x4002);
         auto* automaton = new FakeTrafficAutomaton();
