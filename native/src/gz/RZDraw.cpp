@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "rz/SpanList.h"
+
 namespace {
 std::uint32_t Clamp8(int v) { return static_cast<std::uint32_t>(std::clamp(v, 0, 255)); }
 }  // namespace
@@ -342,4 +344,52 @@ void RZDrawRaisedRect(gz::cIGZDrawContext* context, const cRZRect& rect, std::ui
 void RZDrawRaisedRect(gz::cIGZDrawContext* context, const cRZRect& rect, std::uint32_t rgb, bool raised, bool) {
     RZDrawRaisedRect(context, rect, static_cast<std::uint8_t>(rgb >> 16), static_cast<std::uint8_t>(rgb >> 8),
                      static_cast<std::uint8_t>(rgb), raised, false);
+}
+
+bool RZDrawDrawCircle(cIGZBuffer* buffer, int left, int top, int right, int bottom, std::uint32_t color, std::uint32_t width) {
+    (void)bottom;
+    const int centreX = (left + right) / 2;
+    const int radiusEdge = (top - left) + right;   // the bottom the circle implies
+    int radius = (right - left) / 2;
+    const int centreY = radius + top;
+    const int w = static_cast<int>(buffer->Width());
+    const int h = static_cast<int>(buffer->Height());
+    if (static_cast<std::uint32_t>(right - left) >> 1 <= width) {
+        FillEllipse(buffer, left, top, right, radiusEdge, color);
+        return true;
+    }
+    auto outside = [](int v) { return v > 0x1000 || v < -0x1000; };
+    if (width == 0 || outside(left) || outside(top) || outside(right) || outside(radiusEdge) || right < left) return false;
+    if (width != 1) return false;
+    auto plot = [&](int x, int y) {
+        if (x >= 0 && x < w && y >= 0 && y < h) buffer->SetPixel(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), color);
+    };
+    plot(centreX + radius, centreY);
+    plot(centreX - radius, centreY);
+    plot(centreX, centreY - radius);
+    plot(centreX, centreY + radius);
+    int decision = 1 - radius, stepEast = 3, stepSouthEast = 5 - 2 * radius, x = 0;
+    if (radius > 0) {
+        do {
+            ++x;
+            if (decision < 0) {
+                decision += stepEast;
+                stepSouthEast += 2;
+            } else {
+                decision += stepSouthEast;
+                stepSouthEast += 4;
+                --radius;
+            }
+            stepEast += 2;
+            plot(centreX - x, centreY - radius);
+            plot(centreX + x, centreY - radius);
+            plot(centreX + radius, centreY - x);
+            plot(centreX + radius, centreY + x);
+            plot(centreX + x, centreY + radius);
+            plot(centreX - x, centreY + radius);
+            plot(centreX - radius, centreY + x);
+            plot(centreX - radius, centreY - x);
+        } while (x < radius);
+    }
+    return true;
 }

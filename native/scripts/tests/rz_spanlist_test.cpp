@@ -79,6 +79,21 @@ int main() {
         list.SetPolygonSimple(line, 2);
         CHECK(list.Empty());   // a new call clears the previous result
     }
+    // SetEllipse (Windows 0x009322d0): rows ceil(top - 0.5) .. ceil(bottom - 0.5), each ceil(cx - w) .. ceil(cx + w).
+    {
+        cRZSpanList list;
+        list.SetEllipse(0, 0, 4, 4);   // worked by hand: w = sqrt(4 - dy^2), cx = 1.5
+        const auto& s = list.Spans();
+        CHECK(s.size() == 4);          // row 4 lies outside the ellipse (w^2 < 0)
+        if (s.size() == 4) {
+            CHECK(s[0].y == 0 && s[0].x0 == 1 && s[0].x1 == 3);
+            CHECK(s[1].y == 1 && s[1].x0 == 0 && s[1].x1 == 4);
+            CHECK(s[2].y == 2 && s[2].x0 == 0 && s[2].x1 == 4);
+            CHECK(s[3].y == 3 && s[3].x0 == 1 && s[3].x1 == 3);
+        }
+        list.SetEllipse(0, 3, 4, 1);   // bottom above top: no rows
+        CHECK(list.Empty());
+    }
     if (failures == 0) std::printf("rz_spanlist OK\n");
     return failures == 0 ? 0 : 1;
 }

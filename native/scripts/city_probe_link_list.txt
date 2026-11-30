@@ -161,6 +161,7 @@ src/sc4/Simulator.cpp
 src/sc4/SCPropertyHelp.cpp
 src/sc4/cSTETerrain.cpp
 src/gz/RZDraw.cpp
+src/rz/SpanList.cpp
 src/gz/Graph.cpp
 src/gz/BarGraph.cpp
 src/gz/LineGraph.cpp

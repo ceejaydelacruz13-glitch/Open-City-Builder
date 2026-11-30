@@ -6,6 +6,7 @@
 
 #include "fake_filebrowser_buffers.h"
 #include "fake_winmgr.h"
+#include "gz/Buffer.h"
 #include "gz/WinFileBrowser.h"
 
 static int failures = 0;
@@ -333,6 +334,36 @@ int main() {
     fb->EndDialog(5);
     CHECK(mgr.dialogs.size() == 1 && mgr.dialogs[0].code == 0xf && mgr.dialogs[0].window == static_cast<cGZWin*>(fb) && mgr.dialogs[0].result == 5);
 
+    // CreateDefaultIcon (Windows 0x0099ef11): the fallback when the icon sheet is missing, on an 18 x 17 icon.
+    {
+        FakeWinGraphics graphics;   // the browser's colours come from the window graphics
+        SetWinGraphics(&graphics);
+        auto icon = [&](int which) {
+            auto* b = new cGZBuffer();
+            b->AddRef();
+            b->Init(0x12, 0x11, cGZBufferColorType{kBufferColorARGB8888, 32});   // the fake graphics makes 32-bit colours
+            const cRZRect area{0, 0, 0x12, 0x11};
+            CHECK(fb->CreateDefaultIcon(which, b, &area));
+            return b;
+        };
+        cGZBuffer* folder = icon(0);
+        std::uint32_t key = 0;
+        CHECK(folder->GetTransparentColor(key) && folder->GetPixel(0, 0) == key);   // the area is transparent magenta
+        CHECK(folder->GetPixel(1, 4) == folder->GetPixel(15, 13));                  // black outline
+        CHECK(folder->GetPixel(3, 3) == folder->GetPixel(2, 6));                    // the yellow tab line = the yellow body
+        CHECK(folder->GetPixel(1, 4) != folder->GetPixel(2, 6) && folder->GetPixel(2, 6) != key);
+        CHECK(folder->GetPixel(17, 16) == key);                                     // outside the drawing
+        cGZBuffer* disc = icon(5);
+        CHECK(disc->GetPixel(10, 7) == key);                                        // the hole
+        CHECK(disc->GetPixel(16, 7) == disc->GetPixel(9, 7) && disc->GetPixel(10, 1) == disc->GetPixel(9, 7));   // black ring
+        CHECK(disc->GetPixel(12, 7) != key && disc->GetPixel(12, 7) != disc->GetPixel(9, 7));   // the gray disc
+        cGZBuffer* none = icon(7);                                                  // not an icon: area only
+        bool allKey = true;
+        for (std::uint32_t y = 0; y < 0x11; ++y) for (std::uint32_t x = 0; x < 0x12; ++x) allKey = allKey && none->GetPixel(x, y) == key;
+        CHECK(allKey);
+        folder->Release(); disc->Release(); none->Release();
+        SetWinGraphics(nullptr);
+    }
     fs::remove_all(root);
     fb->Release();
     if (failures) { std::printf("gz_winfilebrowser FAILED (%d)\n", failures); return 1; }

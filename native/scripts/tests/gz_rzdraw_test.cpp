@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "gz/RZDraw.h"
+#include "rz/SpanList.h"
 
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
@@ -157,6 +158,38 @@ int main() {
     CHECK(ctx.ops.front() == "push" && ctx.ops.back() == "pop" && ctx.ops[1] == "color ffffffff");
     CHECK(ctx.ops[2] == "blt (0,0,2,2)>(1,1,3,3)" && ctx.ops[3] == "tile (2,0,4,2)>(3,1,9,3)" &&
           ctx.ops[4] == "blt (4,0,6,2)>(9,1,11,3)");
+
+    // RZDrawDrawCircle (Windows 0x008d6cf0), width 1: the midpoint outline of radius 6 around 10,7, worked by hand:
+    // offsets (6,0) (1,6) (2,6) (3,5) (4,4) and their mirrors = 32 pixels.
+    {
+        cGZBuffer* c = Make(20, 16);
+        const std::uint32_t ink = 0x123456;
+        c->Lock(static_cast<cIGZBuffer::eLockFlags>(0x8200));
+        CHECK(RZDrawDrawCircle(c, 4, 1, 16, 13, ink, 1));
+        c->Unlock(static_cast<cIGZBuffer::eLockFlags>(0x8200));
+        auto on = [&](int x, int y) { return (c->GetPixel(x, y) & 0xffffff) == ink; };
+        int count = 0;
+        for (int y = 0; y < 16; ++y) for (int x = 0; x < 20; ++x) count += on(x, y);
+        CHECK(count == 32);
+        CHECK(on(16, 7) && on(4, 7) && on(10, 1) && on(10, 13));
+        CHECK(on(11, 1) && on(12, 1) && on(13, 2) && on(14, 3) && on(15, 4) && on(14, 11) && on(8, 13) && on(4, 6));
+        CHECK(!on(10, 7) && !on(15, 12) && !on(16, 4));
+        CHECK(!RZDrawDrawCircle(c, 4, 1, 16, 13, ink, 0));        // width 0
+        CHECK(!RZDrawDrawCircle(c, 4, 1, 0x2000, 13, ink, 1));    // beyond 0x1000
+        // a width reaching the radius fills: 0,0 .. 2,2 is SetEllipse(0, 0, 3, 3) = a 3 x 3 block
+        cGZBuffer* f = Make(6, 6);
+        CHECK(RZDrawDrawCircle(f, 0, 0, 2, 99, ink, 1));          // the bottom argument is not read
+        int filled = 0;
+        for (int y = 0; y < 6; ++y) for (int x = 0; x < 6; ++x) filled += (f->GetPixel(x, y) & 0xffffff) == ink;
+        CHECK(filled == 9 && (f->GetPixel(2, 2) & 0xffffff) == ink && (f->GetPixel(3, 0) & 0xffffff) != ink);
+        // FillEllipse clips to the buffer
+        cGZBuffer* g = Make(4, 4);
+        FillEllipse(g, -3, -3, 6, 6, ink);
+        int clipped = 0;
+        for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) clipped += (g->GetPixel(x, y) & 0xffffff) == ink;
+        CHECK(clipped == 16);
+        c->Release(); f->Release(); g->Release();
+    }
 
     source->Release(); dest->Release(); t->Release(); st->Release();
     std::printf(failures ? "FAILED\n" : "OK\n");

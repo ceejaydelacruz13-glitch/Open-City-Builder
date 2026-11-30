@@ -8,8 +8,8 @@
 // protocol (0x7abe7203/4/5), FitStringIntoWidth, the reference counting and QueryInterface.
 // The controls (gz/WinFileBrowserControls.cpp, from the Mac i386 build): Init, Shutdown, AddControls, LoadDefaultIcon,
 // CreateDefaultButtonBuffer, CreateComboDownArrowBuffer, EnableChildControl, GetChildControl, GZPaint, Refresh, DoMessage,
-// PullDriveListDown, UpdateDirectoryList, UpdateFileList. CreateDefaultIcon (the drawn fallback for a missing icon sheet,
-// WCM picture 0xa8963eea, which the game data has) is not ported. The older code reaches the controls through the small seams
+// PullDriveListDown, UpdateDirectoryList, UpdateFileList, CreateDefaultIcon (the drawn fallback for a missing icon sheet,
+// WCM picture 0xa8963eea, which the game data has). The older code reaches the controls through the small seams
 // below (IFileBrowserGrid / IFileBrowserCombo / IFileBrowserTextEdit), which AddControls points at adapters over the real
 // controls; they are optional (null = the control was not created).
 //
@@ -195,6 +195,7 @@ public:
     virtual bool AddControls();                                    // i386 0x001f66be
     virtual bool PullDriveListDown();                              // i386 0x001f4928
     bool LoadDefaultIcon(int which);                               // i386 0x001f6270
+    bool CreateDefaultIcon(int which, cIGZBuffer* icon, const cRZRect* area);   // i386 0x001f0aec (Windows 0x0099ef11)
     bool CreateDefaultButtonBuffer(int which, cIGZBuffer*& out);   // i386 0x001f4f76
     bool CreateComboDownArrowBuffer(cIGZBuffer*& out);             // i386 0x001f644e
     void SetIconBuffer(std::uint32_t which, cIGZBuffer* buffer) override;     // @ 0x1002aa7b4

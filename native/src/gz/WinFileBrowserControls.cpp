@@ -14,6 +14,7 @@
 
 #include "gz/Buffer.h"
 #include "gz/DrawContext.h"
+#include "gz/RZDraw.h"
 #include "gz/WinBtn.h"
 #include "gz/WinBufferOfGZBuffer.h"
 #include "gz/WinCombo.h"
@@ -24,6 +25,7 @@
 #include "gz/WinText.h"
 #include "gz/WinTextEdit.h"
 #include "rz/PathUtils.h"
+#include "rz/SpanList.h"
 #include "rz/cRZDirectory.h"
 #include "rz/cRZFile.h"
 
@@ -765,9 +767,217 @@ bool cGZWinFileBrowser::LoadDefaultIcon(int which) {   // i386 0x001f6270
         }
         icon->SetTransparency(MakeFillColor(0xff, 0, 0xff));
     }
-    // (without the sheet the original draws the icon, CreateDefaultIcon: not ported, the icon stays blank)
+    else {
+        const cRZRect area{0, 0, 0x12, 0x11};
+        CreateDefaultIcon(which, icon, &area);
+    }
     SetIconBuffer(static_cast<std::uint32_t>(which), icon);
     icon->Release();
+    return true;
+}
+
+// The icons drawn when the sheet is missing (Windows 0x0099ef11): `area` filled magenta (transparent), then icon `which`
+// (0..6) in lines and fills, each group under its own lock; icon 5 adds a circle outline and a filled ellipse with a
+// transparent pixel in its middle. Other values draw nothing.
+bool cGZWinFileBrowser::CreateDefaultIcon(int which, cIGZBuffer* icon, const cRZRect* area) {   // i386 0x001f0aec
+    if (!icon) return true;
+    const std::uint32_t magenta = MakeFillColor(0xff, 0, 0xff), black = MakeFillColor(0, 0, 0),
+                        yellow = MakeFillColor(0xff, 0xf8, 0x90), lightMauve = MakeFillColor(0xbf, 0xb8, 0xbf),
+                        darkMauve = MakeFillColor(0x7f, 0x78, 0x7f), darkGray = MakeFillColor(0x70, 0x70, 0x70),
+                        silver = MakeFillColor(0xaf, 0xb0, 0xaf), white = MakeFillColor(0xff, 0xff, 0xff);
+    constexpr auto kFillLock = static_cast<cIGZBuffer::eLockFlags>(0x8001);
+    constexpr auto kLineLock = static_cast<cIGZBuffer::eLockFlags>(0x8004);
+    constexpr auto kCircleLock = static_cast<cIGZBuffer::eLockFlags>(0x8200);
+    constexpr auto kEllipseLock = static_cast<cIGZBuffer::eLockFlags>(0x8100);
+    if (icon->Lock(kFillLock)) {
+        icon->Fill(magenta, area);
+        icon->Unlock(kFillLock);
+    }
+    icon->SetTransparency(magenta);
+    switch (which) {
+        case 0:
+            if (icon->Lock(kFillLock)) {
+                icon->Fill(yellow, 1, 4, 16, 15, nullptr);
+                icon->Unlock(kFillLock);
+            }
+            if (!icon->Lock(kLineLock)) return true;
+            Line(icon, 1, 4, 15, 4, black);
+            Line(icon, 1, 5, 1, 14, black);
+            Line(icon, 2, 14, 15, 14, black);
+            Line(icon, 15, 5, 15, 13, black);
+            Line(icon, 3, 3, 8, 3, yellow);
+            Line(icon, 3, 2, 8, 2, black);
+            Line(icon, 2, 3, 2, 4, black);
+            Line(icon, 9, 3, 9, 4, black);
+            Line(icon, 6, 6, 6, 12, black);
+            Line(icon, 7, 12, 12, 12, black);
+            Line(icon, 5, 7, 7, 7, black);
+            Line(icon, 4, 8, 8, 8, black);
+            icon->Unlock(kLineLock);
+            break;
+        case 1:
+            if (icon->Lock(kFillLock)) {
+                icon->Fill(yellow, 1, 4, 16, 15, nullptr);
+                icon->Unlock(kFillLock);
+            }
+            if (!icon->Lock(kLineLock)) return true;
+            Line(icon, 1, 4, 15, 4, black);
+            Line(icon, 1, 5, 1, 14, black);
+            Line(icon, 2, 14, 15, 14, black);
+            Line(icon, 15, 5, 15, 13, black);
+            Line(icon, 3, 3, 8, 3, yellow);
+            Line(icon, 3, 2, 8, 2, black);
+            Line(icon, 2, 3, 2, 4, black);
+            Line(icon, 9, 3, 9, 4, black);
+            icon->Unlock(kLineLock);
+            break;
+        case 2:
+            if (icon->Lock(kFillLock)) {
+                icon->Fill(white, 4, 2, 14, 15, nullptr);
+                icon->Unlock(kFillLock);
+            }
+            if (!icon->Lock(kLineLock)) return true;
+            Line(icon, 3, 16, 15, 16, black);
+            Line(icon, 15, 15, 15, 4, black);
+            Line(icon, 12, 4, 14, 4, black);
+            Line(icon, 4, 15, 14, 15, lightMauve);
+            Line(icon, 14, 14, 14, 5, lightMauve);
+            Line(icon, 12, 2, 12, 3, lightMauve);
+            Line(icon, 3, 2, 3, 15, darkMauve);
+            Line(icon, 3, 1, 11, 1, darkMauve);
+            Line(icon, 12, 1, 14, 3, darkMauve);
+            icon->Unlock(kLineLock);
+            break;
+        case 3:
+            if (icon->Lock(kFillLock)) {
+                icon->Fill(silver, 3, 5, 15, 11, nullptr);
+                icon->Unlock(kFillLock);
+            }
+            if (!icon->Lock(kLineLock)) return true;
+            Line(icon, 2, 12, 14, 12, black);
+            Line(icon, 15, 11, 15, 11, black);
+            Line(icon, 16, 10, 16, 5, black);
+            Line(icon, 3, 4, 15, 4, darkGray);
+            Line(icon, 15, 5, 15, 10, darkGray);
+            Line(icon, 2, 11, 14, 11, darkGray);
+            Line(icon, 1, 6, 1, 11, darkGray);
+            Line(icon, 2, 5, 2, 5, darkGray);
+            Line(icon, 3, 9, 12, 9, darkGray);
+            Line(icon, 2, 6, 13, 6, white);
+            Line(icon, 3, 10, 12, 10, white);
+            Line(icon, 14, 6, 14, 10, MakeFillColor(0x90, 0x90, 0x90));
+            Line(icon, 2, 7, 2, 10, MakeFillColor(0xd0, 0xd0, 0xd0));
+            Line(icon, 11, 7, 11, 7, MakeFillColor(0x0, 0xc8, 0x0));
+            Line(icon, 12, 7, 12, 7, MakeFillColor(0x0, 0x78, 0x0));
+            icon->Unlock(kLineLock);
+            break;
+        case 4:
+            if (icon->Lock(kFillLock)) {
+                icon->Fill(silver, 3, 3, 15, 9, nullptr);
+                icon->Unlock(kFillLock);
+            }
+            if (!icon->Lock(kLineLock)) return true;
+            Line(icon, 2, 10, 14, 10, black);
+            Line(icon, 15, 9, 15, 9, black);
+            Line(icon, 16, 9, 16, 3, black);
+            Line(icon, 3, 2, 15, 2, darkGray);
+            Line(icon, 15, 3, 15, 8, darkGray);
+            Line(icon, 2, 9, 14, 9, darkGray);
+            Line(icon, 1, 4, 1, 9, darkGray);
+            Line(icon, 2, 3, 2, 3, darkGray);
+            Line(icon, 3, 7, 12, 7, darkGray);
+            Line(icon, 2, 4, 13, 4, white);
+            Line(icon, 3, 8, 12, 8, white);
+            Line(icon, 14, 4, 14, 8, MakeFillColor(0x90, 0x90, 0x90));
+            Line(icon, 2, 5, 2, 8, MakeFillColor(0xd0, 0xd0, 0xd0));
+            Line(icon, 11, 5, 11, 5, MakeFillColor(0x0, 0xc8, 0x0));
+            Line(icon, 12, 5, 12, 5, MakeFillColor(0x0, 0x78, 0x0));
+            Line(icon, 8, 10, 9, 10, black);
+            Line(icon, 9, 11, 9, 11, black);
+            Line(icon, 1, 13, 6, 13, black);
+            Line(icon, 11, 13, 16, 13, black);
+            Line(icon, 7, 14, 9, 14, black);
+            Line(icon, 10, 12, 10, 14, black);
+            Line(icon, 8, 11, 8, 11, lightMauve);
+            Line(icon, 1, 12, 6, 12, lightMauve);
+            Line(icon, 11, 12, 16, 12, lightMauve);
+            Line(icon, 7, 12, 8, 12, MakeFillColor(0x0, 0x78, 0x0));
+            Line(icon, 9, 12, 9, 13, MakeFillColor(0x0, 0x78, 0x0));
+            Line(icon, 7, 13, 7, 13, MakeFillColor(0xff, 0xff, 0x0));
+            icon->Unlock(kLineLock);
+            break;
+        case 5:
+            if (icon->Lock(kLineLock)) {
+                Line(icon, 2, 15, 14, 15, black);
+                Line(icon, 15, 14, 15, 14, black);
+                Line(icon, 16, 13, 16, 10, black);
+                Line(icon, 2, 9, 15, 9, darkGray);
+                Line(icon, 15, 10, 15, 13, darkGray);
+                Line(icon, 2, 14, 14, 14, darkGray);
+                Line(icon, 1, 10, 1, 14, darkGray);
+                Line(icon, 3, 12, 12, 12, darkGray);
+                Line(icon, 3, 10, 13, 10, white);
+                Line(icon, 2, 10, 2, 13, white);
+                Line(icon, 5, 13, 12, 13, white);
+                Line(icon, 14, 10, 14, 13, MakeFillColor(0x90, 0x90, 0x90));
+                Line(icon, 3, 11, 12, 11, MakeFillColor(0xaf, 0xaf, 0xaf));
+                Line(icon, 13, 11, 13, 13, MakeFillColor(0xaf, 0xaf, 0xaf));
+                Line(icon, 3, 13, 3, 13, MakeFillColor(0x0, 0xf8, 0x0));
+                Line(icon, 4, 13, 4, 13, MakeFillColor(0x0, 0x78, 0x0));
+                icon->Unlock(kLineLock);
+            }
+            if (icon->Lock(kCircleLock)) {
+                RZDrawDrawCircle(icon, 4, 1, 16, 13, black, 1);
+                icon->Unlock(kCircleLock);
+            }
+            if (icon->Lock(kEllipseLock)) {
+                FillEllipse(icon, 5, 2, 15, 12, MakeFillColor(0xbf, 0xbf, 0xbf));
+                icon->Unlock(kEllipseLock);
+            }
+            if (!icon->Lock(kLineLock)) return true;
+            Line(icon, 10, 7, 10, 7, magenta);
+            Line(icon, 9, 7, 9, 7, black);
+            Line(icon, 10, 6, 10, 6, black);
+            Line(icon, 11, 7, 11, 7, black);
+            Line(icon, 10, 8, 10, 8, black);
+            icon->Unlock(kLineLock);
+            break;
+        case 6:
+            if (!icon->Lock(kLineLock)) return true;
+            Line(icon, 2, 15, 14, 15, black);
+            Line(icon, 15, 14, 15, 14, black);
+            Line(icon, 16, 13, 16, 10, black);
+            Line(icon, 2, 9, 15, 9, darkGray);
+            Line(icon, 15, 10, 15, 13, darkGray);
+            Line(icon, 2, 14, 14, 14, darkGray);
+            Line(icon, 1, 10, 1, 14, darkGray);
+            Line(icon, 3, 12, 12, 12, darkGray);
+            Line(icon, 3, 10, 13, 10, white);
+            Line(icon, 2, 10, 2, 13, white);
+            Line(icon, 5, 13, 12, 13, white);
+            Line(icon, 14, 10, 14, 13, MakeFillColor(0x90, 0x90, 0x90));
+            Line(icon, 3, 11, 12, 11, MakeFillColor(0xaf, 0xaf, 0xaf));
+            Line(icon, 13, 11, 13, 13, MakeFillColor(0xaf, 0xaf, 0xaf));
+            Line(icon, 3, 13, 3, 13, MakeFillColor(0x0, 0xf8, 0x0));
+            Line(icon, 4, 13, 4, 13, MakeFillColor(0x0, 0x78, 0x0));
+            Line(icon, 9, 2, 9, 8, darkGray);
+            Line(icon, 10, 1, 15, 1, darkGray);
+            Line(icon, 16, 2, 16, 8, black);
+            Line(icon, 10, 9, 15, 9, black);
+            Line(icon, 10, 6, 15, 6, silver);
+            Line(icon, 10, 7, 10, 8, silver);
+            Line(icon, 15, 7, 15, 8, silver);
+            Line(icon, 11, 7, 14, 7, darkMauve);
+            Line(icon, 11, 7, 14, 7, darkMauve);
+            Line(icon, 11, 8, 11, 8, darkMauve);
+            Line(icon, 14, 8, 14, 8, darkMauve);
+            Line(icon, 12, 8, 12, 8, black);
+            Line(icon, 15, 4, 15, 4, black);
+            icon->Unlock(kLineLock);
+            break;
+        default:
+            break;
+    }
     return true;
 }
 

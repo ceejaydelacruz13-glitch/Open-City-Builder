@@ -1,6 +1,9 @@
 #include "rz/SpanList.h"
 
+#include <algorithm>
 #include <cmath>
+
+#include "gz/Buffer.h"
 
 // 0x1002b42c0: starts at the topmost vertex (the first one on ties) and keeps the vertex order.
 void cRZSpanList::SetPolygonSimple(const float* points, int count) {
@@ -76,5 +79,62 @@ void cRZSpanList::RasterizeSimplePolygon(const sPolygonPoint* p, int n) {
         xLeft += stepLeft;
         xRight += stepRight;
         ++y;
+    }
+}
+
+// 0x1002b3f86 (Windows 0x009322d0): one span per row from ceil(top - 0.5) to ceil(bottom - 0.5), both included; a row
+// covers ceil(centre - w) .. ceil(centre + w) where w is the ellipse's half width at the row's pixel centre. Rows the
+// ellipse does not reach (w^2 <= 0) or that round to nothing are left out.
+void cRZSpanList::SetEllipse(float left, float top, float right, float bottom) {
+    const int first = static_cast<int>(std::ceil(static_cast<double>(top - 0.5f)));
+    const int last = static_cast<int>(std::ceil(static_cast<double>(bottom - 0.5f)));
+    spans_.clear();
+    if (first > last) return;
+    const double centreX = static_cast<double>((left + right) * 0.5f - 0.5f);
+    const float height = bottom - top;
+    spans_.reserve(static_cast<std::size_t>(last - first + 1));
+    for (int y = first; y <= last; ++y) {
+        const double dy = static_cast<double>(y) - static_cast<double>((top + bottom) * 0.5f - 0.5f);
+        const double reach = static_cast<double>(height * height * 0.25f) - dy * dy;
+        if (reach > 0.0) {
+            const double half = std::sqrt(reach) * static_cast<double>((right - left) / height);
+            const int x0 = static_cast<int>(std::ceil(centreX - half));
+            const int x1 = static_cast<int>(std::ceil(half + centreX));
+            if (x0 < x1) AddSpan(x0, x1, y);
+        }
+    }
+}
+
+void cRZSpanList::AddSpan(int x0, int x1, int y) {
+    spans_.push_back(cRZSpan{y, static_cast<std::int16_t>(x0), static_cast<std::int16_t>(x1)});
+}
+
+// 0x1002b4122 (Windows 0x00931ef0): the rows above the buffer area are skipped, the walk stops at its bottom; each row is
+// clipped to the area's left and right and filled as a one-pixel-high rectangle, all under one write lock.
+void cRZSpanList::Draw(cIGZBuffer* buffer, std::uint32_t color) const {
+    cRZRect area;
+    buffer->GetBufferArea(area);
+    auto span = spans_.begin();
+    while (span != spans_.end() && span->y < area.top) ++span;
+    constexpr auto kLock = static_cast<cIGZBuffer::eLockFlags>(0x8001);
+    if (!buffer->Lock(kLock)) return;
+    for (; span != spans_.end() && span->y < area.bottom; ++span) {
+        const int x0 = std::max<int>(span->x0, area.left);
+        const int x1 = std::min<int>(span->x1, area.right);
+        if (x0 < x1) buffer->Fill(color, x0, span->y, x1, span->y + 1, nullptr);
+    }
+    buffer->Unlock(kLock);
+}
+
+// Mac i386 0x001fd1ce (Windows 0x00932670): the span list of the ellipse whose pixel edges are left, top, right + 1 and
+// bottom + 1, drawn under a write lock.
+void FillEllipse(cIGZBuffer* buffer, int left, int top, int right, int bottom, std::uint32_t color) {
+    cRZSpanList spans;
+    constexpr auto kLock = static_cast<cIGZBuffer::eLockFlags>(0x8001);
+    if (buffer->Lock(kLock)) {
+        spans.SetEllipse(static_cast<float>(left), static_cast<float>(top), static_cast<float>(right + 1),
+                         static_cast<float>(bottom + 1));
+        spans.Draw(buffer, color);
+        buffer->Unlock(kLock);
     }
 }
