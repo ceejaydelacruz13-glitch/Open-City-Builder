@@ -4,6 +4,7 @@
 # last bit. For every paired port function that divides by a literal, this lists whether the Windows function multiplies
 # by that literal's rounded reciprocal (FMUL [const]) and whether it also divides by the literal itself (FDIV [const]).
 #   python3 -I tools/names/reciprocals.py > scratch/s111/reciprocals.tsv
+# A division by a negative literal is also matched against the positive reciprocal ("negated").
 # Columns: verdict (reciprocal = Windows multiplies and never divides by c; both; divide), port file:line, port name,
 # windows, the literal, the port line.
 import bisect, collections, os, re, struct
@@ -95,11 +96,11 @@ for line in open(os.path.join(W, 'instructions.asm'), encoding='utf-8', errors='
         continue
     k = bisect.bisect_right(starts, a) - 1
     if k >= 0 and a < starts[k] + size[starts[k]]:
-        m = re.match(r'(FMUL|FDIV|FDIVR|FLD|FIMUL|FIDIV)\s+(float|qword) ptr \[0x([0-9a-f]+)\]', p[2])
-        if m:
+        m = re.match(r'(FMUL|FDIV|FDIVR|FLD|FIMUL|FIDIV)\s+(float|double|qword) ptr \[0x([0-9a-f]+)\]', p[2])
+        if m:   # the export spells a 64-bit operand `double ptr`
             v = read(int(m.group(3), 16), '<f' if m.group(2) == 'float' else '<d')
             if v is not None:
-                ops[starts[k]].append((m.group(1), v, m.group(2)))
+                ops[starts[k]].append((m.group(1), v, 'float' if m.group(2) == 'float' else 'qword'))
 
 print('verdict\tport\tname\twindows\tliteral\tconstant\tport line')
 for win in starts:
@@ -108,10 +109,12 @@ for win in starts:
         kinds = set()
         for op, v, typ in have:
             if op == 'FMUL':
-                if typ == 'float' and v == f32(1.0 / c):
-                    kinds.add('float')
-                elif typ == 'qword' and v == 1.0 / c:
-                    kinds.add('double')
-        div = any(op in ('FDIV', 'FDIVR') and (v == c or v == f32(c)) for op, v, typ in have)
+                # a negative literal: MSVC multiplies by the positive reciprocal and subtracts or negates
+                for r, tag in ((1.0 / c, ''), (1.0 / -c, ' negated')) if c < 0 else ((1.0 / c, ''),):
+                    if typ == 'float' and v == f32(r):
+                        kinds.add('float' + tag)
+                    elif typ == 'qword' and v == r:
+                        kinds.add('double' + tag)
+        div = any(op in ('FDIV', 'FDIVR') and (v in (c, -c) or v in (f32(c), f32(-c))) for op, v, typ in have)
         verdict = 'reciprocal' if kinds and not div else 'both' if kinds and div else 'divide' if div else 'neither'
         print('%s\t%s:%d\t%s\t%08x\t%g\t%s\t%s' % (verdict, path, ln, name, win, c, '/'.join(sorted(kinds)) or '-', text[:120]))

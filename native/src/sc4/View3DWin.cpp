@@ -3375,7 +3375,8 @@ bool cSC4View3DWin::GZPaint() {                                             // 0
         const float threshold = frameTimeThreshold_;
         if ((threshold == 0.0f) || (threshold < static_cast<float>(elapsed))) {
             frameTimer_.Restart();
-            float dt = static_cast<float>(elapsed) / 1000000.0f;
+            // Windows 0x007f6276: the microseconds as a float times the double 1e-6
+            float dt = static_cast<float>(static_cast<double>(static_cast<float>(elapsed)) * 1e-6);
             if (dt >= 0.5f) dt = 0.5f;
             UpdateCostIndicator(dt);
             if (scrolling_ && cameraControl_) {

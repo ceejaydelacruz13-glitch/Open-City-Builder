@@ -649,7 +649,7 @@ bool cSC4Watercraft::DoAnimationTick(std::uint32_t unknown, float milliseconds) 
 }
 
 // @ 0x1004f9ce0 (i386 0x00388b38). A tow target ahead of the boat (occupant positions) is let go; with both triggers
-// released the speed coasts towards 0 by ms / 1000 * +0x4ec (stopping at 0 rather than reversing); then the frame,
+// released the speed coasts towards 0 by ms * 0.001 * +0x4ec (stopping at 0 rather than reversing); then the frame,
 // capped at +0x56c, moves the boat.
 bool cSC4Watercraft::DoPlayerDriveTick(float milliseconds) {
     cSC4Automaton::DoPlayerDriveTick(milliseconds);
@@ -665,7 +665,8 @@ bool cSC4Watercraft::DoPlayerDriveTick(float milliseconds) {
         auto* drive = static_cast<tAutomataStatePlayerDrive*>(current);
         if (drive->history[0] == -1.0f && drive->history[1] == -1.0f && speed_ != 0.0f) {
             const bool positive = SignOf(speed_) > 0.0f;
-            speed_ = ((milliseconds / -1000.0f) * driveParameters_.brakeRate) * SignOf(speed_) + speed_;
+            // Windows 0x0056d413: speed - ((ms * 0.001f) * rate) * sign
+            speed_ = speed_ - ((milliseconds * 0.001f) * driveParameters_.brakeRate) * SignOf(speed_);
             if (positive != (SignOf(speed_) > 0.0f)) speed_ = 0.0f;
         }
     }

@@ -839,7 +839,7 @@ void cSC4WinRegionView::InitSignpost(cSC4RegionViewCity* city, IRegionCityView* 
                 UpdateSignpostChildText(signpost, kSignpostIndustrialId, text);
             }
         }
-        barValue = static_cast<double>(regional->GetMayorRating()) / 200.0 + 0.5;
+        barValue = static_cast<double>(regional->GetMayorRating()) * 0.005 + 0.5;   // Windows 0x007b4fd2 multiplies
         regional->Release();
         done = true;
     }

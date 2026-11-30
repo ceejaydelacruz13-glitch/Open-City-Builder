@@ -494,12 +494,12 @@ double cSC4TrafficAutomataManager::GetEdgeDensityMultiplier(PopulateLayer layer)
 }
 
 float cSC4TrafficAutomataManager::GetCommotionMultiplier(ITrafficNetworkMapOccupant* occupant, PopulateLayer layer) {
-    // i386 0x000ca5c6: less traffic where attractors (a fire, a riot, a parade) pull: 1 - commotion / 100, held in 0..0.5.
+    // Windows 0x0054d630: less traffic where attractors (a fire, a riot, a parade) pull: 1 - commotion * 0.01, held in 0..0.5.
     (void)layer;
     if (LoadedFlag() == 0) return 1.0f;
     ITrafficAutomataManagerHost* host = TrafficHostOrGlobal();
     if (!host) return 1.0f;
-    float value = host->AttractionCommotion(occupant) / -100.0f + 1.0f;
+    float value = 1.0f - host->AttractionCommotion(occupant) * 0.01f;   // Windows 0x0054d630 multiplies by 0.01f
     if (value < 0.0f) value = 0.0f;
     if (value > 0.5f) value = 0.5f;
     return value;
