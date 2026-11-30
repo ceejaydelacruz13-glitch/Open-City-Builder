@@ -367,6 +367,23 @@ int main() {
         cSCPropertyHelp::SetPropertyValue(&buildingProps, 0x029244db, true);
         fresh->DoOccupantChanged(&token, true);
         CHECK(h2.booked.size() == 2);
+        // without radius property 0x68ee9764 the radii default to {2.5, 1.5, 0.5, 4} (Windows 0x006e48a8), so the air value
+        // reaches the building's own tract (the Mac build's zero radii skipped the spread)
+        {
+            Occupant smoker;
+            cSCPropertyHolder smokerProps;
+            cSCPropertyHelp::SetPropertyValue(&smokerProps, 0x27812851, std::vector<std::uint32_t>{100, 0, 0, 0});
+            h2.footprint.occupant = &smoker;
+            h2.footprint.holder = &smokerProps;
+            h2.footprint.cellX0 = h2.footprint.cellX1 = 20;
+            h2.footprint.cellZ0 = h2.footprint.cellZ1 = 20;
+            const int before = fresh->ValueGridForTest(0)->GetTractValue(0, 0);   // the building stands at position 0
+            fresh->DoOccupantChanged(&token, true);
+            CHECK(fresh->ValueGridForTest(0)->GetTractValue(0, 0) > before);
+            fresh->DoOccupantChanged(&token, false);
+            h2.footprint.occupant = &building;
+            h2.footprint.holder = &buildingProps;
+        }
         h2.footprintOk = false;
         void* raw = nullptr;
         CHECK(fresh->QueryInterface(kGZIID_cISC4PropRequester, &raw) && raw == static_cast<cISC4PropRequester*>(fresh));

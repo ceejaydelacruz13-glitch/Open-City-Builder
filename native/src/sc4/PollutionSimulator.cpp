@@ -1457,7 +1457,8 @@ void cSC4PollutionSimulator::DoOccupantChanged(void* occupant, bool added) {
     std::vector<std::int32_t> centre;
     if (holder->HasProperty(0x27812851) && cSCPropertyHelp::GetPropertyValue(holder, 0x27812851, centre) && centre.size() >= 4) {
         std::vector<std::int32_t> outer(4, 0);
-        std::vector<float> radius(4, 0.0f);
+        // Windows 0x006e48a8: without property 0x68ee9764 the radii are {2.5, 1.5, 0.5, 4} (the outer values stay 0).
+        std::vector<float> radius{2.5f, 1.5f, 0.5f, 4.0f};
         if (holder->HasProperty(0xaa5832f3)) cSCPropertyHelp::GetPropertyValue(holder, 0xaa5832f3, outer);
         if (holder->HasProperty(0x68ee9764)) cSCPropertyHelp::GetPropertyValue(holder, 0x68ee9764, radius);
         outer.resize(4, 0);

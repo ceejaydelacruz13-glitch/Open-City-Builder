@@ -224,6 +224,7 @@ public:
     // tunables + curves (ReadSimulatorTunableValues)
     void ReadSimulatorTunableValues(const cISCPropertyHolder* exemplar);
     const PollutionTunables& Tunables() const { return tunables_; }
+    const cSC4SimGrid<std::int16_t>* ValueGridForTest(int type) const { return valueGrids_[type & 3].get(); }
     cSC4ResponseCurve& PropRequestCurve() { return propRequestCurve_; }
     cSC4ResponseCurve& GarbageTransportCapacityCurve() { return garbageTransportCapacity_; }
     cSC4ResponseCurve& AgeCurve() { return ageCurve_; }                 // +0x1c8
