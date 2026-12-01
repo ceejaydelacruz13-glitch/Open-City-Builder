@@ -86,6 +86,8 @@ def win_consts(text):
     body = re.sub(r'"(?:\\.|[^"\\])*"', '""', body)
     # a negative literal is the decompiler's spelling of a 32-bit ID with the top bit set (-0x75b3cc30 = 0x8a4c33d0)
     body = re.sub(r'(?<![\w\]\)])-\s*0x([0-9a-f]{7,8})\b', lambda m: '0x%x' % ((-int(m.group(1), 16)) & 0xffffffff), body)
+    # "x + 0x75b3cc30U < 4" is MSVC's range test "x - 0x8a4c33d0 < 4": the ID is the constant's complement
+    body = re.sub(r'\+\s*0x([0-9a-f]{7,8})U?(?=\s*<)', lambda m: '- 0x%x' % ((-int(m.group(1), 16)) & 0xffffffff), body)
     out = set()
     for m in DAT.finditer(body):
         va = int(m.group(1), 16)

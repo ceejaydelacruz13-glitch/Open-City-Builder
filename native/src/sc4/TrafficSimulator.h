@@ -51,6 +51,7 @@ template <class T> class cSC4SimGrid;
 constexpr std::uint32_t kGZCLSID_cSC4TrafficSimulator = 0x6990c1aa;
 constexpr std::uint32_t kGZIID_cISC4TrafficSimulator = 0x68027f37;
 constexpr std::uint32_t kBudgetPurposeTransitStation = 0xca550301;   // GetTransitSwitchQueryData's budget item
+constexpr std::uint32_t kBudgetPurposeTransitOther = 0x0c3bf549;     // the item a station lot carries instead (Windows 0x00724094)
 constexpr std::uint32_t kTrafficSimulatorType = 0x88027f0d;
 
 // messages posted to the city
@@ -234,6 +235,16 @@ public:
         (void)holder; (void)purpose; department = 0; cost = 0; return false;
     }
     virtual bool DepartmentFundingFraction(std::uint32_t department, float& fraction) { (void)department; fraction = 0.0f; return false; }
+    // DoLotActivated (Windows 0x00723fe6): the budget item of `purpose` on the lot's building (budget slot 51). When the
+    // building has it, the item's properties are copied to the lot (slot 58) and the lot's item joins the budget
+    // (slot 55): `added`, and `cost` is its monthly cost. Returns whether the building has the item.
+    virtual bool AddLotBudgetItem(ITrafficLot* lot, std::uint32_t purpose, bool& added, std::int64_t& cost) {
+        (void)lot; (void)purpose; added = false; cost = 0; return false;
+    }
+    // DoLotDeactivated (Windows 0x0071e4ac): the lot's own item of `purpose` leaves the budget (slot 56); its cost.
+    virtual bool RemoveLotBudgetItem(ITrafficLot* lot, std::uint32_t purpose, std::int64_t& cost) {
+        (void)lot; (void)purpose; cost = 0; return false;
+    }
 
     // ---- the live simulator: agents, the city, the lots and the network pieces (defaults answer "nothing") ----
     virtual void CityCellCount(int& x, int& z) { x = z = 0; }                                     // city slots 93 / 94
@@ -453,6 +464,7 @@ public:
     StrikeState GetStrikeState() const { return strikeState_; }
     int StrikeDays() const { return strikeDays_; }
     void SetStrikeEligible(std::int64_t count) { strikeEligible_ = count; }
+    std::int64_t StrikeEligible() const { return strikeEligible_; }   // the station budget items' total cost (+0x778)
     bool StrikeActiveFlag() const { return strikeActive_; }
     // The statistics block's monthly funding copies (i386 stats +0x228 / +0x22c, DoMonthlySimulation) and the average freight
     // trip length byte (+0x238, WorkOnFinalCalculations), as the traffic advisor reads them.

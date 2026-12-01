@@ -111,6 +111,22 @@ const FakePathFinder::Call* FindCall(const FakePathFinder& pf, const char* name)
 }
 
 struct Host : ITrafficHost {
+    // the station budget items a lot's building answers for (purpose -> cost) and what the simulator did with them
+    std::map<std::uint32_t, std::int64_t> budgetItems;
+    std::vector<std::pair<char, std::uint32_t>> budgetCalls;
+    bool AddLotBudgetItem(ITrafficLot*, std::uint32_t purpose, bool& added, std::int64_t& cost) override {
+        auto it = budgetItems.find(purpose);
+        added = it != budgetItems.end();
+        cost = added ? it->second : 0;
+        if (added) budgetCalls.push_back({'+', purpose});
+        return added;
+    }
+    bool RemoveLotBudgetItem(ITrafficLot*, std::uint32_t purpose, std::int64_t& cost) override {
+        auto it = budgetItems.find(purpose);
+        cost = it != budgetItems.end() ? it->second : 0;
+        if (it != budgetItems.end()) budgetCalls.push_back({'-', purpose});
+        return it != budgetItems.end();
+    }
     std::map<std::uint32_t, std::uint32_t> history;
     void RecordHistory(std::uint32_t id, std::uint32_t value) override { history[id] = value; }
     int cellsX = 0, cellsZ = 0;
@@ -1593,6 +1609,28 @@ int main() {
         CHECK(ferries.FerryTerminals().size() == 1 && ferries.GetFerryTerminalCount(0) == 1);
         CHECK(ferries.FerryTerminalByDeparture(1, 0) == nullptr && ferries.FerryTerminalByArrival(2, 0) == nullptr);
         if (const auto* left = ferries.FerryTerminalByDeparture(1, 7)) CHECK(left->links.empty() && left->neighborLinks.size() == 1);
+        // Windows 0x00723fe6 / 0x0071e4ac: a station item joins the budget when its lot is activated and its cost joins
+        // the total the strike check reads; the other purpose is tried only when the lot has no station item, and adds
+        // nothing to the total; deactivation removes both and takes the station's cost back out
+        {
+            const std::int64_t before = ferries.StrikeEligible();
+            fh.budgetCalls.clear();
+            fh.budgetItems = {{sc4::kBudgetPurposeTransitOther, 40}};
+            ferries.DoLotActivated(&lotC);
+            CHECK(ferries.StrikeEligible() == before);
+            CHECK(fh.budgetCalls.size() == 1 && fh.budgetCalls[0] == std::make_pair('+', sc4::kBudgetPurposeTransitOther));
+            fh.budgetItems = {{sc4::kBudgetPurposeTransitStation, 120}, {sc4::kBudgetPurposeTransitOther, 40}};
+            fh.budgetCalls.clear();
+            ferries.DoLotActivated(&lotC);
+            CHECK(ferries.StrikeEligible() == before + 120);
+            CHECK(fh.budgetCalls.size() == 1 && fh.budgetCalls[0] == std::make_pair('+', sc4::kBudgetPurposeTransitStation));
+            fh.budgetCalls.clear();
+            ferries.DoLotDeactivated(&lotC);
+            CHECK(ferries.StrikeEligible() == before);
+            CHECK(fh.budgetCalls.size() == 2 && fh.budgetCalls[0] == std::make_pair('-', sc4::kBudgetPurposeTransitStation) &&
+                  fh.budgetCalls[1] == std::make_pair('-', sc4::kBudgetPurposeTransitOther));
+            fh.budgetItems.clear();
+        }
         // a lot without all three markers is no terminal; a car ferry (type 1) carries Walk and Car
         lotC.rect = {0, 3, 1, 4};
         fh.props.push_back({0x2c520000, 0, 3});

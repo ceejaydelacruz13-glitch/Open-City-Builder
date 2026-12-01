@@ -912,6 +912,15 @@ void cSC4TrafficSimulator::DoLotActivated(ITrafficLot* lot) {
         strategyBuckets_.emplace(b, std::make_pair(lx, lz));
         cSCPropertyHelp::SetPropertyValue(holder, kLotStrategyDraw, std::uint8_t(random_->RandomUint32Uniform(100)));
     }
+    // Windows 0x00723fe6: the building's transit budget item moves to the lot and into the budget. The costs of the
+    // station items add up in the total the strike check reads (+0x778); a lot without one may carry the other purpose.
+    bool added = false;
+    std::int64_t cost = 0;
+    if (host_->AddLotBudgetItem(lot, kBudgetPurposeTransitStation, added, cost)) {
+        if (added) strikeEligible_ += cost;
+    } else {
+        host_->AddLotBudgetItem(lot, kBudgetPurposeTransitOther, added, cost);
+    }
     if (cycleState_ == 10 || !holder) return;
     std::uint8_t bits = 0;
     for (int k = 0; k < 4; ++k)
@@ -939,6 +948,10 @@ void cSC4TrafficSimulator::DoLotDeactivated(ITrafficLot* lot) {
     lot->OccupiedRect(rect);
     if (DeactivateTransitSwitch(rect)) DoConnectionsChanged(rect.x0 - 1, rect.z0 - 1, rect.x1 + 1, rect.z1 + 1);   // §4.7.5
     RemoveFerryTerminal(rect);   // §4.9.4
+    // Windows 0x0071e4ac: the lot's budget items leave the budget; a station item's cost leaves the strike total.
+    std::int64_t cost = 0;
+    if (host_->RemoveLotBudgetItem(lot, kBudgetPurposeTransitStation, cost)) strikeEligible_ -= cost;
+    host_->RemoveLotBudgetItem(lot, kBudgetPurposeTransitOther, cost);
     if (cycleState_ != 10) {
         const std::uint8_t bits = DestinationByte(rect.x0, rect.z0);
         for (int k = 0; k < 4; ++k)

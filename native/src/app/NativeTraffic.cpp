@@ -376,6 +376,53 @@ public:
         building->Release();   // the lot keeps it
         return holder;
     }
+    // Budget simulator slot 51: the item of `purpose` on a holder (GetTransitSwitchQueryData's maintenance row).
+    bool BudgetItemForPurpose(sc4::cISCPropertyHolder* holder, std::uint32_t purpose, std::uint32_t& department, std::int64_t& cost) override {
+        department = 0;
+        cost = 0;
+        cSC4BudgetSimulator* budget = Budget();
+        BudgetItem item;
+        if (!budget || !holder || !budget->GetBudgetItemForPurpose(holder, purpose, item)) return false;
+        department = static_cast<std::uint32_t>(item.departmentId);
+        cost = item.cost;
+        return true;
+    }
+    bool DepartmentFundingFraction(std::uint32_t id, float& fraction) override {
+        cSC4BudgetSimulator* budget = Budget();
+        cSC4DepartmentBudget* department = budget ? budget->GetDepartmentBudget(id) : nullptr;
+        fraction = 0.0f;
+        if (!department) return false;
+        fraction = department->GetFundingPercentage();
+        return true;
+    }
+    // Windows 0x00723fe6: the building's item goes to the lot (CopyBudgetItemProperties, slot 58) and the lot's item
+    // into the budget (AddBudgetItemToBudget with the item's index, slot 55).
+    bool AddLotBudgetItem(ITrafficLot* lot, std::uint32_t purpose, bool& added, std::int64_t& cost) override {
+        added = false;
+        cost = 0;
+        cSC4BudgetSimulator* budget = Budget();
+        sc4::cISCPropertyHolder* building = lot ? LotBuildingProperties(lot) : nullptr;
+        BudgetItem item;
+        if (!budget || !building || !budget->GetBudgetItemForPurpose(building, purpose, item)) return false;
+        cost = item.cost;
+        if (sc4::cISCPropertyHolder* holder = lot->Properties()) {
+            cSC4BudgetSimulator::CopyBudgetItemProperties(building, holder);
+            budget->AddBudgetItemToBudget(holder, static_cast<int>(item.purpose));
+            added = true;
+        }
+        return true;
+    }
+    // Windows 0x0071e4ac: the lot's own item leaves the budget (RemoveBudgetItemFromBudget, slot 56).
+    bool RemoveLotBudgetItem(ITrafficLot* lot, std::uint32_t purpose, std::int64_t& cost) override {
+        cost = 0;
+        cSC4BudgetSimulator* budget = Budget();
+        sc4::cISCPropertyHolder* holder = lot ? lot->Properties() : nullptr;
+        BudgetItem item;
+        if (!budget || !holder || !budget->GetBudgetItemForPurpose(holder, purpose, item)) return false;
+        budget->RemoveBudgetItemFromBudget(holder, static_cast<int>(item.purpose));
+        cost = item.cost;
+        return true;
+    }
     // occupant manager i386 0x88 GetFirstOccupantByStandardCityCells(rect, type): the occupant's position as a cell
     bool FirstOccupantCellOfType(const SC4RectInt32& rect, std::uint32_t type, int& x, int& z) override {
         cISC4OccupantManager* occupants = Occupants();
