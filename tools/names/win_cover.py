@@ -148,7 +148,7 @@ def main():
             new = [a for a in got if a not in seen]   # paired functions too (--paired lists); answers stay with the base
             for a in new:
                 seen[a] = name
-            print('%-28s %5d new functions reached, %7d bytes' % (name, len(new), sum(base[a] for a in new)))
+            print('%-28s %5d new functions reached, %7d bytes' % (name, len(new), sum(fn.get(a, 0) for a in new)))
         with open(COVER, 'w', encoding='utf-8') as f:
             f.write('address\tfirst reached in\n')
             for a in sorted(seen):

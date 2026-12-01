@@ -50,12 +50,25 @@ def main():
     for f, line, name, win in W.port_defs():
         if win:
             by_win[win].append(PV.strip_ns(name))
-    skipped, inlined = [], 0
+    # the port's thin wrappers: a definition with at most two calls and no member access, and what it calls
+    rows = collections.defaultdict(list)
+    for c in W.rows(os.path.join(W.N, 'port-calls.tsv')):
+        if c[4] != 'def':
+            rows[PV.strip_ns(c[2])].append((c[4], PV.strip_ns(W.plain(c[5]))))
+    def moved(name):
+        r = rows.get(name)
+        if r is None or len(r) > 2 or any(k == 'field' for k, _ in r):
+            return ''
+        return next((t for k, t in r if t in ran), '')
+    skipped, inlined, helpers = [], 0, 0
     for a in retail:
         names = by_win.get(a)
         if names and not any(n in ran for n in names):
             if not any(n in SYMBOLS for n in names):
                 inlined += 1          # no symbol of its own in the port: the compiler inlined it, its entries are not seen
+                continue
+            if any(moved(n) for n in names):
+                helpers += 1          # a thin wrapper whose helper ran: the port's callers call the helper directly
                 continue
             skipped.append((a, names[0]))
     owners = collections.defaultdict(lambda: [0, 0, 0])
@@ -66,7 +79,7 @@ def main():
             owners[o][0] += 1
             owners[o][1] += base[a]
     print('stage %s: retail ran %d of the watched functions; the port ran %d of its functions' % (stage, len(retail), len(ran)))
-    print('paired functions retail ran that the port never ran: %d (and %d whose port function was inlined: not judged)' % (len(skipped), inlined))
+    print('paired functions retail ran that the port never ran: %d (not counted: %d inlined in the port, %d thin wrappers whose helper ran)' % (len(skipped), inlined, helpers))
     for a, n in sorted(skipped)[:top]:
         print('  %s %s' % (a, n))
     print('open functions retail ran, by owner, with the port functions of that class that ran:')
