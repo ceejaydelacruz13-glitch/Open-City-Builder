@@ -1,3 +1,4 @@
+#include "platform/MainThread.h"
 #include "sc4/OccupantManager.h"
 
 #include <algorithm>
@@ -279,6 +280,7 @@ static std::uintptr_t Tagged(cISC4Occupant* o, const std::uint8_t c[4]) {
 
 // ---- insert / remove / move --------------------------------------------------------------------------------
 bool cSC4OccupantManager::InsertOccupant(cISC4Occupant* occupant, std::uint32_t data) {
+    platform::AssertMainThread("cSC4OccupantManager::InsertOccupant");
     if (!occupant || occupant->IsFlagSet(1)) return false;
     std::unique_lock<std::recursive_mutex> lock(mutex_);
     occupant->AddRef();
@@ -317,6 +319,7 @@ bool cSC4OccupantManager::InsertOccupant(cISC4Occupant* occupant, std::uint32_t 
 }
 
 bool cSC4OccupantManager::RemoveOccupant(cISC4Occupant* occupant, bool shutdown, std::uint32_t data) {
+    platform::AssertMainThread("cSC4OccupantManager::RemoveOccupant");
     if (!occupant) return false;
     occupant->AddRef();
     bool removed = false;
@@ -384,6 +387,7 @@ bool cSC4OccupantManager::RemoveOccupants(cISC4OccupantFilter* filter, bool shut
 }
 
 bool cSC4OccupantManager::MoveOccupant(cISC4Occupant* occupant, bool post) {
+    platform::AssertMainThread("cSC4OccupantManager::MoveOccupant");
     if (!occupant || !occupant->IsFlagSet(1)) return false;
     std::unique_lock<std::recursive_mutex> lock(mutex_);
     std::uint8_t old[4];

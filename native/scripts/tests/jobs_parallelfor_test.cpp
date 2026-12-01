@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "jobs/ParallelRunner.h"
+#include "platform/MainThread.h"
 
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
@@ -28,6 +29,7 @@ static std::vector<std::uint64_t> Pass(std::size_t count, std::size_t chunkSize,
 }
 
 int main() {
+    platform::MarkMainThread();
     // no pool: in order, on the caller
     {
         std::vector<std::size_t> order;
@@ -55,13 +57,16 @@ int main() {
             CHECK(chunks == serialChunks); // from the same chunks
         }
         // more than one thread took part (with more than one worker and enough chunks, over a few tries)
-        std::atomic<int> others{0};
+        std::atomic<int> others{0}, wrongThreadAnswer{0};
         const std::thread::id self = std::this_thread::get_id();
         for (int round = 0; round < 50 && others.load() == 0; ++round)
             jobs::ParallelFor(4000, 1, [&](std::size_t, std::size_t, std::size_t) {
                 if (std::this_thread::get_id() != self) others.fetch_add(1, std::memory_order_relaxed);
+                // what the main-thread check (platform/MainThread.h) decides by: only the caller is the main thread
+                if (platform::OnMainThread() != (std::this_thread::get_id() == self)) wrongThreadAnswer.fetch_add(1, std::memory_order_relaxed);
             });
         CHECK(others.load() > 0);
+        CHECK(wrongThreadAnswer.load() == 0);
         // a pass inside a chunk: in order, on the chunk's own thread
         std::atomic<int> nestedWrong{0};
         std::vector<std::uint64_t> sums(16, 0);

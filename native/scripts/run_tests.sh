@@ -11,7 +11,7 @@ mkdir -p "$OUT/obj"
 # its objects and logs go to their own folder, sc4-tests-thread)
 SANITIZE="address,undefined"
 if [ "${SAN:-}" = thread ]; then SANITIZE=thread; OUT="$OUT-thread"; if [ $# -eq 0 ]; then rm -rf "$OUT"; fi; mkdir -p "$OUT/obj"; fi
-FLAGS=(-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -Wall -Wextra -g -O1 -fsanitize=$SANITIZE -Isrc -Iscripts/tests/stubs)
+FLAGS=(-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -Wall -Wextra -g -O1 -fsanitize=$SANITIZE -DOCB_THREADCHECK -Isrc -Iscripts/tests/stubs)
 if [ "$(uname)" = Linux ]; then
   # the Mac-derived sources' Darwin names, as scripts/build_linux_game.sh builds them
   FLAGS+=(-include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim
