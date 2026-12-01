@@ -8,6 +8,8 @@
 # Hidden among the rows are controls: functions the map or a hand verdict already answers, shown as open. A reader
 # cannot tell them apart; the share it gets right is the packet's score, and a packet under the bar is thrown away.
 #   python3 -I tools/names/packet.py --build [ROWS=40]   re/names/packets/Pnnn/packet.md, keys in re/names/packet-keys
+#   python3 -I tools/names/packet.py --rebuild Pnnn [...] single packets again (a stretch with few known functions takes
+#                                                         its controls from the nearest ones outside it)
 #   python3 -I tools/names/packet.py --check Pnnn [...]   reads Pnnn/verdicts.tsv: format, controls, evidence
 #   python3 -I tools/names/packet.py --ingest             accepted rows of every checked packet -> the ledger's answers
 #                                                         (tool win_packet.py), missing / unclear rows -> packet-left.tsv
@@ -141,6 +143,126 @@ def plan(w, rows_per):
     return packets
 
 
+def make_packet(w, pid, addrs, index):
+    S = w.S
+    rnd = random.Random(pid)
+    lo, hi = int(addrs[0], 16), int(addrs[-1], 16)
+    pad = 0x600
+    span = [a for a in w.order if lo - pad <= int(a, 16) <= hi + pad]
+    pool = [a for a in span if a not in addrs and w.control_truth(a) and lo - 0x200 <= int(a, 16) <= hi + 0x200]
+    want = max(4, round(len(addrs) * 0.15))
+    truth = {a: w.control_truth(a) for a in pool}
+    handc = [a for a in pool if a in w.hand and truth[a][0] != 'replaced']
+    rnd.shuffle(handc)
+    libc = [a for a in pool if truth[a][0] == 'replaced']
+    rnd.shuffle(libc)
+    rest = [a for a in pool if a not in w.hand and truth[a][0] != 'replaced']
+    rnd.shuffle(rest)
+    controls = (handc[:want // 2] + rest)[:want] + libc[:2]
+    if len(controls) < 5:       # a stretch with hardly a known function: the nearest ones outside it, by distance
+        mid = (lo + hi) // 2
+        far = [a for a in w.order if a not in addrs and a not in controls and abs(int(a, 16) - mid) < 0x18000
+               and (w.control_truth(a) or ('', ''))[0] in ('wired', 'covered')]
+        far.sort(key=lambda a: min(abs(int(a, 16) - lo), abs(int(a, 16) - hi)))
+        for a in far[:6 - len(controls)]:
+            truth[a] = w.control_truth(a)
+            controls.append(a)
+        span = [a for a in w.order if min(lo - pad, min(int(c, 16) for c in controls) if controls else lo) <= int(a, 16)
+                <= max(hi + pad, max(int(c, 16) for c in controls) if controls else hi)]
+    truth = {a: truth[a] for a in controls}
+    hidden_defs = {t[1].split(' ', 1)[1] for t in truth.values() if t[0] == 'wired'}
+    rows = sorted(addrs + controls)
+    rowid = {a: 'R%02d' % (k + 1) for k, a in enumerate(rows)}
+    out = ['# Packet %s: %d functions of the Windows game to identify' % (pid, len(rows)), '']
+    # the stretch in order
+    out += ['## The stretch, in address order (the original source order of these files)', '']
+    run = []
+
+    def flush():
+        if len(run) > 6:
+            out.extend(run[:3] + ['    ... %d more known functions ...' % (len(run) - 5)] + run[-2:])
+        else:
+            out.extend(run)
+        run.clear()
+    files = collections.Counter()
+    for a in span:
+        if a in rowid:
+            flush()
+            out.append('%s    %d bytes' % (rowid[a], w.sizes[a]))
+            if a in truth and truth[a][0] == 'wired':
+                files[truth[a][1].split(':', 1)[0]] += 1
+            continue
+        y = S.port_of_win.get(a)
+        if y:
+            files[S.loc[y][0]] += 1
+            run.append('    %s    (%s:%d)' % (y, S.loc[y][0], S.loc[y][1]))
+        elif a in w.named:
+            run.append('    %s    (no port function)' % (W.plain(w.named[a]) or 'named function'))
+        else:
+            c = S.ledger.get(a)
+            if c and c[4] != 'open':
+                run.append('    [%s]' % c[4])
+    flush()
+    for a in rows:           # files of the rows' paired callers too
+        for c in S.callers_of.get(a, ()):
+            y = S.port_of_win.get(c)
+            if y and c not in rowid:
+                files[S.loc[y][0]] += 0.5
+    out += ['', '## Port files this stretch lives in', '']
+    top = [f for f, n in files.most_common(6) if n >= 1]
+    for f in top:
+        try:
+            total = sum(1 for _ in open(os.path.join(W.ROOT, f), encoding='utf-8', errors='replace'))
+        except OSError:
+            continue
+        fr = [(line, name) for line, name, win in sorted(w.by_file[f])
+              if (not win and w.free(name)) or name in hidden_defs]
+        out.append('### %s (%d lines; %d known functions of the stretch are here)' % (f, total, int(files[f])))
+        out.append('definitions no Windows function has yet (line Name):')
+        out.append(', '.join('%d %s' % (line, name) for line, name in fr[:160]) or '(none)')
+        out.append('')
+    out += ['## The functions', '']
+    for a in rows:
+        c = S.ledger.get(a) if a not in truth else None
+        owner = ''
+        if c:
+            owner = S.owner(a)
+        elif rnd.random() < 0.7 and truth[a][1]:
+            owner = W.class_of(truth[a][1].split(' ', 1)[1])
+        pops = S.pops.get(a)
+        out.append('### %s  (%d bytes%s%s)' % (rowid[a], w.sizes[a],
+                                             ', pops %s argument bytes' % pops if pops is not None else '',
+                                             ', class ' + owner if owner else ''))
+        sl = W.slots().get(a)
+        if sl:
+            out.append('table slot: ' + ', '.join('slot %d (offset 0x%x) of a class table' % (i, 4 * i) for _, i in sl[:3]))
+        cs = sorted(S.callers_of.get(a, ()))
+        if cs:
+            out.append('called by: ' + ', '.join(w.label(x, rowid) for x in cs[:8]) + (' ... %d more' % (len(cs) - 8) if len(cs) > 8 else ''))
+        else:
+            out.append('called by: nothing directly (a table slot or a callback)')
+        ce = S.wseq.get(a, ())
+        if ce:
+            out.append('calls, in order: ' + ', '.join(w.label(x, rowid) for x in ce[:16]))
+        st = [s for s in w.strs.get(a, []) if len(s) >= 3][:6]
+        if st:
+            out.append('strings: ' + ' | '.join(repr(s[:80]) for s in st))
+        out.append('```c')
+        out += w.decompile(a, rowid)
+        out += ['```', '']
+    d = os.path.join(PK, pid)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, 'packet.md'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(out) + '\n')
+    with open(os.path.join(KEYS, pid + '.tsv'), 'w', encoding='utf-8') as f:
+        f.write('row\taddress\tkind\ttruth answer\ttruth port\n')
+        for a in rows:
+            t = truth.get(a)
+            f.write('%s\t%s\t%s\t%s\t%s\n' % (rowid[a], a, 'control' if t else 'real', t[0] if t else '', t[1] if t else ''))
+    paired_callers = sum(1 for a in addrs if any(x in S.port_of_win for x in S.callers_of.get(a, ())))
+    index.append((pid, len(addrs), len(controls), len(out), paired_callers, addrs[0], addrs[-1], top[0] if top else ''))
+
+
 def build(rows_per):
     w = World()
     S = w.S
@@ -151,6 +273,9 @@ def build(rows_per):
     for d in done:
         for c in W.rows(os.path.join(KEYS, d + '.tsv')):
             read.add(c[1])
+    if not os.environ.get('PACKET_APPEND') and any(
+            os.path.exists(os.path.join(PK, d, 'reader.started')) or d in done for d in os.listdir(PK)):
+        sys.exit('packets are out with readers or read: --rebuild Pnnn for single ones, PACKET_APPEND=1 --build for a new round')
     packets = plan(w, rows_per)
     n0 = 1 + max([int(d[1:]) for d in os.listdir(KEYS) if d[1:5].isdigit()] or [0]) if os.environ.get('PACKET_APPEND') else 1
     made = 0
@@ -162,112 +287,7 @@ def build(rows_per):
         addrs = [a for a in addrs if a not in read]
         if not addrs:
             continue
-        rnd = random.Random(pid)
-        lo, hi = int(addrs[0], 16), int(addrs[-1], 16)
-        pad = 0x600
-        span = [a for a in w.order if lo - pad <= int(a, 16) <= hi + pad]
-        pool = [a for a in span if a not in addrs and w.control_truth(a) and lo - 0x200 <= int(a, 16) <= hi + 0x200]
-        want = max(4, round(len(addrs) * 0.15))
-        truth = {a: w.control_truth(a) for a in pool}
-        handc = [a for a in pool if a in w.hand and truth[a][0] != 'replaced']
-        rnd.shuffle(handc)
-        libc = [a for a in pool if truth[a][0] == 'replaced']
-        rnd.shuffle(libc)
-        rest = [a for a in pool if a not in w.hand and truth[a][0] != 'replaced']
-        rnd.shuffle(rest)
-        controls = (handc[:want // 2] + rest)[:want] + libc[:2]
-        truth = {a: truth[a] for a in controls}
-        hidden_defs = {t[1].split(' ', 1)[1] for t in truth.values() if t[0] == 'wired'}
-        rows = sorted(addrs + controls)
-        rowid = {a: 'R%02d' % (k + 1) for k, a in enumerate(rows)}
-        out = ['# Packet %s: %d functions of the Windows game to identify' % (pid, len(rows)), '']
-        # the stretch in order
-        out += ['## The stretch, in address order (the original source order of these files)', '']
-        run = []
-
-        def flush():
-            if len(run) > 6:
-                out.extend(run[:3] + ['    ... %d more known functions ...' % (len(run) - 5)] + run[-2:])
-            else:
-                out.extend(run)
-            run.clear()
-        files = collections.Counter()
-        for a in span:
-            if a in rowid:
-                flush()
-                out.append('%s    %d bytes' % (rowid[a], w.sizes[a]))
-                if a in truth and truth[a][0] == 'wired':
-                    files[truth[a][1].split(':', 1)[0]] += 1
-                continue
-            y = S.port_of_win.get(a)
-            if y:
-                files[S.loc[y][0]] += 1
-                run.append('    %s    (%s:%d)' % (y, S.loc[y][0], S.loc[y][1]))
-            elif a in w.named:
-                run.append('    %s    (no port function)' % (W.plain(w.named[a]) or 'named function'))
-            else:
-                c = S.ledger.get(a)
-                if c and c[4] != 'open':
-                    run.append('    [%s]' % c[4])
-        flush()
-        for a in rows:           # files of the rows' paired callers too
-            for c in S.callers_of.get(a, ()):
-                y = S.port_of_win.get(c)
-                if y and c not in rowid:
-                    files[S.loc[y][0]] += 0.5
-        out += ['', '## Port files this stretch lives in', '']
-        top = [f for f, n in files.most_common(6) if n >= 1]
-        for f in top:
-            try:
-                total = sum(1 for _ in open(os.path.join(W.ROOT, f), encoding='utf-8', errors='replace'))
-            except OSError:
-                continue
-            fr = [(line, name) for line, name, win in sorted(w.by_file[f])
-                  if (not win and w.free(name)) or name in hidden_defs]
-            out.append('### %s (%d lines; %d known functions of the stretch are here)' % (f, total, int(files[f])))
-            out.append('definitions no Windows function has yet (line Name):')
-            out.append(', '.join('%d %s' % (line, name) for line, name in fr[:160]) or '(none)')
-            out.append('')
-        out += ['## The functions', '']
-        for a in rows:
-            c = S.ledger.get(a) if a not in truth else None
-            owner = ''
-            if c:
-                owner = S.owner(a)
-            elif rnd.random() < 0.7 and truth[a][1]:
-                owner = W.class_of(truth[a][1].split(' ', 1)[1])
-            pops = S.pops.get(a)
-            out.append('### %s  (%d bytes%s%s)' % (rowid[a], w.sizes[a],
-                                                 ', pops %s argument bytes' % pops if pops is not None else '',
-                                                 ', class ' + owner if owner else ''))
-            sl = W.slots().get(a)
-            if sl:
-                out.append('table slot: ' + ', '.join('slot %d (offset 0x%x) of a class table' % (i, 4 * i) for _, i in sl[:3]))
-            cs = sorted(S.callers_of.get(a, ()))
-            if cs:
-                out.append('called by: ' + ', '.join(w.label(x, rowid) for x in cs[:8]) + (' ... %d more' % (len(cs) - 8) if len(cs) > 8 else ''))
-            else:
-                out.append('called by: nothing directly (a table slot or a callback)')
-            ce = S.wseq.get(a, ())
-            if ce:
-                out.append('calls, in order: ' + ', '.join(w.label(x, rowid) for x in ce[:16]))
-            st = [s for s in w.strs.get(a, []) if len(s) >= 3][:6]
-            if st:
-                out.append('strings: ' + ' | '.join(repr(s[:80]) for s in st))
-            out.append('```c')
-            out += w.decompile(a, rowid)
-            out += ['```', '']
-        d = os.path.join(PK, pid)
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, 'packet.md'), 'w', encoding='utf-8') as f:
-            f.write('\n'.join(out) + '\n')
-        with open(os.path.join(KEYS, pid + '.tsv'), 'w', encoding='utf-8') as f:
-            f.write('row\taddress\tkind\ttruth answer\ttruth port\n')
-            for a in rows:
-                t = truth.get(a)
-                f.write('%s\t%s\t%s\t%s\t%s\n' % (rowid[a], a, 'control' if t else 'real', t[0] if t else '', t[1] if t else ''))
-        paired_callers = sum(1 for a in addrs if any(x in S.port_of_win for x in S.callers_of.get(a, ())))
-        index.append((pid, len(addrs), len(controls), len(out), paired_callers, addrs[0], addrs[-1], top[0] if top else ''))
+        make_packet(w, pid, addrs, index)
         made += 1
     with open(os.path.join(W.N, 'packet-index.tsv'), 'w', encoding='utf-8') as f:
         f.write('packet\topen rows\tcontrols\tlines\trows with a paired caller\tfirst\tlast\tmain port file\n')
@@ -275,6 +295,26 @@ def build(rows_per):
             f.write('\t'.join(str(x) for x in r) + '\n')
     print('packets: %d built (%d open functions, %d controls) -> %s' % (
         made, sum(r[1] for r in index), sum(r[2] for r in index), PK))
+
+
+def rebuild(pids):
+    """single packets again from their own rows (those still open), never one a reader has"""
+    w = World()
+    index = {c[0]: c for c in W.rows(os.path.join(W.N, 'packet-index.tsv'))}
+    for pid in pids:
+        d = os.path.join(PK, pid)
+        if os.path.exists(os.path.join(d, 'reader.started')) or os.path.exists(os.path.join(d, 'verdicts.tsv')):
+            print('%s: with a reader or read, left alone' % pid)
+            continue
+        addrs = [c[1] for c in W.rows(os.path.join(KEYS, pid + '.tsv')) if c[2] == 'real' and w.S.is_open(c[1])]
+        row = []
+        make_packet(w, pid, addrs, row)
+        index[pid] = [str(x) for x in row[0]]
+        print('%s: %d rows, %d controls' % (pid, row[0][1], row[0][2]))
+    with open(os.path.join(W.N, 'packet-index.tsv'), 'w', encoding='utf-8') as f:
+        f.write('packet\topen rows\tcontrols\tlines\trows with a paired caller\tfirst\tlast\tmain port file\n')
+        for k in sorted(index):
+            f.write('\t'.join(index[k]) + '\n')
 
 
 def same_def(a, b):
@@ -499,6 +539,8 @@ if __name__ == '__main__':
         sys.exit('see the header')
     if a[0] == '--build':
         build(int(a[1]) if len(a) > 1 else 40)
+    elif a[0] == '--rebuild':
+        rebuild(a[1:])
     elif a[0] == '--check':
         w = World()
         CT = winport.Content(w.S)
