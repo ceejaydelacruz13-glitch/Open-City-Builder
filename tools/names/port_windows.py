@@ -18,7 +18,9 @@ MAP = os.path.join(ROOT, 're', 'names', 'functions.tsv')
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 're', 'names', 'port-windows.tsv')
 
 DEF = re.compile(r'^(?:[A-Za-z_][\w:<>,*&\s]*?[\s*&])?((?:[A-Za-z_]\w*(?:<[^<>()]*>)?::)+~?[A-Za-z_]\w*)\s*\(')
-# a free function (no class): only a name the map knows counts, so a call or a declaration never does
+# a free function (no class); a call or a declaration never counts: the body must open before any ';' (below)
+NOT_FUNCTIONS = {'if', 'for', 'while', 'switch', 'return', 'sizeof', 'defined', 'static_assert', 'decltype', 'alignof',
+                 'main'}
 FREE = re.compile(r'^(?:static\s+)?[A-Za-z_][\w:<>,*&\s]*?[\s*&]([A-Za-z_]\w*)\s*\(')
 I386 = re.compile(r'i386\s+(?:0x)?([0-9a-fA-F]{6,8})\b')
 SKIP_LEAD = ('return ', 'if ', 'else', 'for ', 'while ', 'switch ', 'case ', 'using ', 'typedef ', 'namespace ', '#', '//', '*')
@@ -74,7 +76,7 @@ for dirpath, _, files in os.walk(SRC):
             m = DEF.match(text)
             if not m:
                 m = FREE.match(text)
-                if not m or m.group(1) not in by_name:
+                if not m or m.group(1) in NOT_FUNCTIONS:
                     continue
             # a definition: the body opens after the parameter list closes (it may span many lines), before any ';'
             tail = ' '.join(lines[i:i + 4])
