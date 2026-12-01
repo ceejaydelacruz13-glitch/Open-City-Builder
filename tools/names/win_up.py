@@ -5,6 +5,7 @@
 # call that callee); minus half the paired callees only one side calls; +2 when the structure pass's owner of W is y's
 # class; another known class excludes y; one shared call alone needs the owner to agree. Size and `ret N` must agree,
 # and the Windows bytes per port source line must lie in 4..128 (2% to 98% of the paired functions).
+# Bonuses (capped): the virtual calls in order (winport.VSlots), the values both hold (winport.Content).
 # W takes its best y when the score reaches MIN, beats the second
 # by MARGIN, and W is y's best too. Windows data and the port's source only.
 #   python3 -I tools/names/win_up.py [--dry]   proposals -> re/names/win-up.tsv; answers through write_answers
@@ -24,6 +25,8 @@ TOOL = 'win_up.py'
 MIN = float(os.environ.get('WIN_UP_MIN', '4'))
 MARGIN = float(os.environ.get('WIN_UP_MARGIN', '2'))
 S = winport.State(TOOL)
+VS = winport.VSlots(S)
+CT = winport.Content(S)
 npfuncs = len(S.pseq) + 1
 
 
@@ -68,6 +71,12 @@ def score(w, y, pw, taken):
     same = bool(o) and o == yc
     if len(common) < 2 and not same:
         return None                       # one shared call alone needs the owner to agree
+    v = VS.score(w, y)
+    if v is not None:
+        s += max(0.0, min(6.0, v / 4))    # the virtual calls in order: a bonus, capped
+    c = CT.score(w, y)
+    if c:
+        s += min(4.0, c / 3)              # the IDs / floats / strings both hold: a bonus, capped
     return s + (2 if same else 0)
 
 

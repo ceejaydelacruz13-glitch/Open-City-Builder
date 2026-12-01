@@ -237,3 +237,48 @@ def lcs(a, b):
         else:
             j += 1
     return out
+
+
+class Content:
+    """distinctive values (IDs, floats) and string literals of both sides, as win_content.py reads them"""
+
+    def __init__(self, S):
+        import math
+        import win_content as WC
+        self.WC = WC
+        self.idx = WC.port_index()
+        self.holds = collections.defaultdict(set)
+        for x, ds in self.idx.items():
+            for _, _, name, _ in ds:
+                self.holds[name].add(x)
+        self.strs = W.strings()
+        pstr = collections.defaultdict(set)
+        for name, (f, line) in S.loc.items():
+            try:
+                body = WC.cmp.body_at(os.path.join(W.ROOT, f), line)
+            except (OSError, IndexError):
+                continue
+            for s in re.findall(r'"((?:\\.|[^"\\]){4,})"', body):
+                pstr[s].add(name)
+                self.holds[name].add(('s', s))
+        self.df = {x: len({d[2] for d in ds}) for x, ds in self.idx.items()}
+        for s, names in pstr.items():
+            self.df[('s', s)] = len(names)
+        n = len(S.defs) + 1
+        self.wt = {x: math.log(n / v) for x, v in self.df.items()}
+        self._wv = {}
+
+    def wvals(self, w):
+        if w not in self._wv:
+            WC = self.WC
+            v = {x for x in WC.win_values(w) if WC.in_port(x) and not WC.idiom(x)}
+            v |= {('s', s) for s in self.strs.get(w, []) if len(s) >= 4 and ('s', s) in self.df}
+            self._wv[w] = {x for x in v if x in self.wt}
+        return self._wv[w]
+
+    def score(self, w, y):
+        """the rarity weight of the values both hold; None when W holds none"""
+        v = self.wvals(w)
+        if not v:
+            return None
+        return sum(self.wt[x] for x in v if x in self.holds.get(y, ()))
