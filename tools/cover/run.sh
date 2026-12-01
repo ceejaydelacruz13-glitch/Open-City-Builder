@@ -69,5 +69,5 @@ python3 -I "$root/tools/names/win_cover.py" --import "${args[@]}"
 hitfiles=(); for (( i = 0; i < ${#args[@]}; i += 2 )); do hitfiles+=("${args[i]}"); done
 python3 -I "$root/tools/names/win_callers.py" --import "${hitfiles[@]}" && python3 -I "$root/tools/names/win_callers.py"
 [[ -s "$logs/ob-cover-edges.txt" ]] && cp -f "$logs/ob-cover-edges.txt" "$work/runs/$name.edges"
-python3 -I "$root/tools/names/win_ledger.py" >/dev/null
+python3 -I "$root/tools/names/win_ledger.py" >/dev/null || echo "note: the ledger refused some answers (python3 -I tools/names/win_ledger.py lists them)"
 python3 -I "$root/tools/names/win_cover.py" --top 25

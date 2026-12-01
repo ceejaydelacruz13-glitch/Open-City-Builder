@@ -8,6 +8,7 @@
 #   python3 -I tools/names/review.py --show ADDR [...]   the decompile (first LINES lines), callers / callees with their
 #                                                        port functions, and each candidate's source beside its evidence
 #   python3 -I tools/names/review.py --next N            --show for the next N queue rows that have no hand verdict
+#   python3 -I tools/names/review.py --skip ADDR WHY    sets a row aside (re/names/review-skipped.tsv) so --next moves on
 #   python3 -I tools/names/review.py --verdict ADDR ANSWER [N|FILE:LINE NAME] EVIDENCE...
 #                                                        appends to win-hand.tsv; N picks candidate N of the queue row.
 #                                                        Refused: an address not open in the ledger, a port function the
@@ -24,6 +25,7 @@ import winport  # noqa: E402
 
 QUEUE = os.path.join(W.N, 'review-queue.tsv')
 HAND = os.path.join(W.N, 'win-hand.tsv')
+SKIP = os.path.join(W.N, 'review-skipped.tsv')
 LINES = int(os.environ.get('REVIEW_LINES', '45'))
 
 
@@ -36,7 +38,10 @@ def load_queue():
 
 
 def hand_done():
-    return {c[0] for c in W.rows(HAND, skip=0) if c}
+    done = {c[0] for c in W.rows(HAND, skip=0) if c}
+    if os.path.exists(SKIP):
+        done |= {c[0] for c in W.rows(SKIP, skip=0) if c}
+    return done
 
 
 def build(maxn):
@@ -189,3 +194,6 @@ if __name__ == '__main__':
         show([w for w in rows if S.is_open(w)][:n])
     elif a[0] == '--verdict':
         verdict(a[1:])
+    elif a[0] == '--skip':
+        with open(SKIP, 'a', encoding='utf-8') as f:
+            f.write('%s\t%s\t%s\n' % (W.a8(a[1]), ' '.join(a[2:]), datetime.date.today().isoformat()))

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Phase 6l: open Windows functions reached through a class table, paired by the virtual call that reaches them.
-# The coverage runs of the original record each function's first run-time caller (re/names/win-callers.tsv), which for
+# The coverage runs of the original record each function's first run-time caller (re/names/win-callers.tsv) and, since
+# s119, every caller (re/names/run-edges-win.tsv), which for
 # a table slot is the code making the virtual call. When that caller C is paired with port function P, the methods P
 # calls virtually (re/names/port-calls.tsv, kind vcall) name what C may be calling. An open Windows function W in a class
 # table whose owner (win_owner.py) is class K is K::M when exactly one of those methods M has a free port definition
@@ -30,6 +31,9 @@ for c in W.rows(os.path.join(W.N, 'win-callers.tsv')):
         if f:
             rt[W.a8(c[0])].add(f)
 COMMON = {'AddRef', 'Release', 'QueryInterface', 'RemoveRef', 'RefCount'}   # every object's; says nothing
+if os.path.exists(os.path.join(W.N, 'run-edges-win.tsv')):     # every run-time caller (tools/names/run_edges.py)
+    for c in W.rows(os.path.join(W.N, 'run-edges-win.tsv')):
+        rt[c[2]].add(c[0])
 vmeth = collections.defaultdict(set)     # port function -> methods it calls virtually
 for c in W.rows(os.path.join(W.N, 'port-calls.tsv')):
     if len(c) > 5 and c[4] == 'vcall' and '::' in c[5]:

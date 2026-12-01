@@ -45,6 +45,11 @@ class State:
                 continue
             self.callers_of[W.a8(c[2])].add(W.a8(c[0]))
             wseq[W.a8(c[0])].append((int(c[1], 16), W.a8(c[2])))
+        dyn = os.environ.get('WIN_DYN') and os.path.exists(os.path.join(W.N, 'run-edges-win.tsv'))
+        if dyn:       # run-time calls (tools/names/run_edges.py), virtual calls included, at their call-site address
+            for c in W.rows(os.path.join(W.N, 'run-edges-win.tsv')):
+                self.callers_of[c[2]].add(c[0])
+                wseq[c[0]].append((int(c[1], 16) - 5, c[2]))
         self.wseq = {}
         for k, v in wseq.items():
             seen, out = set(), []
@@ -60,6 +65,16 @@ class State:
                 self.pcallers[c[5]].add(c[2])
                 if c[5] not in self.pseq[c[2]]:
                     self.pseq[c[2]].append(c[5])
+        if dyn and os.path.exists(os.path.join(W.N, 'run-edges-port.tsv')):
+            extra = collections.defaultdict(list)
+            for c in W.rows(os.path.join(W.N, 'run-edges-port.tsv')):
+                if c[2] in self.defs and not c[2].startswith('std::'):
+                    self.pcallers[c[2]].add(c[0])
+                    extra[c[0]].append((int(c[1], 16), c[2]))
+            for caller, lst in extra.items():
+                for _, callee in sorted(lst):
+                    if callee not in self.pseq[caller]:
+                        self.pseq[caller].append(callee)     # after the source-order calls: order is approximate
         self.sizes = W.functions()
         self.pops = W.pops()
         self._src, self._bl, self._ab = {}, {}, {}
