@@ -63,9 +63,14 @@ fi
 # it the folder must hold no version.dll, so a plain run is the untouched original.
 apps="$bed/game/Apps"
 rm -f "$apps/version.dll" "$apps/ob-hooks.txt"
+rm -f "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt"
 if [[ -n "$hook" ]]; then
-  [[ -f "$root/build/vc71/version.dll" ]] || { echo "no build/vc71/version.dll: run tools/build.sh" >&2; exit 1; }
-  cp "$root/build/vc71/version.dll" "$apps/version.dll"
+  # OB_HOOK_DLL=path runs another DLL in VERSION.dll's place (tools/cover: coverage); OB_COVER_LIST=file is the
+  # address list the coverage DLL reads, and its hits come back as logs/ob-cover-hits.txt.
+  dll="${OB_HOOK_DLL:-$root/build/vc71/version.dll}"
+  [[ -f "$dll" ]] || { echo "no $dll: run tools/build.sh (or tools/cover/build.sh)" >&2; exit 1; }
+  cp "$dll" "$apps/version.dll"
+  [[ -n "${OB_COVER_LIST:-}" ]] && cp "$OB_COVER_LIST" "$apps/ob-cover.txt"
   WINEDLLOVERRIDES="$WINEDLLOVERRIDES;version=n,b"
 fi
 
@@ -78,9 +83,13 @@ cat "$bed/logs/lifetime.txt" 2>/dev/null || echo "no lifetime recorded (see scra
 if [[ -n "$hook" ]]; then
   if [[ -f "$apps/ob-hooks.txt" ]]; then
     tr -d '\r' <"$apps/ob-hooks.txt" | tee "$bed/logs/ob-hooks.txt" | sed 's/^/hook: /'
-  else
+  elif [[ -z "${OB_COVER_LIST:-}" ]]; then
     echo "hook: no ob-hooks.txt written (the hook DLL did not load or did not report)"
   fi
-  rm -f "$apps/version.dll" "$apps/ob-hooks.txt"
+  if [[ -f "$apps/ob-cover-hits.txt" ]]; then
+    tr -d '\r' <"$apps/ob-cover-hits.txt" >"$bed/logs/ob-cover-hits.txt"
+    echo "cover: $(wc -l <"$bed/logs/ob-cover-hits.txt") functions reached (logs/ob-cover-hits.txt)"
+  fi
+  rm -f "$apps/version.dll" "$apps/ob-hooks.txt" "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt"
 fi
 echo "log: $bed/logs/game.out"

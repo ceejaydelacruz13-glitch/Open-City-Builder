@@ -221,6 +221,28 @@ def load_rules(path=RULES):
     return out
 
 
+OWNER_KINDS = {'own-replaced': 'replaced', 'own-notneeded': 'not-needed'}
+
+
+def load_owner_rules(path=RULES):
+    """rules by owner class (the structure pass's owner; a trailing * matches a prefix): (answer, pattern, reason)"""
+    out = []
+    for n, line in enumerate(open(path, encoding='utf-8'), 1):
+        c = line.rstrip('\n').split('\t')
+        if c[0] in OWNER_KINDS:
+            if len(c) < 3 or not c[2].strip():
+                sys.exit('%s:%d: a rule needs its reason' % (path, n))
+            out.append((OWNER_KINDS[c[0]], c[1], c[2]))
+    return out
+
+
+def owner_rule(rules, owner):
+    for ans, pat, reason in rules:
+        if owner == pat or (pat.endswith('*') and owner.startswith(pat[:-1])):
+            return ans, pat, reason
+    return None
+
+
 def load_answers(path=ANSWERS):
     out = []
     if os.path.exists(path):

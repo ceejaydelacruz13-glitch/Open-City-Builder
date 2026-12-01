@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Phase 6l: the port's call graph (tools/names/port_calls.py) over every source of the game's link list, into
+# re/names/port-calls.tsv. Parses only; no object is written and the build directory is not touched.
+#   bash scratch/s77/hostwall.sh bash tools/names/port_calls.sh [WORKDIR, default scratch/port-calls]
+# JOBS=N parallel parses (default: a quarter of the cores).
+set -u
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK="${1:-$ROOT/scratch/port-calls}"
+mkdir -p "$WORK"
+rm -f "$WORK"/*.calls "$WORK"/*.err
+cd "$ROOT/native" || exit 1
+PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libjpeg libmpg123)"
+FFMPEG_PKGS="libavformat libavcodec libavutil libswscale libswresample"
+if pkg-config --exists $FFMPEG_PKGS; then PKG="$PKG $(pkg-config --cflags $FFMPEG_PKGS) -DOCB_HAVE_FFMPEG"; fi
+LUA=../third_party/lua-5.0.2
+CF="-resource-dir $(clang++ -print-resource-dir) -std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim -D_CS_DARWIN_USER_TEMP_DIR=_CS_PATH -O0 -w -Isrc $PKG -Ibuild/generated -I$LUA/include -I$LUA/src"
+export CF WORK ROOT
+N=$(nproc --all)
+JOBS="${JOBS:-$(( N > 4 ? N / 4 : 1 ))}"
+grep -v '^#' scripts/linux_game_link_list.txt | xargs -r -P "$JOBS" -n 1 sh -c '
+  o="$WORK/$(echo "$0" | tr "/" "_")"
+  python3 -I "$ROOT/tools/names/port_calls.py" --one "$0" "$o.calls" $CF 2>"$o.err"
+  [ -s "$o.err" ] || rm -f "$o.err"'
+bad=$(ls "$WORK"/*.err 2>/dev/null | wc -l)
+echo "sources with parse errors: $bad"
+python3 -I "$ROOT/tools/names/port_calls.py" --merge "$WORK" "$ROOT/re/names/port-calls.tsv"

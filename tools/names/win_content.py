@@ -72,6 +72,28 @@ def port_index():
     return dict(idx)
 
 
+def idiom(x):
+    """why an integer the decompile shows is the compiler's arithmetic and not a value of the source ('' = it is one)"""
+    if x[0] != 'i':
+        return ''
+    v = x[1]
+    if v >= 0xff000000:
+        return 'a small negative number'
+    if v & 0x80000000 and ((v & 0x7fffffff) + 1) & (v & 0x7fffffff) == 0:
+        return 'signed remainder mask'
+    if v & 0xffffff00 == 0x40000000 or v in (0x3fffffff, 0x1fffffff, 0x7fffffff, 0x0fffffff, 0x7ffffffe, 0x3ffffffe):
+        return 'container size limit'
+    for k in range(24, 45):
+        d = round((1 << k) / v) if v else 0
+        if 3 <= d <= 4096 and abs(v * d - (1 << k)) <= d:
+            return 'division by %d as a multiplication' % d
+        if v & 0x80000000:
+            d2 = round((1 << k) / (v | (1 << 32))) if k > 33 else 0
+            if 3 <= d2 <= 4096 and abs((v | (1 << 32)) * d2 - (1 << k)) <= d2:
+                return 'division by %d as a multiplication' % d2
+    return ''
+
+
 def in_port(x):
     return x in cmp.all_consts or f5(x) in cmp.all_f5
 
@@ -99,19 +121,33 @@ def main():
             stat['no distinctive value or string'] += 1
             continue
         stat['with values or strings'] += 1
-        gone = sorted(x for x in vals if not in_port(x))
+        gone = sorted(x for x in vals if not in_port(x) and not idiom(x))
+        # a bool set in the low byte of a register that still holds an ID: the value differs from another one of the
+        # function (or from one within 0x20 of it) only in its low byte, which is 0 or 1
+        ints = {x[1] for x in vals if x[0] == 'i'}
+        gone = [x for x in gone if not (x[0] == 'i' and (x[1] & 0xff) in (0, 1) and any(
+            u != x[1] and abs((u & 0xffffff00) - (x[1] & 0xffffff00)) <= 0x100 for u in ints))]
         if gone:
             stat['a value the port has nowhere'] += 1
             ids = [x for x in gone if x[0] == 'i']
             missing.append((len(ids), len(gone), base[a], a, owner.get(a, ''), gone, ss))
     for k, v in stat.most_common():
         print('%-40s %6d' % (k, v))
+    # tier 1: an ID whose family (the top 24 bits) the port has nowhere; tier 2: only IDs next to ones the port has (a
+    # range the port may test as base + count)
+    fam = {x[1] >> 8 for x in cmp.all_consts if x[0] == 'i'}
+    tiered = []
+    for nid, n, size, a, o, gone, ss in missing:
+        lone = [x for x in gone if x[0] == 'i' and (x[1] >> 8) not in fam]
+        tiered.append((len(lone), n, size, a, o, gone, ss))
+    missing = tiered
     missing.sort(key=lambda m: (-m[0], -m[1], -m[2]))
+    print('tier 1 (an ID family the port has nowhere): %d functions; tier 2: %d' % (sum(1 for m in missing if m[0]), sum(1 for m in missing if not m[0])))
     with open(os.path.join(W.N, 'win-missing.tsv'), 'w', encoding='utf-8') as f:
-        f.write('address\tbytes\towner\tvalues nowhere in the port\tstrings\tnamed callers\n')
+        f.write('address\tbytes\towner\tvalues nowhere in the port\tstrings\tnamed callers\ttier\n')
         for nid, n, size, a, o, gone, ss in missing:
             cs = sorted({W.plain(named[c]) for c in callers.get(a, ()) if c in named})[:4]
-            f.write('%s\t%d\t%s\t%s\t%s\t%s\n' % (a, size, o, ' '.join(cmp.fmt(x) for x in gone), ' | '.join(s[:40] for s in ss[:4]), ', '.join(cs)))
+            f.write('%s\t%d\t%s\t%s\t%s\t%s\t%d\n' % (a, size, o, ' '.join(cmp.fmt(x) for x in gone), ' | '.join(s[:40] for s in ss[:4]), ', '.join(cs), 1 if nid else 2))
     print('with an ID the port has nowhere: %d; floats only: %d' % (sum(1 for m in missing if m[0]), sum(1 for m in missing if not m[0])))
     for nid, n, size, a, o, gone, ss in missing[:45]:
         print('%s %6d B %-34s %s' % (a, size, o[:34], ' '.join(cmp.fmt(x) for x in gone)[:90]))

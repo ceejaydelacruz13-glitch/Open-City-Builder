@@ -8,7 +8,8 @@
 # Answers: wired (the port has a function for it), covered (a port function carries its code), ported (written in this
 # phase), replaced (library / platform code the port answers otherwise), not-needed, unreached, open.
 # They come from re/names/win-answers.tsv (the passes; winlib.write_answers) and from the Windows rules of
-# re/names/unnecessary.tsv (kinds win, win-replaced, win-notneeded, win-unreached; pattern = ADDRESS or LOW-HIGH).
+# re/names/unnecessary.tsv (kinds win, win-replaced, win-notneeded, win-unreached; pattern = ADDRESS or LOW-HIGH; kinds
+# own-replaced, own-notneeded; pattern = the owner class the structure pass gave, a trailing * for a prefix).
 # Refused: an answer for a function outside the base; `wired` to a port definition that does not exist, or that the map
 # already pairs with another Windows function, or that two Windows functions claim; a rule whose range holds a function
 # the map names (that code has an answer).
@@ -20,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import winlib as W  # noqa: E402
 
 
-def build(answers, rules, quiet=False):
+def build(answers, rules, quiet=False, owner_rules=None):
     base, named = W.base(), W.names()
     errors = []
     defs = collections.defaultdict(list)
@@ -31,6 +32,12 @@ def build(answers, rules, quiet=False):
         inside = [a for a in paired if lo <= a <= hi]
         if inside:
             errors.append('rule %08x-%08x covers %d functions the port is paired with (first %08x %s)' % (lo, hi, len(inside), inside[0], named['%08x' % inside[0]]))
+    orules = W.load_owner_rules() if owner_rules is None else owner_rules
+    paired_classes = collections.Counter(W.class_of(named[w]) for ws in defs.values() for w in ws if w and w in named)
+    for ans, pat, reason in orules:
+        hit = [c for c in paired_classes if c and W.owner_rule([(ans, pat, reason)], c)]
+        if hit:
+            errors.append('owner rule %s covers a class the port has paired functions of (%s, %d)' % (pat, hit[0], paired_classes[hit[0]]))
     by = collections.defaultdict(list)
     for r in answers:
         if r['address'] not in base:
@@ -70,8 +77,11 @@ def build(answers, rules, quiet=False):
             row = (a, base[a], owner, role, best['answer'], best['port'], best['evidence'], best['tool'])
         else:
             rule = next((r for r in rules if r[1] <= ai <= r[2]), None)
+            orule = W.owner_rule(orules, owner) if owner else None
             if rule:
                 row = (a, base[a], owner, role, rule[0], '', rule[3][:160], 'rule %08x-%08x' % (rule[1], rule[2]))
+            elif orule:
+                row = (a, base[a], owner, role, orule[0], '', orule[2][:160], 'owner rule ' + orule[1])
             else:
                 row = (a, base[a], owner, role, 'open', '', '', '')
         out.append(row)
@@ -117,6 +127,10 @@ def main():
         hit = any('covers' in x and 'paired' in x for x in e)
         ok &= hit
         print('control 3 (a rule over a function the port is paired with): %s' % ('refused' if hit else 'ACCEPTED'))
+        _, e = build(W.load_answers(), rules, True, W.load_owner_rules() + [('not-needed', W.class_of(named[victim]), 'control')])
+        hit = any('owner rule' in x and 'paired functions' in x for x in e)
+        ok &= hit
+        print('control 5 (an owner rule over a class the port has): %s' % ('refused' if hit else 'ACCEPTED'))
         _, e = build(W.load_answers() + [dict(address=victim, answer='not-needed', port='', owner='', role='', evidence='', tool='control')], rules, True)
         hit = any('not one of the functions' in x for x in e)
         ok &= hit
