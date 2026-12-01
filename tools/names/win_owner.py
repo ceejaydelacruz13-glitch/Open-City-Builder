@@ -8,6 +8,7 @@
 #   helper   everything that refers to it (calls, jumps, taken addresses, tables) belongs to one class; found in rounds,
 #            so a helper of a helper counts                                       role: helper (N callers)
 #   one function's helper: the same, when the only referrer is one free function  owner: that function
+# A table's class can also be given by hand in re/names/win-table-classes.tsv (table, class, evidence, date).
 # A function several classes refer to has no owner; its evidence lists the classes ("shared: A x3, B x2").
 # The method name of a slot: the name the same slot carries in another table (a base or a sibling), when every named
 # function in that slot across the tables agrees on it.
@@ -45,23 +46,48 @@ def this_stores(a):
     return _this[a]
 
 
+# names the class-ID pass gives constructors and creators (re/names/win-ctors.tsv): used to decide table classes
+EXTRA, INLINE = {}, set()
+_p = os.path.join(W.N, 'win-ctors.tsv')
+if os.path.exists(_p):
+    for _c in W.rows(_p, skip=0):
+        if len(_c) >= 2 and not _c[1].startswith('GZCOM_'):
+            EXTRA[W.a8(_c[0])] = _c[1]
+            if len(_c) > 3 and _c[3] == 'inline':
+                INLINE.add(W.a8(_c[0]))
+
+
+def name_of(a, hide=None):
+    if hide and a in hide:
+        return ''
+    return named.get(a) or EXTRA.get(a, '')
+
+
 def cls(a, hide=None):
     """the class a named function's name gives ('' for a free function or a hidden / unnamed one)"""
-    if (hide and a in hide) or a not in named:
+    n = name_of(a, hide)
+    if not n:
         return ''
-    n = named[a].replace('non-virtual thunk to ', '').replace('virtual thunk to ', '')
-    return W.class_of(n)
+    return W.class_of(n.replace('non-virtual thunk to ', '').replace('virtual thunk to ', ''))
 
 
 def table_classes(hide=None):
     """table -> class, by (1) its own destructor slot, (2) the named constructor / destructor that stores it into its
     own object and stores the fewest tables that way, (3) the named functions only this table holds, when they agree"""
     out, how = {}, {}
+    # classes read by hand (re/names/win-table-classes.tsv: table, class, evidence, date) come first
+    seeds = os.path.join(W.N, 'win-table-classes.tsv')
+    if os.path.exists(seeds):
+        for c in W.rows(seeds, skip=0):
+            if len(c) >= 3 and W.a8(c[0]) in tables:
+                out[W.a8(c[0])], how[W.a8(c[0])] = c[1], 'read by hand'
     wr_tables = collections.defaultdict(set)
     for f, ts in writers.items():
         for t in ts:
             wr_tables[t].add(f)
     for t, sl in tables.items():
+        if t in out:
+            continue
         excl = [s for s in set(sl) if len({x for x, _ in slots[s]}) == 1]
         d = {cls(s, hide) for s in excl if a_method(s, hide) == 'dtor'}
         d.discard('')
@@ -73,7 +99,7 @@ def table_classes(hide=None):
             c = cls(f, hide)
             if not c or a_method(f, hide) not in ('ctor', 'dtor'):
                 continue
-            allst, first = this_stores(f)
+            allst = list(writers[f]) if f in INLINE else this_stores(f)[0]
             if t not in allst:
                 continue
             k = len(set(allst))
@@ -92,9 +118,9 @@ def table_classes(hide=None):
 
 
 def a_method(a, hide=None):
-    if (hide and a in hide) or a not in named:
+    if not name_of(a, hide):
         return ''
-    p = W.plain(named[a])
+    p = W.plain(name_of(a, hide))
     c, _, m = p.rpartition('::')
     last = c.rsplit('::', 1)[-1].partition('<')[0]
     return 'ctor' if m == last else 'dtor' if m.startswith('~') else 'method'

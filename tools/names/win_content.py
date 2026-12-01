@@ -136,13 +136,25 @@ def main():
     # tier 1: an ID whose family (the top 24 bits) the port has nowhere; tier 2: only IDs next to ones the port has (a
     # range the port may test as base + count)
     fam = {x[1] >> 8 for x in cmp.all_consts if x[0] == 'i'}
+    # IDs the port's sources spell anywhere, comments included: the porter knew the value (tier 3)
+    spelled = set()
+    for root, _, files in os.walk(os.path.join(W.ROOT, 'native', 'src')):
+        for name in files:
+            if name.endswith(('.h', '.cpp', '.inc')):
+                for m in re.finditer(r'0x0*([0-9a-fA-F]{5,8})\b', open(os.path.join(root, name), encoding='utf-8', errors='replace').read()):
+                    spelled.add(int(m.group(1), 16))
     tiered = []
+    known = 0
     for nid, n, size, a, o, gone, ss in missing:
+        gone = [x for x in gone if not (x[0] == 'i' and x[1] in spelled)]
+        if not gone:
+            known += 1
+            continue
         lone = [x for x in gone if x[0] == 'i' and (x[1] >> 8) not in fam]
-        tiered.append((len(lone), n, size, a, o, gone, ss))
+        tiered.append((len(lone), len(gone), size, a, o, gone, ss))
     missing = tiered
     missing.sort(key=lambda m: (-m[0], -m[1], -m[2]))
-    print('tier 1 (an ID family the port has nowhere): %d functions; tier 2: %d' % (sum(1 for m in missing if m[0]), sum(1 for m in missing if not m[0])))
+    print('tier 1 (an ID family the port has nowhere): %d functions; tier 2: %d; every value named in a port comment: %d' % (sum(1 for m in missing if m[0]), sum(1 for m in missing if not m[0]), known))
     with open(os.path.join(W.N, 'win-missing.tsv'), 'w', encoding='utf-8') as f:
         f.write('address\tbytes\towner\tvalues nowhere in the port\tstrings\tnamed callers\ttier\n')
         for nid, n, size, a, o, gone, ss in missing:
