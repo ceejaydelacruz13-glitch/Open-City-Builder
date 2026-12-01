@@ -16,14 +16,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import winlib as W  # noqa: E402
 import port_vtables as PV  # noqa: E402
 
+SYMBOLS = set()
+
 
 def port_names(hits, exe):
+    """(the port functions the run entered, every port function the executable has a symbol for)"""
     out = subprocess.run(['nm', '-C', '--defined-only', exe], capture_output=True, text=True, check=True).stdout
     by_addr = {}
     for line in out.splitlines():
         parts = line.split(' ', 2)
         if len(parts) == 3 and parts[1] in 'tTwW':
             by_addr[int(parts[0], 16)] = parts[2]
+    global SYMBOLS
+    SYMBOLS = {PV.strip_ns(W.plain(n)) for n in by_addr.values()}
     ran = set()
     for line in open(hits):
         line = line.strip()
@@ -45,10 +50,13 @@ def main():
     for f, line, name, win in W.port_defs():
         if win:
             by_win[win].append(PV.strip_ns(name))
-    skipped = []
+    skipped, inlined = [], 0
     for a in retail:
         names = by_win.get(a)
         if names and not any(n in ran for n in names):
+            if not any(n in SYMBOLS for n in names):
+                inlined += 1          # no symbol of its own in the port: the compiler inlined it, its entries are not seen
+                continue
             skipped.append((a, names[0]))
     owners = collections.defaultdict(lambda: [0, 0, 0])
     port_ran_by_class = collections.Counter(n.rsplit('::', 1)[0] for n in ran if '::' in n)
@@ -58,7 +66,7 @@ def main():
             owners[o][0] += 1
             owners[o][1] += base[a]
     print('stage %s: retail ran %d of the watched functions; the port ran %d of its functions' % (stage, len(retail), len(ran)))
-    print('paired functions retail ran that the port never ran: %d' % len(skipped))
+    print('paired functions retail ran that the port never ran: %d (and %d whose port function was inlined: not judged)' % (len(skipped), inlined))
     for a, n in sorted(skipped)[:top]:
         print('  %s %s' % (a, n))
     print('open functions retail ran, by owner, with the port functions of that class that ran:')

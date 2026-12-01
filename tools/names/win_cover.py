@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Phase 6l, coverage: which unnamed Windows (GOG 1.1.641) functions the retail program runs.
-#   python3 -I tools/names/win_cover.py --list OUT [--new-only]   the open functions that are confirmed entry points
+#   python3 -I tools/names/win_cover.py --list OUT [--new-only] [--paired]   the open functions that are confirmed entry points
+#                                    (--paired: and the functions the map pairs with port code)
 #                                    (called directly, or a class table slot) -> OUT; --new-only leaves out what an
 #                                    earlier run already reached, so each run watches less
 #   python3 -I tools/names/win_cover.py --import HITS NAME [HITS NAME ...]   adds stages of a run, in order, to
@@ -113,6 +114,10 @@ def main():
         led = ledger()
         seen = seen_so_far() if '--new-only' in sys.argv else {}
         keep = [a for a in sorted(base) if led[a][4] == 'open' and fn.get(a, 0) >= 1 and (callers.get(a) or a in slots) and a not in seen]
+        if '--paired' in sys.argv:
+            # also the functions the map pairs with port code: retail reaching one the port never runs is a gap
+            paired = {w for f, l, n, w in W.port_defs() if w and w in W.names()}
+            keep = sorted(set(keep) | {a for a in paired if fn.get(a, 0) >= 1 and a not in seen})
         lengths, unsafe = patch_lengths(keep)
         keep = [a for a in keep if a in lengths]
         with open(out, 'w', encoding='utf-8') as f:
@@ -140,7 +145,7 @@ def main():
         led = ledger()
         for hits, name in zip(args[0::2], args[1::2]):
             got = [W.a8(line.split()[0]) for line in open(hits, encoding='utf-8', errors='replace') if line.strip()]
-            new = [a for a in got if a in base and a not in seen]
+            new = [a for a in got if a not in seen]   # paired functions too (--paired lists); answers stay with the base
             for a in new:
                 seen[a] = name
             print('%-28s %5d new functions reached, %7d bytes' % (name, len(new), sum(base[a] for a in new)))
@@ -148,7 +153,7 @@ def main():
             f.write('address\tfirst reached in\n')
             for a in sorted(seen):
                 f.write('%s\t%s\n' % (a, seen[a]))
-        W.write_answers('win_cover.py', [dict(address=a, evidence='retail runs it: first reached in ' + s) for a, s in seen.items()])
+        W.write_answers('win_cover.py', [dict(address=a, evidence='retail runs it: first reached in ' + s) for a, s in seen.items() if a in base])
         return
     # the report: what retail runs among the open functions
     seen = seen_so_far()
