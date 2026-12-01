@@ -252,9 +252,12 @@ for c in W.rows(os.path.join(MAC, 'vtables.tsv'), skip=0):
         mvt[c[0]].append((int(c[3]), plain(c[6])))
 mvt = {t: [n for _, n in sorted(v)] for t, v in mvt.items()}
 mvt_class = collections.defaultdict(list)
+TEMPLATE_CLASSES = set()
 for c in W.rows(os.path.join(MAC, 'vtables.tsv'), skip=0):
     if len(c) >= 7 and c[2] == '0' and c[0] not in mvt_class[plain(c[1])]:
         mvt_class[plain(c[1])].append(c[0])
+        if '<' in c[1]:
+            TEMPLATE_CLASSES.add(plain(c[1]))
 import win_owner  # noqa: E402
 TCLASS = {t: plain(k) for t, k in win_owner.table_classes()[0].items()} if isinstance(win_owner.table_classes(), tuple) \
     else {t: plain(k) for t, k in win_owner.table_classes().items()}
@@ -327,9 +330,10 @@ def suggest_tables0(pw, hide_tables=()):
         if t not in hide_tables and any(a in pw for a in slots):
             continue
         vs = [v for v in mvt_class.get(k, ())]
-        if len(vs) != 1:
-            continue
-        mn = collapse(mvt[vs[0]])
+        lists = {tuple(collapse(mvt[v]) or ()) for v in vs}
+        if len(lists) != 1:
+            continue                      # one class, one layout (a template's tables per type all agree)
+        mn = list(next(iter(lists)))
         if not mn or len(mn) != len(slots):
             continue
         for a, n in zip(slots, mn):
@@ -337,6 +341,49 @@ def suggest_tables0(pw, hide_tables=()):
                 out.setdefault(a, set()).add(n)
     return {a: next(iter(v)) for a, v in out.items() if len(v) == 1}
 
+
+GENERIC = {'QueryInterface', 'AddRef', 'Release', 'RemoveRef', 'RefCount', 'GetGZCLSID', 'Init', 'Shutdown'}
+coll_by_len = collections.defaultdict(list)
+for v, names in mvt.items():
+    c = collapse(names)
+    if c:
+        coll_by_len[len(c)].append((v, c))
+
+
+def suggest_tables_len(pw, hidden=frozenset()):
+    """any table: the one Mac table of the same collapsed length whose methods agree with every paired slot (2+)"""
+    out = {}
+    taken_names = set(pw.values())
+    for t, slots in WT.items():
+        if len(slots) < 6:
+            continue
+        known = [(i, pw[a].rsplit('::', 1)[-1]) for i, a in enumerate(slots) if a in pw and a not in hidden]
+        specific = [m for _, m in known if m not in GENERIC and not m.startswith('~')]
+        if len(specific) < 2:
+            continue                      # COM housekeeping agrees with almost any table
+        fit = [c for v, c in coll_by_len.get(len(slots), ()) if all(c[i].rsplit('::', 1)[-1] == m for i, m in known)]
+        if len({tuple(c) for c in fit}) != 1:
+            continue
+        c = fit[0]
+        for i, a in enumerate(slots):
+            if (a in hidden or (S.is_open(a) and a not in pw)) and (a in hidden or c[i] not in taken_names):
+                out.setdefault(a, set()).add(c[i])
+    return {a: next(iter(v)) for a, v in out.items() if len(v) == 1}
+
+
+l_ok = l_bad = 0
+for t, slots in list(WT.items()):
+    pairedslots = [a for a in slots if a in pw0]
+    if len(pairedslots) < 4:
+        continue
+    hide = frozenset(pairedslots[1::2])
+    got = suggest_tables_len({a: b for a, b in pw0.items() if a not in hide}, hidden=hide)
+    for a in hide:
+        if a in got:
+            l_ok += got[a].rsplit('::', 1)[-1] == pw0[a].rsplit('::', 1)[-1]
+            l_bad += got[a].rsplit('::', 1)[-1] != pw0[a].rsplit('::', 1)[-1]
+print('control 5 (tables matched by length + agreeing paired slots, half the paired slots hidden): %d right, %d wrong' % (l_ok, l_bad))
+L_GOOD = l_ok >= 50 and l_ok * 100 >= 95 * (l_ok + l_bad)
 
 z_ok = z_bad = 0
 for t, slots in WT.items():
@@ -381,9 +428,19 @@ def template_copy(w, n):
 
 props = suggest(pw0)
 from_tables = set()
+if L_GOOD:
+    for a, n in suggest_tables_len(pw0).items():
+        if a not in props:
+            props[a] = n
+            from_tables.add(a)
+tmpl_slots = {}
 if Z_GOOD:
     for a, n in suggest_tables0(pw0).items():
-        if a not in props:
+        if a in props:
+            continue
+        if W.class_of(n) in TEMPLATE_CLASSES:
+            tmpl_slots[a] = n             # one port template for every instantiation: covered, not wired
+        else:
             props[a] = n
             from_tables.add(a)
 for a, n in suggest_tables(pw0).items():
@@ -417,6 +474,13 @@ for w, n in sorted(props.items()):
     if s:
         answers.append(dict(address=w, answer='wired', port=S.defs[n],
                             evidence='Mac symbol suggested (aligned callees); GOG evidence: %s' % why))
+for a, n in sorted(tmpl_slots.items()):
+    if not S.is_open(a) or not S.fits(a, n) if n in S.loc else not S.is_open(a):
+        continue
+    rows.append((a, n, 'verified', 'template class table slot'))
+    answers.append(dict(address=a, answer='covered', port='',
+                        evidence='slot of a class table of the template %s, aligned by index with the Mac tables of that class (control 4): %s, one port template for every instantiation (%s)'
+                                 % (W.class_of(n), n, S.defs.get(n, 'defined in a header'))))
 claims = collections.Counter(a['port'] for a in answers if a['port'])
 answers = [a for a in answers if not a['port'] or claims[a['port']] == 1]
 hints = [dict(address=w, answer='', role='Mac builds suggest %s (unverified: %s)' % (n, why))
