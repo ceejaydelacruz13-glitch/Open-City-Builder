@@ -1,0 +1,76 @@
+# Coverage scenario: the city of city.actions, paused, then the tools: a road and a crossing road, low-density residential
+# zoning along it, the bulldozer on part of the road, then the game resumed. Client coordinates of the 800x600 window;
+# the menus were located from screenshots (s119): mayor mode 130 444, zone menu 44 71, transport 44 121, bulldozer
+# 36 275; first flyout column x 101, second x 176; the empty land at the upper right is about x 410-740, y 70-230.
+settle 8 120
+mark region
+input rdrag 150 450 550 150
+wait 2
+input click 600 421
+wait 3
+input click 748 339
+settle 12 240
+mark cityload
+input click 435 285
+wait 3
+input click 435 285
+wait 3
+input click 692 285
+wait 3
+input click 541 195
+wait 4
+input click 525 401
+wait 2
+input click 525 408
+settle 6 60
+mark tutorialexit
+input click 148 557
+settle 10 60
+input click 525 405
+wait 2
+input click 107 557
+wait 2
+input click 525 405
+wait 2
+input click 525 401
+wait 2
+input click 130 444
+settle 5 30
+mark mayor-mode
+input click 44 121
+wait 2
+input click 101 44
+wait 2
+input click 176 40
+wait 2
+input drag 430 100 720 100
+settle 6 40
+input drag 560 75 560 225
+settle 6 40
+mark road
+input key 0x1B
+wait 1
+input click 44 71
+wait 2
+input click 101 44
+wait 2
+input click 176 40
+wait 2
+input drag 450 110 700 150
+settle 6 40
+mark zone-residential
+input key 0x1B
+wait 1
+input click 36 275
+wait 2
+input drag 640 100 700 100
+settle 6 40
+mark bulldoze
+input key 0x1B
+wait 1
+shot /run/media/eldritich/20TB_Gamingdrive/Development/Open City Builder/scratch/s119/tools-placed.png
+input click 148 557
+settle 20 90
+mark grow
+shot /run/media/eldritich/20TB_Gamingdrive/Development/Open City Builder/scratch/s119/tools-grown.png
+end
