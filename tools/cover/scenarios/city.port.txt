@@ -1,0 +1,14 @@
+wait-region 3000
+open-city Rush Hour Tutorial
+wait-city 6000
+tutorialend
+wait 2000
+simspeed 2
+wait-days 30 120000
+simspeed 1
+wait-days 10 120000
+zoom 4
+wait 2000
+zoom 5
+wait 2000
+quit

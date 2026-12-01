@@ -9,7 +9,8 @@
 #    stage, `end` ends the session; `wait`, `shot` and `input` as before (tools/original-session.sh);
 # 4. imports every stage as NAME:STAGE (first reach wins) and prints the report.
 # A run lasts as long as the game keeps reaching new functions, not a fixed time; MAX_SECONDS is only the ceiling.
-# COVER_DRY=1 stops before step 3 (checks everything but the game).
+# COVER_DRY=1 stops before step 3 (checks everything but the game). COVER_PAIRED=1 also watches the functions the map pairs
+# with port code (for tools/names/port_cover.py's list of what retail runs and the port does not).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 # A run takes many minutes and bash reads its script as it goes: an edit to this file during a run would shift what it
@@ -34,7 +35,7 @@ mkdir -p "$work/runs"
 if [[ ! -f "$root/build/cover/version.dll" || ! -f "$root/build/cover/obinput.exe" || "$root/tools/cover/cover.c" -nt "$root/build/cover/version.dll" ]]; then
   bash "$root/scratch/s77/hostwall.sh" bash "$root/tools/cover/build.sh"
 fi
-python3 -I "$root/tools/names/win_cover.py" --list "$work/ob-cover.txt" --new-only
+python3 -I "$root/tools/names/win_cover.py" --list "$work/ob-cover.txt" --new-only ${COVER_PAIRED:+--paired}
 if [[ -z "$actions" ]]; then
   actions="$work/runs/$name.actions"
   printf 'settle 8 %s\nmark boot\nend\n' "$(( max - 20 ))" >"$actions"
