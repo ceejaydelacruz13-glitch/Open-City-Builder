@@ -124,6 +124,11 @@ class State:
             return False
         return True
 
+    def owner_strong(self, w):
+        """True when the owner comes from the class tables (a slot, a constructor storing it, a creator), not from callers"""
+        c = self.ledger.get(w)
+        return bool(c) and len(c) > 3 and c[3].startswith(('slot', 'stores', 'creator'))
+
     def owner(self, w):
         c = self.ledger.get(w)
         o = c[2] if c and len(c) > 2 else ''
@@ -349,3 +354,26 @@ class Globals:
             return None
         t = self.ptokens(y)
         return sum(wt for tok, wt in g if tok in t) - 0.5 * sum(wt for tok, wt in g if tok not in t)
+
+
+class Shapes:
+    """machine-code shape of both builds (tools/names/shapes.py): a similarity that survives the change of compiler"""
+
+    def __init__(self):
+        import math
+        self.log1p = math.log1p
+        self.win = {c[0]: [int(x) for x in c[1:]] for c in W.rows(os.path.join(W.N, 'shape-win.tsv'))}
+        self.port = {c[0]: [int(x) for x in c[2:]] for c in W.rows(os.path.join(W.N, 'shape-port.tsv'))}
+
+    def distance(self, w, y):
+        a, b = self.win.get(w), self.port.get(y)
+        if not a or not b:
+            return None
+        return sum(abs(self.log1p(x) - self.log1p(z)) for x, z in zip(a, b))
+
+    def score(self, w, y):
+        """3 at equal shapes, falling to 0 at a distance of 3; None when a side is missing or W is tiny"""
+        d = self.distance(w, y)
+        if d is None or self.win[w][0] < 12:
+            return None
+        return max(0.0, 3.0 - d)

@@ -28,6 +28,7 @@ S = winport.State(TOOL)
 VS = winport.VSlots(S)
 CT = winport.Content(S)
 GL = winport.Globals(S)
+SH = winport.Shapes()
 npfuncs = len(S.pseq) + 1
 
 
@@ -81,6 +82,9 @@ def score(w, y, pw, taken):
     g = GL.score(w, y) if GL else None
     if g:
         s += max(0.0, min(4.0, g / 3))    # the globals both use (winport.Globals): a bonus, capped
+    h = SH.score(w, y)
+    if h:
+        s += h                            # the machine-code shape (winport.Shapes): 0..+3
     return s + (2 if same else 0)
 
 
