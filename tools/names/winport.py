@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# Phase 6l, shared state of the pairing passes: the ledger, the Windows-port pairs known so far, both builds' call
+# sequences and the port-side checks (body size, parameter bytes against `ret N`). Windows data and the port's source only.
+import collections
+import os
+import re
+
+import winlib as W
+
+LIBRARY_START = 0x009dc000
+MAX_CALLERS = 8
+HELPER_CLASSES = ('cRZAutoRefCount::', 'cRZSysServPtr::', 'cSCPropertyHelp::', 'SCLuaTableRef::', 'SC4Percentage::',
+                  'cRZString::', 'cRZBaseString::', 'cS3DVector', 'SC4Rect')
+
+
+class State:
+    def __init__(self, tool):
+        self.tool = tool
+        self.ledger = {}
+        for c in W.rows(W.LEDGER):
+            c = list(c)
+            if len(c) > 7 and c[7] == tool:
+                c[4], c[5] = 'open', ''
+            self.ledger[c[0]] = c
+        self.defs, self.loc = {}, {}
+        self.win_of_port = collections.defaultdict(set)
+        self.port_of_win = {}
+        for f, line, name, win in W.port_defs():
+            if name not in self.defs:
+                self.defs[name] = '%s:%d %s' % (f, line, name)
+                self.loc[name] = (f, line)
+            if win:
+                self.win_of_port[name].add(win)
+                self.port_of_win.setdefault(win, name)
+        for a, c in self.ledger.items():
+            if len(c) > 5 and c[4] == 'wired' and c[5] and ' ' in c[5]:
+                name = c[5].split(' ', 1)[1]
+                self.win_of_port[name].add(a)
+                self.port_of_win.setdefault(a, name)
+        self.def_count = collections.Counter(name for _, _, name, _ in W.port_defs())
+        self.callers_of = collections.defaultdict(set)
+        wseq = collections.defaultdict(list)
+        for c in W.rows(os.path.join(W.DEEP, 'calls.tsv')):
+            if len(c) < 3 or len(c[2]) > 8:
+                continue
+            self.callers_of[W.a8(c[2])].add(W.a8(c[0]))
+            wseq[W.a8(c[0])].append((int(c[1], 16), W.a8(c[2])))
+        self.wseq = {}
+        for k, v in wseq.items():
+            seen, out = set(), []
+            for _, t in sorted(v):
+                if t not in seen:
+                    seen.add(t)
+                    out.append(t)
+            self.wseq[k] = out
+        self.pseq = collections.defaultdict(list)
+        self.pcallers = collections.defaultdict(set)
+        for c in W.rows(os.path.join(W.N, 'port-calls.tsv')):
+            if len(c) > 5 and c[4] == 'call' and c[5] in self.defs and not c[5].startswith('std::'):
+                self.pcallers[c[5]].add(c[2])
+                if c[5] not in self.pseq[c[2]]:
+                    self.pseq[c[2]].append(c[5])
+        self.sizes = W.functions()
+        self.pops = W.pops()
+        self._src, self._bl, self._ab = {}, {}, {}
+
+    def is_open(self, a):
+        c = self.ledger.get(a)
+        return bool(c) and len(c) > 4 and c[4] == 'open'
+
+    def port_candidate(self, name):
+        return self.def_count[name] == 1 and not name.startswith(HELPER_CLASSES)
+
+    def text(self, f):
+        if f not in self._src:
+            self._src[f] = open(os.path.join(W.ROOT, f), encoding='utf-8', errors='replace').read().split('\n')
+        return self._src[f]
+
+    def body_lines(self, name):
+        if name not in self._bl:
+            f, line = self.loc[name]
+            text, i = self.text(f), line - 1
+            depth, n = 0, 0
+            for k in range(i, min(len(text), i + 400)):
+                depth += text[k].count('{') - text[k].count('}')
+                n += 1
+                if depth <= 0 and '{' in ''.join(text[i:k + 1]):
+                    break
+            self._bl[name] = n
+        return self._bl[name]
+
+    def port_arg_bytes(self, name):
+        if name not in self._ab:
+            f, line = self.loc[name]
+            blob = ' '.join(self.text(f)[line - 1:line + 11])
+            meth = name.rsplit('::', 1)[-1]
+            m = re.search(re.escape(meth) + r'\s*\(', blob)
+            r = None
+            if m:
+                k, depth = m.end() - 1, 0
+                for e in range(k, len(blob)):
+                    if blob[e] == '(':
+                        depth += 1
+                    elif blob[e] == ')':
+                        depth -= 1
+                        if depth == 0:
+                            args = re.sub(r'=\s*[^,)]+', '', blob[k:e + 1])
+                            args = re.sub(r'\b(?!const\b|unsigned\b|signed\b|long\b|std::)[A-Za-z_]\w*\s*([,)])', r'\1', args)
+                            r = W.arg_bytes(args)
+                            break
+            self._ab[name] = r
+        return self._ab[name]
+
+    def fits(self, w, p):
+        """size and `ret N` agree (a cdecl / static function pops nothing whatever it takes)"""
+        n = self.body_lines(p)
+        s = self.sizes.get(w, 0)
+        if s > 40 and n <= 2:
+            return False
+        if s < 24 and n >= 30:
+            return False
+        pa = self.port_arg_bytes(p)
+        if w in self.pops and pa is not None and self.pops[w] not in (pa, 0):
+            return False
+        return True
+
+    def owner(self, w):
+        c = self.ledger.get(w)
+        o = c[2] if c and len(c) > 2 else ''
+        return '' if o.startswith(('fn ', 'table_')) else o
