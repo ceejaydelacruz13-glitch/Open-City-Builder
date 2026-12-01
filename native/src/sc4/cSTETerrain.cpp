@@ -2050,9 +2050,9 @@ void cSTETerrain::AdjustLandTypeRatios(const TerrainRect& r) {
 }
 
 void cSTETerrain::AssignSurfaceTexturesAndColors(TerrainRect& r) {
-    // 0x100733bc8: water proximity, pad by the zoom's texture spread, moisture, clear the three layers, mark
-    // the view's dirty rows, decide the cover, spray the volcanic ash (pending, TERRAIN-9) and scale the
-    // land-type ratios down to 250.
+    // 0x100733bc8 (Windows 0x007490b0): water proximity, pad by the zoom's texture spread, moisture, clear the three
+    // layers, mark the view's dirty rows, decide the cover, spray the volcanic ash and scale the land-type ratios
+    // down to 250.
     ComputeWaterProximityValues(r);
     PadRectangle(r, Statics().maxSurfaceTextureSpread[zoom_ & 7]);
     UpdateMoistureValues(r);
@@ -2064,7 +2064,7 @@ void cSTETerrain::AssignSurfaceTexturesAndColors(TerrainRect& r) {
         view_->MarkTextureSpanInfoDirty(firstRow, static_cast<std::int32_t>(lastRow));   // @0x10074d7d4
     }
     DecideSurfaceCover(r);
-    // SprayVolcanicAsh(r) is still pending (TERRAIN-9).
+    SprayVolcanicAsh(r);   // Windows 0x00748950
     AdjustLandTypeRatios(r);
 }
 
