@@ -39,6 +39,7 @@ for a, c in ledger.items():
 
 
 LIBRARY_START = 0x009dc000   # from here on: the C runtime, STLport and the bundled libraries, never game or framework code
+MAX_GAP = int(os.environ.get('WIN_SEQ_GAP', '1'))   # open functions per gap paired in order
 MAX_CALLERS = 8               # a helper called from more places than this is shared library code (templates, folds)
 callers_of = collections.defaultdict(set)
 for c in W.rows(os.path.join(W.DEEP, 'calls.tsv')):
@@ -130,10 +131,11 @@ def gaps(ws, ps, hidden_w=None, hidden_p=None):
         wo = [w for w in ws[i0 + 1:i1] if w == hidden_w or (candidate(w) and w not in port_of_win)]
         po = [p for p in ps[j0 + 1:j1] if p == hidden_p or (not win_of_port.get(p) and port_candidate(p))]
         # every Windows callee in the gap must be open (a paired one out of order means the sequences disagree here)
-        if len(wo) == 1 and len(po) == 1 and all(w == hidden_w or is_open(w) for w in ws[i0 + 1:i1]):
-            if not size_fits(wo[0], po[0]):
+        if 1 <= len(wo) == len(po) <= MAX_GAP and all(w == hidden_w or is_open(w) for w in ws[i0 + 1:i1]):
+            pairs = list(zip(wo, po))       # more than one: paired in order
+            if not all(size_fits(x, y) for x, y in pairs):
                 continue
-            out.append((wo[0], po[0]))
+            out.extend(pairs)
     return out
 
 
