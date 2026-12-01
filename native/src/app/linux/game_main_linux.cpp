@@ -1965,6 +1965,7 @@ int RunScenario(const std::string& path) {
             }
             if (i >= limit) { std::printf("scenario %d: %s gave up after %d frames\n", number, command.c_str(), limit); return 5; }
             std::printf("scenario %d: reached after %d frames\n", number, i);
+            if (!region) WaitForViewModels();   // the city's first load of models reaches the edge of the view
         } else if (command == "click") {
             int x = 0, y = 0; words >> x >> y;
             DoubleClick(x, y);
