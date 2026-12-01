@@ -29,12 +29,66 @@ static int find(unsigned long a)
     return -1;
 }
 
+static volatile long g_logged;
+static char* put_hex(char* out, unsigned long v, int width);
+
+// Every exception that is not one of our own first reaches is noted in ob-cover-exceptions.txt (code, address, the
+// byte there, thread), at most 200: a planted byte that the program copies or reads shows up here.
+static void note_exception(EXCEPTION_RECORD* r)
+{
+    if (InterlockedIncrement(&g_logged) > 200) return;
+    char line[256], *out = line;
+    out = put_hex(out, r->ExceptionCode, 8); *out++ = ' ';
+    out = put_hex(out, (unsigned long)r->ExceptionAddress, 8); *out++ = ' ';
+    unsigned char b = 0;
+    if (!IsBadReadPtr(r->ExceptionAddress, 1)) b = *(unsigned char*)r->ExceptionAddress;
+    out = put_hex(out, b, 2); *out++ = ' ';
+    out = put_hex(out, GetCurrentThreadId(), 4);
+    // an MSVC C++ throw: ThrowInfo (parameter 2) -> catchable type array -> first type -> its decorated name; and the
+    // return address of the code that threw (the first stack word above RaiseException's frame is not reliable, so the
+    // thrower is found through the frame pointer chain: two frames up)
+    if (r->ExceptionCode == 0xe06d7363 && r->NumberParameters >= 3) {
+        unsigned long* ti = (unsigned long*)r->ExceptionInformation[2];
+        if (ti && !IsBadReadPtr(ti, 16)) {
+            unsigned long* cta = (unsigned long*)ti[3];
+            if (cta && !IsBadReadPtr(cta, 8)) {
+                unsigned long* ct = (unsigned long*)cta[1];
+                if (ct && !IsBadReadPtr(ct, 8)) {
+                    const char* name = (const char*)(ct[1] + 8);
+                    if (!IsBadReadPtr(name, 1)) {
+                        *out++ = ' ';
+                        for (int k = 0; k < 40 && name[k]; ++k) *out++ = name[k];
+                    }
+                }
+            }
+        }
+    }
+    *out++ = '\r'; *out++ = '\n';
+    {
+        unsigned long* sp = (unsigned long*)&r;
+        int n = 0;
+        for (int k = 0; k < 2048 && n < 6; ++k) {
+            if (IsBadReadPtr(sp + k, 4)) break;
+            unsigned long v = sp[k];
+            if (v >= 0x407000 && v < 0xa80000) { *(out - 2) = ' '; out = put_hex(out - 1, v, 8); *out++ = '\r'; *out++ = '\n'; ++n; }
+        }
+    }
+    HANDLE f = CreateFileA("ob-cover-exceptions.txt", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (f != INVALID_HANDLE_VALUE) {
+        DWORD written;
+        WriteFile(f, line, (DWORD)(out - line), &written, 0);
+        CloseHandle(f);
+    }
+}
+
 static LONG CALLBACK on_exception(EXCEPTION_POINTERS* info)
 {
-    if (info->ExceptionRecord->ExceptionCode != EXCEPTION_BREAKPOINT) return EXCEPTION_CONTINUE_SEARCH;
     unsigned long at = (unsigned long)info->ExceptionRecord->ExceptionAddress;
-    int i = find(at);
-    if (i < 0) return EXCEPTION_CONTINUE_SEARCH;
+    int i = info->ExceptionRecord->ExceptionCode == EXCEPTION_BREAKPOINT ? find(at) : -1;
+    if (i < 0) {
+        note_exception(info->ExceptionRecord);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     DWORD old;
     if (InterlockedCompareExchange(&g_hit[i], InterlockedIncrement(&g_order), 0) == 0) {
         if (VirtualProtect((void*)at, 1, PAGE_EXECUTE_READWRITE, &old)) {

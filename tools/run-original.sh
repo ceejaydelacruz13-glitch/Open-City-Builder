@@ -63,7 +63,7 @@ fi
 # it the folder must hold no version.dll, so a plain run is the untouched original.
 apps="$bed/game/Apps"
 rm -f "$apps/version.dll" "$apps/ob-hooks.txt"
-rm -f "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt"
+rm -f "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt" "$apps/ob-cover-exceptions.txt" "$bed/logs/ob-cover-exceptions.txt"
 if [[ -n "$hook" ]]; then
   # OB_HOOK_DLL=path runs another DLL in VERSION.dll's place (tools/cover: coverage); OB_COVER_LIST=file is the
   # address list the coverage DLL reads, and its hits come back as logs/ob-cover-hits.txt.
@@ -90,6 +90,10 @@ if [[ -n "$hook" ]]; then
     tr -d '\r' <"$apps/ob-cover-hits.txt" >"$bed/logs/ob-cover-hits.txt"
     echo "cover: $(wc -l <"$bed/logs/ob-cover-hits.txt") functions reached (logs/ob-cover-hits.txt)"
   fi
-  rm -f "$apps/version.dll" "$apps/ob-hooks.txt" "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt"
+  if [[ -f "$apps/ob-cover-exceptions.txt" ]]; then
+    tr -d '\r' <"$apps/ob-cover-exceptions.txt" >"$bed/logs/ob-cover-exceptions.txt"
+    echo "cover: $(wc -l <"$bed/logs/ob-cover-exceptions.txt") foreign exceptions noted (logs/ob-cover-exceptions.txt)"
+  fi
+  rm -f "$apps/version.dll" "$apps/ob-hooks.txt" "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt" "$apps/ob-cover-exceptions.txt"
 fi
 echo "log: $bed/logs/game.out"

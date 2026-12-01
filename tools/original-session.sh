@@ -32,7 +32,7 @@ windows() {
       "$(xprop -id "$id" _NET_FRAME_EXTENTS WM_NORMAL_HINTS 2>/dev/null | grep -oE 'size: [0-9]+ by [0-9]+' | head -1)"
   done
 }
-rm -f "$bed/logs/captures.txt" "$bed/logs/session-end"
+rm -f "$bed/logs/captures.txt" "$bed/logs/session-end.$$"
 
 cd "$bed/game/Apps"
 if [[ -n "${OB_WINEDBG_SCRIPT:-}" ]]; then
@@ -69,17 +69,18 @@ else
                     if [[ "$now" == "$last" && "$now" != 0 ]]; then quiet=$(( quiet + 1 )); else quiet=0; last=$now; fi
                   done
                   echo "$(date +%s.%N) settle after $waited s" >>"$bed/logs/actions.txt" ;;
-          end) touch "$bed/logs/session-end" ;;
+          end) touch "$bed/logs/session-end.$$" ;;
           ''|'#'*) ;;
         esac
       done <"$OB_ACTIONS"
     ) &
+    actions_pid=$!
   fi
   gone=0
   for (( t = 1; t <= seconds; t++ )); do
     sleep 1
     if game_running; then gone=0; else gone=$(( gone + 1 )); (( gone >= 3 )) && break; fi
-    [[ -e "$bed/logs/session-end" ]] && { ended=1; break; }
+    [[ -e "$bed/logs/session-end.$$" ]] && { ended=1; break; }
     if [[ -n "${OB_PROBE_DIR:-}" ]] && (( t % 15 == 0 )); then
       windows >"$OB_PROBE_DIR/windows-$t.txt" 2>&1
       shoot "$OB_PROBE_DIR/shot-$t.png"
@@ -94,5 +95,7 @@ else
     echo "game exited about $(( t - gone )) s after it appeared" >"$bed/logs/lifetime.txt"
   fi
 fi
+# The action script stops with the session: left running it would end or drive the next session (it did, s117).
+[[ -n "${actions_pid:-}" ]] && kill "$actions_pid" 2>/dev/null
 wineserver -k 2>/dev/null || true
 wait "$launcher" 2>/dev/null || true
