@@ -13,6 +13,12 @@
 # shape (winport). A suggestion without it stays unverified (listed, not answered).
 #   python3 -I tools/names/win_mac.py [--dry]   suggestions -> re/names/win-mac.tsv; verified ones through write_answers;
 #                                               unverified ones only as a role (a hint for reading, never an answer)
+# Templates: a template name may be suggested though another instantiation is paired; it is then `covered` by the port's
+# template, verified when the Windows function's machine-code shape equals that paired instantiation's (distance <= 0.6).
+# A class-table suggestion (control 3: 177 right / 0 wrong) needs only the structural checks: a free port definition,
+# size and `ret N`, the owner.
+# Standard library: a suggested std:: / __gnu_cxx:: member whose Windows body holds no string and no game ID is
+# `replaced` (the port uses its own C++ library).
 # Controls: (1) suggestions: each paired callee hidden in turn, the suggestion must name its own port function;
 # (2) verification: for each right control suggestion, a wrong port function of the same class with the same `ret N` is
 # planted in its place and must be refused. Written only when (wrong suggestion rate) x (rate verification lets a wrong
@@ -42,10 +48,20 @@ def plain(n):
     return n
 
 
+TEMPLATES = set()      # plain names whose Mac originals are template members (Class<T>::Method, Function<T>)
+
+
+def note_template(raw, n):
+    head = raw.split('(')[0]
+    if '<' in head:
+        TEMPLATES.add(n)
+
+
 mname = {}
 for c in W.rows(os.path.join(MAC, 'funcs.tsv'), skip=0):
     if len(c) >= 3:
         mname[c[0]] = plain(c[2])
+        note_template(c[2], mname[c[0]])
 by_name = collections.defaultdict(list)
 for a, n in mname.items():
     by_name[n].append(a)
@@ -115,6 +131,7 @@ if os.path.exists(PPC):
     for c in W.rows(PPC, skip=0):
         if c[0] == 'F' and len(c) >= 3:
             ppc_name[c[1]] = plain(c[2])
+            note_template(c[2], ppc_name[c[1]])
     for c in W.rows(PPC, skip=0):
         if c[0] == 'C' and c[2] in ppc_name:
             n = ppc_name[c[2]]
@@ -189,7 +206,8 @@ def suggest_one(pw, by_name, mseq, hidden_w=None, hidden_n=None, only=None):
             if any(x != hidden_w and x in pw for x in wq[i0 + 1:i1]):
                 continue
             wo = [x for x in wq[i0 + 1:i1] if x == hidden_w or (S.is_open(x) and int(x, 16) < winport.LIBRARY_START)]
-            mo = [n for n in mq[j0 + 1:j1] if n == hidden_n or (n not in taken_names and len(by_name[n]) == 1)]
+            mo = [n for n in mq[j0 + 1:j1] if n == hidden_n or (n not in taken_names and len(by_name[n]) == 1)
+                  or n in TEMPLATES]
             if 1 <= len(wo) == len(mo) <= 3:
                 for x, n in zip(wo, mo):
                     out[x].add(n)
@@ -223,20 +241,119 @@ for wc, pc in list(pw0.items()):
     else:
         bad += 1
 
+STD = ('std::', '__gnu_cxx::', '_STL::', 'bool __gnu_cxx::', 'bool std::')
+# class tables: each Windows table lined up with the Mac table (re/names/mac/vtables.tsv: table, class, part, index, slot,
+# function, name) sharing the most paired method names in order; open slots between two shared names take the Mac
+# names in the same gap (equal counts, up to 3).
+mvt = collections.defaultdict(list)
+for c in W.rows(os.path.join(MAC, 'vtables.tsv'), skip=0):
+    if len(c) >= 7 and c[2] == '0':
+        mvt[c[0]].append((int(c[3]), plain(c[6])))
+mvt = {t: [n for _, n in sorted(v)] for t, v in mvt.items()}
+mvt_by_name = collections.defaultdict(set)
+for t, names in mvt.items():
+    for n in set(names):
+        mvt_by_name[n].add(t)
+WT = W.tables()
+
+
+def suggest_tables(pw, hidden=None):
+    taken_names = set(pw.values())
+    out = collections.defaultdict(set)
+    for t, slots in WT.items():
+        wn = [pw.get(a) if a != hidden else None for a in slots]
+        known = [n for n in wn if n]
+        if len(known) < 3:
+            continue
+        cand = collections.Counter(v for n in set(known) for v in mvt_by_name.get(n, ()))
+        best = cand.most_common(2)
+        if not best or best[0][1] < 3 or (len(best) > 1 and best[1][1] == best[0][1] and
+                                          mvt[best[0][0]] != mvt[best[1][0]]):
+            continue
+        mn = mvt[best[0][0]]
+        anchors = []
+        for i, n in enumerate(wn):
+            if n and n in mn:
+                j = mn.index(n)
+                if not anchors or j > anchors[-1][1]:
+                    anchors.append((i, j))
+        bounds = [(-1, -1)] + anchors + [(len(wn), len(mn))]
+        for (i0, j0), (i1, j1) in zip(bounds, bounds[1:]):
+            wo = [slots[i] for i in range(i0 + 1, i1)]
+            mo = mn[j0 + 1:j1]
+            if not wo or len(wo) != len(mo) or len(wo) > 3:
+                continue
+            if any(a in pw and a != hidden for a in wo):
+                continue
+            for a, n in zip(wo, mo):
+                if a == hidden or (S.is_open(a) and n not in taken_names):
+                    out[a].add(n)
+    return {a: next(iter(v)) for a, v in out.items() if len(v) == 1}
+
+
+vt_ok = vt_bad = 0
+for t, slots in list(WT.items())[::3]:
+    for a in slots:
+        if a in pw0 and S.def_count.get(pw0[a]) == 1 and hash(a) % 4 == 0:
+            got = suggest_tables({k: v for k, v in pw0.items() if k != a}, hidden=a).get(a)
+            if got:
+                vt_ok += got == pw0[a]
+                vt_bad += got != pw0[a]
+            break
+print('control 3 (class-table suggestions, a paired slot hidden): %d right, %d wrong' % (vt_ok, vt_bad))
+
+win_of_name = collections.defaultdict(list)
+for a, n in pw0.items():
+    win_of_name[n].append(a)
+
+
+def template_copy(w, n):
+    """a Windows function already paired with template n whose machine-code shape equals W's (another instantiation)"""
+    a = SH.win.get(w)
+    if not a or a[0] < 12:
+        return None
+    for x in win_of_name.get(n, ()):
+        b = SH.win.get(x)
+        if b and sum(abs(SH.log1p(p) - SH.log1p(q)) for p, q in zip(a, b)) <= 0.6:
+            return x
+    return None
+
+
 props = suggest(pw0)
+from_tables = set()
+for a, n in suggest_tables(pw0).items():
+    if a not in props:
+        props[a] = n
+        from_tables.add(a)
 for w, n in suggest_values(pw0).items():
     props.setdefault(w, n)
 answers, rows = [], []
 for w, n in sorted(props.items()):
     if w in pw0 or not S.is_open(w):
         continue
+    if n in TEMPLATES and n in S.loc and win_of_name.get(n):
+        twin = template_copy(w, n)
+        if twin:
+            rows.append((w, n, 'verified', 'template copy of %s' % twin))
+            answers.append(dict(address=w, answer='covered', port='',
+                                evidence='Mac symbol suggested the template %s; the same machine-code shape as %s, already paired with it: another instantiation of %s'
+                                         % (n, twin, S.defs[n])))
+            continue
+    if n.startswith(STD) and not W.strings().get(w) and not CT.wvals(w) and S.sizes.get(w, 0) < 800:
+        rows.append((w, n, 'verified', 'standard library'))
+        answers.append(dict(address=w, answer='replaced', port='',
+                            evidence='Mac symbol suggested %s; no strings or game IDs in it: the port uses its own C++ standard library'
+                                     % n[:120]))
+        continue
     s, why = verify(w, n, pw0, taken0)
+    if s is None and why == 'no GOG evidence' and w in from_tables:
+        s, why = 1.0, 'the slot of the matching class table (structural checks passed)'
     rows.append((w, n, 'verified' if s else 'unverified', why))
     if s:
         answers.append(dict(address=w, answer='wired', port=S.defs[n],
                             evidence='Mac symbol suggested (aligned callees); GOG evidence: %s' % why))
-claims = collections.Counter(a['port'] for a in answers)
-answers = [a for a in answers if claims[a['port']] == 1]
+claims = collections.Counter(a['port'] for a in answers if a['port'])
+answers = [a for a in answers if not a['port'] or claims[a['port']] == 1]
 hints = [dict(address=w, answer='', role='Mac builds suggest %s (unverified: %s)' % (n, why))
          for w, n, state, why in rows if state != 'verified']
 with open(os.path.join(W.N, 'win-mac.tsv'), 'w', encoding='utf-8') as fh:
