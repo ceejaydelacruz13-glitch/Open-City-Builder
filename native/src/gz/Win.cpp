@@ -491,8 +491,11 @@ std::uint32_t cGZWin::SetFlag(std::uint32_t flag, bool on) {
         }
     } else if (flag == kWinPrivateBuffer) {
         PrivateBuffer(on && IsVisible());
-    } else if (flag == kWinPrivateBufferTransparent) {
-        if (GetFlag(kWinPrivateBuffer)) InvalidateSelfAndParents();
+    } else if (flag == kWinPrivateBufferTransparent) {   // Windows 0x0099db6b: an existing private buffer takes the transparency
+        if (GetFlag(kWinPrivateBuffer)) {
+            set_private_buffer_transparency(on);
+            InvalidateSelfAndParents();
+        }
     } else if (flag == kWinDesktop) {
         SetBufferToDrawToRecursive();
         SetAreaToDrawToRecursive();
