@@ -18,6 +18,9 @@
 #include "gz/WinFlatRect.h"
 #include "gz/WinFolders.h"
 #include "gz/WinGen.h"
+#include "gz/WinLineInput.h"
+#include "gz/WinStyle.h"
+#include "gz/WinTextTicker.h"
 #include "gz/WinScrollbar.h"
 #include "gz/WinBtn.h"
 #include "gz/WinSlider.h"
@@ -2085,8 +2088,135 @@ void cGZLegacyControl::InterpretPropertiesGZWinOptGrp(cIGZWin* window, tScriptPr
     }
 
 
-GZLEGACYCTRL_PARTIAL_INTERPRETER(GZWinLineInput)
-GZLEGACYCTRL_PARTIAL_INTERPRETER(GZWinTextTicker)
+// ---------------------------------------------------------------------------------------------------------
+// InterpretPropertiesGZWinLineInput (Windows 0x009505b6). At init: the font (a style id: the font object and the window's
+// font record; a name: the font record only; neither: the font named "main9"), the three text colours 0xf00f..0xf011,
+// the four outline colours 0xe03..0xe06, the highlight fill colour 0xe07 and alpha 0xe08 (0..255, clamped, as a fraction),
+// filled 0xe00, the outline type 0xf005 (0xf00a flat 1, 0xe01 raised 2, 0xe02 double 3, anything else leaves it) and the
+// gutters 0xf004 ("(x,y)" = left / right x and top / bottom y, or "(l,t,r,b)", decided by counting commas). After init:
+// the caret position 0xe09, editable 0x400, the character limit 0xe0a and the selection 0xe0b "(start,end)".
+// ---------------------------------------------------------------------------------------------------------
+void cGZLegacyControl::InterpretPropertiesGZWinLineInput(cIGZWin* window, tScriptPropertyArray& parameters, bool init) {
+    if (!window) return;
+    gz::cIGZWinLineInput* input = nullptr;
+    if (!window->QueryInterface(gz::kGZIID_cIGZWinLineInput, reinterpret_cast<void**>(&input)) || !input) return;
+    std::uint32_t value = 0;
+    if (!init) {
+        if (GetPropertyUint32(parameters, 0xe09, value)) input->SetCursorLoc(value);
+        if (GetPropertyUint32(parameters, 0x400, value)) input->SetEditable(value != 0);
+        if (GetPropertyUint32(parameters, 0xe0a, value)) input->SetCharacterLimit(value);
+        int start = 0, end = 0;
+        if (GetPropertyCoords(parameters, 0xe0b, start, end))
+            input->SetSelection(static_cast<std::uint32_t>(start), static_cast<std::uint32_t>(end - start));
+        input->Release();
+        return;
+    }
+    gz::IWinStyleManager* styles = gz::WinStyleManager();
+    auto fontFor = [&](std::uint32_t styleId) { return styles ? static_cast<cIGZFont*>(styles->GetFontStyle(styleId)) : nullptr; };
+    std::uint32_t styleId = 0;
+    cRZString text;
+    if (GetPropertyUint32(parameters, 0xf000, styleId)) {
+        input->SetFont(fontFor(styleId));
+        SetGZWinFont(window, styleId, 0);
+    } else if (GetPropertyString(parameters, 0xf000, text)) {
+        SetGZWinFont(window, text, 0);   // the original sets only the window's font record here, not the font object
+    } else {
+        IScriptControlHost* host = gScriptControlHost;
+        input->SetFont(fontFor(host ? host->FontStyleFromName(cRZString("main9")) : 0));
+    }
+    auto native = [](std::uint8_t r, std::uint8_t g, std::uint8_t b) { return WinGraphics() ? WinGraphics()->MakeNativeColor(r, g, b) : 0u; };
+    std::uint8_t r = 0, g = 0, b = 0;
+    static constexpr std::uint32_t kTextColors[] = {0xf00f, 0xf010, 0xf011};
+    for (std::uint32_t i = 0; i < 3; ++i)
+        if (GetPropertyColor(parameters, kTextColors[i], r, g, b))
+            input->SetFontColor(static_cast<gz::cIGZWinLineInput::tFontColorIdx>(i), native(r, g, b));
+    static constexpr std::uint32_t kOutlineColors[] = {0xe03, 0xe04, 0xe05, 0xe06};
+    for (std::uint32_t i = 0; i < 4; ++i)
+        if (GetPropertyColor(parameters, kOutlineColors[i], r, g, b))
+            input->SetOutlineColor(static_cast<gz::cIGZWinLineInput::tOutlineColorIdx>(i), native(r, g, b));
+    if (GetPropertyColor(parameters, 0xe07, r, g, b)) input->SetHighlightFillColor(native(r, g, b));
+    if (GetPropertyUint32(parameters, 0xe08, value)) input->SetHighlightFillAlpha(static_cast<float>(value > 0xff ? 0xff : value) * 0.003921568859f);
+    value = 0;
+    if (GetPropertyUint32(parameters, 0xe00, value)) input->SetFilled(value != 0);
+    value = 0;
+    if (GetPropertyUint32(parameters, 0xf005, value)) {
+        if (value == 0xe01) input->SetOutlineType(gz::cIGZWinLineInput::kOutlineRaised);
+        else if (value == 0xe02) input->SetOutlineType(gz::cIGZWinLineInput::kOutlineDouble);
+        else if (value == 0xf00a) input->SetOutlineType(gz::cIGZWinLineInput::kOutlineFlat);
+    }
+    cRZString gutters;
+    if (GetPropertyString(parameters, 0xf004, gutters) && gutters.Strlen() != 0) {
+        int commas = 0;
+        for (const char* c = gutters.ToChar(); *c; ++c) commas += *c == ',';
+        int a = 0, b2 = 0, c = 0, d = 0;
+        if (commas == 1) {
+            std::sscanf(gutters.ToChar(), "(%d,%d)", &a, &b2);
+            input->SetGutters(static_cast<std::int8_t>(a), static_cast<std::int8_t>(b2), static_cast<std::int8_t>(a), static_cast<std::int8_t>(b2));
+        } else if (commas == 3) {
+            std::sscanf(gutters.ToChar(), "(%d,%d,%d,%d)", &a, &b2, &c, &d);
+            input->SetGutters(static_cast<std::int8_t>(a), static_cast<std::int8_t>(b2), static_cast<std::int8_t>(c), static_cast<std::int8_t>(d));
+        }
+    }
+    input->Release();
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// InterpretPropertiesGZWinTextTicker (Windows 0x0094ce28), at init only: the speed 0x1200 and frequency 0x1201, the
+// font (a style id: the font object and the window's font record; a name: the record only; neither: "main9"), then
+// the properties in their order: 0xf001 and 0xf002 "(r,g,b)" set the colours the following messages 0x1202 take (they
+// start at 0 and 0xffffffff), each message added with the 0xf002 colour second and the 0xf001 colour third.
+// ---------------------------------------------------------------------------------------------------------
+void cGZLegacyControl::InterpretPropertiesGZWinTextTicker(cIGZWin* window, tScriptPropertyArray& parameters, bool init) {
+    if (!window) return;
+    gz::cIGZWinTextTicker* ticker = nullptr;
+    if (!window->QueryInterface(gz::kGZIID_cIGZWinTextTicker, reinterpret_cast<void**>(&ticker)) || !ticker) return;
+    if (!init) {
+        ticker->Release();
+        return;
+    }
+    std::uint32_t value = 0;
+    if (GetPropertyUint32(parameters, 0x1200, value)) ticker->SetSpeed(value);
+    if (GetPropertyUint32(parameters, 0x1201, value)) ticker->SetFrequency(value);
+    gz::IWinStyleManager* styles = gz::WinStyleManager();
+    auto fontFor = [&](std::uint32_t styleId) { return styles ? static_cast<cIGZFont*>(styles->GetFontStyle(styleId)) : nullptr; };
+    std::uint32_t styleId = 0;
+    cRZString text;
+    if (GetPropertyUint32(parameters, 0xf000, styleId)) {
+        ticker->SetFont(fontFor(styleId));
+        SetGZWinFont(window, styleId, 0);
+    } else if (GetPropertyString(parameters, 0xf000, text)) {
+        SetGZWinFont(window, text, 0);
+    } else {
+        IScriptControlHost* host = gScriptControlHost;
+        ticker->SetFont(fontFor(host ? host->FontStyleFromName(cRZString("main9")) : 0));
+    }
+    auto colourOf = [](const tScriptProperty& property, std::uint32_t& out) {
+        cRZString t;
+        if (!property.value || property.value->GetType() != (cIGZVariant::kTypeRZChar | cIGZVariant::kTypeArrayFlag) ||
+            !property.value->GetValString(t)) return false;
+        int r = 0, g = 0, b = 0;
+        std::sscanf(t.ToChar(), "(%d,%d,%d)", &r, &g, &b);
+        out = WinGraphics() ? WinGraphics()->MakeNativeColor(std::uint8_t(r), std::uint8_t(g), std::uint8_t(b)) : 0u;
+        return true;
+    };
+    std::uint32_t first = 0, second = 0xffffffffu;   // 0xf001, 0xf002
+    for (const tScriptProperty& property : parameters) {
+        if (property.id == 0xf001) {
+            colourOf(property, first);
+        } else if (property.id == 0xf002) {
+            colourOf(property, second);
+        } else if (property.id == 0x1202 && property.value &&
+                   property.value->GetType() == (cIGZVariant::kTypeRZChar | cIGZVariant::kTypeArrayFlag)) {
+            cRZString* message = new cRZString;
+            message->AddRef();
+            property.value->GetValString(*message);
+            ticker->AddMessage(message, second, first, 0, static_cast<const cGZMessage*>(nullptr));
+            message->Release();
+        }
+    }
+    ticker->Release();
+}
+
 GZLEGACYCTRL_PARTIAL_INTERPRETER(GZWinFileBrowser)
 
 #undef GZLEGACYCTRL_PARTIAL_INTERPRETER
