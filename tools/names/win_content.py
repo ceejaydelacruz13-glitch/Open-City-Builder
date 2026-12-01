@@ -125,6 +125,7 @@ def main():
         # a bool set in the low byte of a register that still holds an ID: the value differs from another one of the
         # function (or from one within 0x20 of it) only in its low byte, which is 0 or 1
         ints = {x[1] for x in vals if x[0] == 'i'}
+        gone = [x for x in gone if not (x[0] == 'i' and (x[1] - 1) in ints)]      # a switch's bound: case N is tested as < N + 1
         gone = [x for x in gone if not (x[0] == 'i' and (x[1] & 0xff) in (0, 1) and any(
             u != x[1] and abs((u & 0xffffff00) - (x[1] & 0xffffff00)) <= 0x100 for u in ints))]
         if gone:
