@@ -244,12 +244,20 @@ for wc, pc in list(pw0.items()):
 STD = ('std::', '__gnu_cxx::', '_STL::', 'bool __gnu_cxx::', 'bool std::')
 # class tables: each Windows table lined up with the Mac table (re/names/mac/vtables.tsv: table, class, part, index, slot,
 # function, name) sharing the most paired method names in order; open slots between two shared names take the Mac
-# names in the same gap (equal counts, up to 3).
+# names in the same gap (equal counts, up to 3). When the structure pass gives the table's class, the Mac table of that
+# class is taken directly and one shared name is enough to anchor.
 mvt = collections.defaultdict(list)
 for c in W.rows(os.path.join(MAC, 'vtables.tsv'), skip=0):
     if len(c) >= 7 and c[2] == '0':
         mvt[c[0]].append((int(c[3]), plain(c[6])))
 mvt = {t: [n for _, n in sorted(v)] for t, v in mvt.items()}
+mvt_class = collections.defaultdict(list)
+for c in W.rows(os.path.join(MAC, 'vtables.tsv'), skip=0):
+    if len(c) >= 7 and c[2] == '0' and c[0] not in mvt_class[plain(c[1])]:
+        mvt_class[plain(c[1])].append(c[0])
+import win_owner  # noqa: E402
+TCLASS = {t: plain(k) for t, k in win_owner.table_classes()[0].items()} if isinstance(win_owner.table_classes(), tuple) \
+    else {t: plain(k) for t, k in win_owner.table_classes().items()}
 mvt_by_name = collections.defaultdict(set)
 for t, names in mvt.items():
     for n in set(names):
@@ -263,14 +271,19 @@ def suggest_tables(pw, hidden=None):
     for t, slots in WT.items():
         wn = [pw.get(a) if a != hidden else None for a in slots]
         known = [n for n in wn if n]
-        if len(known) < 3:
+        if len(known) < (1 if TCLASS.get(t) else 3):
             continue
         cand = collections.Counter(v for n in set(known) for v in mvt_by_name.get(n, ()))
-        best = cand.most_common(2)
-        if not best or best[0][1] < 3 or (len(best) > 1 and best[1][1] == best[0][1] and
-                                          mvt[best[0][0]] != mvt[best[1][0]]):
-            continue
-        mn = mvt[best[0][0]]
+        k = TCLASS.get(t)
+        same = [v for v in mvt_class.get(k, ()) if cand.get(v)] if k else []
+        if len(same) == 1:
+            mn = mvt[same[0]]             # the Mac table of the class the structure pass gives this table
+        else:
+            best = cand.most_common(2)
+            if not best or best[0][1] < 3 or (len(best) > 1 and best[1][1] == best[0][1] and
+                                              mvt[best[0][0]] != mvt[best[1][0]]):
+                continue
+            mn = mvt[best[0][0]]
         anchors = []
         for i, n in enumerate(wn):
             if n and n in mn:
@@ -290,6 +303,53 @@ def suggest_tables(pw, hidden=None):
                     out[a].add(n)
     return {a: next(iter(v)) for a, v in out.items() if len(v) == 1}
 
+
+def collapse(mn):
+    """the Mac table as the Windows compiler lays it out: the destructor pair counts once; None when the table has
+    overloads (MSVC groups and reverses them, which this does not model)"""
+    out = []
+    for n in mn:
+        if out and n == out[-1] and n.rsplit('::', 1)[-1].startswith('~'):
+            continue
+        out.append(n)
+    meths = [n.rsplit('::', 1)[-1] for n in out]
+    return None if len(set(meths)) != len(meths) else out
+
+
+def suggest_tables0(pw, hide_tables=()):
+    """tables of a known class with no shared name: slot i = slot i of the collapsed Mac table, when the lengths agree"""
+    out = {}
+    taken_names = set(pw.values())
+    for t, slots in WT.items():
+        k = TCLASS.get(t)
+        if not k:
+            continue
+        if t not in hide_tables and any(a in pw for a in slots):
+            continue
+        vs = [v for v in mvt_class.get(k, ())]
+        if len(vs) != 1:
+            continue
+        mn = collapse(mvt[vs[0]])
+        if not mn or len(mn) != len(slots):
+            continue
+        for a, n in zip(slots, mn):
+            if (t in hide_tables or S.is_open(a)) and (t in hide_tables or n not in taken_names):
+                out.setdefault(a, set()).add(n)
+    return {a: next(iter(v)) for a, v in out.items() if len(v) == 1}
+
+
+z_ok = z_bad = 0
+for t, slots in WT.items():
+    k = TCLASS.get(t)
+    if not k or sum(1 for a in slots if a in pw0) < 3:
+        continue
+    got = suggest_tables0({a: b for a, b in pw0.items() if a not in slots}, hide_tables={t})
+    for a in slots:
+        if a in pw0 and a in got and W.class_of(pw0[a]) == k:
+            z_ok += got[a].rsplit('::', 1)[-1] == pw0[a].rsplit('::', 1)[-1]
+            z_bad += got[a].rsplit('::', 1)[-1] != pw0[a].rsplit('::', 1)[-1]
+print('control 4 (class tables aligned by index alone, all paired slots hidden): %d right, %d wrong' % (z_ok, z_bad))
+Z_GOOD = z_ok >= 50 and z_ok * 100 >= 95 * (z_ok + z_bad)
 
 vt_ok = vt_bad = 0
 for t, slots in list(WT.items())[::3]:
@@ -321,6 +381,11 @@ def template_copy(w, n):
 
 props = suggest(pw0)
 from_tables = set()
+if Z_GOOD:
+    for a, n in suggest_tables0(pw0).items():
+        if a not in props:
+            props[a] = n
+            from_tables.add(a)
 for a, n in suggest_tables(pw0).items():
     if a not in props:
         props[a] = n

@@ -15,7 +15,7 @@ run win_hand.py >/dev/null
 run win_msgcase.py >/dev/null
 ledger >/dev/null
 for (( r = 1; r <= rounds; r++ )); do
-  for t in win_mac.py win_file.py win_class.py win_vslot.py win_vcall.py win_layout.py win_up.py win_seq.py win_gapset.py "win_local.py --dyn" win_local.py; do
+  for t in win_mac.py win_offsets.py win_file.py win_class.py win_vslot.py win_vcall.py win_layout.py win_up.py win_seq.py win_gapset.py "win_local.py --dyn" win_local.py; do
     out=$(run $t)
     case "$out" in *below*|*"nothing written"*) echo "round $r: $t: $out";; esac
     ledger >/dev/null
