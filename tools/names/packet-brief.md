@@ -48,6 +48,10 @@ Answers:
   would belong, and what you searched (the greps and the files read).
 - `unclear`: you could not settle it. Say in a few words what you saw.
 
+When the port function you name does something the Windows code does not (another constant, a missing branch, a
+different order that changes the result), add `DIFFERS:` and one sentence to the evidence. These are collected and
+read: they are how faults in the port are found. Do not report style or structure differences.
+
 Confidence: `high` when you checked the evidence on both sides and would bet 20 to 1; `medium` when the reading
 fits and something is unverified; `low` when it is a best guess.
 
@@ -75,7 +79,7 @@ fits and something is unverified; `low` when it is a best guess.
 
 - Read only: `PACKET_DIR/packet.md` and files under `native/src`. Use Read and Grep (or `grep`, `sed -n`, `cat`
   through the shell). Nothing else: no builds, no running programs, no network, no other agents.
-- Write only: `PACKET_DIR/verdicts.tsv`. No other file anywhere, no scratch files, no edits to source.
+- Write only: `PACKET_DIR/verdicts.tsv`. No other file anywhere, not even a temporary one, and no edits to source.
 - Do not open anything else under `re/`, `scratch/`, `local-notes/`, `tools/`, `snapshots/` or `.git`, and do not
   search for hexadecimal addresses to find out where a row sits in the exe. Rows carry no address on purpose.
 - Do not read or use any other build of the game.

@@ -12,7 +12,8 @@
 #                                                         its controls from the nearest ones outside it)
 #   python3 -I tools/names/packet.py --check Pnnn [...]   reads Pnnn/verdicts.tsv: format, controls, evidence
 #   python3 -I tools/names/packet.py --ingest             accepted rows of every checked packet -> the ledger's answers
-#                                                         (tool win_packet.py), missing / unclear rows -> packet-left.tsv
+#                                                         (tool win_packet.py), missing / unclear rows -> packet-left.tsv,
+#                                                         rows whose evidence says DIFFERS: -> packet-differs.tsv
 #   python3 -I tools/names/packet.py --next [N]           the next N packets to hand to readers (marks them started)
 #   python3 -I tools/names/packet.py --status             packets built / read / accepted
 # The reader's instructions: tools/names/packet-brief.md.
@@ -336,6 +337,12 @@ def same_def(a, b):
 def read_verdicts(pid):
     path = os.path.join(PK, pid, 'verdicts.tsv')
     key = {c[0]: c for c in W.rows(os.path.join(KEYS, pid + '.tsv'))}
+    fixes = os.path.join(W.N, 'packet-control-fixes.tsv')     # address, true port definition, why: a control whose
+    if os.path.exists(fixes):                                 # recorded answer was read and found wrong (a map error)
+        fx = {W.a8(c[0]): c[1] for c in W.rows(fixes, skip=0) if len(c) > 1}
+        for c in key.values():
+            if c[1] in fx:
+                c[4] = fx[c[1]]
     rows, bad = {}, []
     if not os.path.exists(path):
         return key, rows, ['no verdicts.tsv']
@@ -523,6 +530,19 @@ def ingest():
         f.write('address\tverdict\tport\tconfidence\tevidence\tpacket\n')
         for r in allleft:
             f.write('\t'.join(r) + '\n')
+    differs = []
+    for pid in sorted(os.listdir(PK)):
+        vp = os.path.join(PK, pid, 'verdicts.tsv')
+        if os.path.exists(vp):
+            key = {c[0]: c[1] for c in W.rows(os.path.join(KEYS, pid + '.tsv'))}
+            for c in W.rows(vp, skip=0):
+                if len(c) > 4 and 'DIFFERS:' in c[4] and c[0] in key:
+                    differs.append((key[c[0]], c[2], c[4][c[4].index('DIFFERS:'):], pid))
+    with open(os.path.join(W.N, 'packet-differs.tsv'), 'w', encoding='utf-8') as f:
+        f.write('address\tport function\twhat the reader saw\tpacket\n')
+        for r in differs:
+            f.write('\t'.join(r) + '\n')
+    print('port differences the readers noted: %d (re/names/packet-differs.tsv)' % len(differs))
     print('ingest: %d answers written (%s); %d rows left to read (%s); %d definitions claimed across packets set aside' % (
         len(new), ', '.join('%s %d' % x for x in collections.Counter(r['answer'] for r in new).most_common()),
         len(allleft), ', '.join('%s %d' % x for x in collections.Counter(r[1] for r in allleft).most_common()), len(dups)))
