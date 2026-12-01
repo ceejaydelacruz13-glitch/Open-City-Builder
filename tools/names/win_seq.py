@@ -165,6 +165,14 @@ while True:                                  # each round's pairs are anchors fo
         for wc, pc in gaps(ws, ps):
             found.setdefault(wc, set()).add((pc, w, p))
     new = 0
+    claim = collections.defaultdict(set)    # one port function taken by several Windows functions in one round:
+    for wc, s_ in found.items():            # copies of one body (same size) are kept, anything else is dropped
+        if len({pc for pc, _, _ in s_}) == 1:
+            claim[next(iter(s_))[0]].add(wc)
+    for pc, ws_ in claim.items():
+        if len(ws_) > 1 and len({sizes.get(x, 0) for x in ws_}) > 1:
+            for x in ws_:
+                found.pop(x, None)
     for wc, s_ in found.items():
         if {pc for pc, _, _ in s_} and len({pc for pc, _, _ in s_}) == 1 and wc not in props:
             pc = next(iter(s_))[0]

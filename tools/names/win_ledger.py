@@ -49,7 +49,10 @@ def build(answers, rules, quiet=False, owner_rules=None):
         by[r['address']].append(r)
     claimed = collections.defaultdict(set)
     for a, rs in by.items():
+        hand = any(r['tool'] == 'win_hand.py' and r['answer'] for r in rs)
         for r in rs:
+            if hand and r['tool'] != 'win_hand.py':
+                continue          # overridden by a verdict read by hand
             if r['answer'] in ('wired', 'ported') and (r['answer'] == 'wired' or r['port']):
                 where, _, name = r['port'].partition(' ')
                 key = (where.rsplit(':', 1)[0], name)
