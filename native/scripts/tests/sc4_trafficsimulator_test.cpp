@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <set>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <map>
 #include <string>
@@ -1273,6 +1275,8 @@ int main() {
         fresh.DoLotActivated(&ferryB);
         CHECK(fresh.FerryTerminals().size() == 2);
         fresh.ApplyRoute(std::vector<std::uint8_t>{0x00, 1, 1, 0x80, 1, 0, 0x80, 2, 7}, 6, SC4RectInt32{1, 2, 1, 2}, 2, 6, 2, 0);
+        fresh.SetLastMonthlyIncome(1234);
+        fresh.UpdateIntersectionData();   // as the loaded copy's DoPostCityInit does: the dirty flag is clear in both saves
         const cGZPersistResourceKey key{0x6990c1aa, 0x60606060, 1};
         const std::string path = "/tmp/sc4_traffic_fresh_" + std::to_string(getpid()) + ".sc4";
         const std::string again = "/tmp/sc4_traffic_resave_" + std::to_string(getpid()) + ".sc4";
@@ -1301,6 +1305,7 @@ int main() {
         }
         CHECK(first.size() > 18 && first[0] == 41 && first[1] == 0 && u32At(first, 2) == 13 && u32At(first, 14) == 9);
         CHECK(u32At(first, 18 + 48) == 10 && u32At(first, 18 + 52) == 10);       // the destination map: (8 + 2) x (8 + 2)
+        CHECK(back.GetLastMonthlyIncome() == 1234);
         // Init keeps the record's grids: the congestion value is back
         CHECK(back.Init() && back.GetCongestionMap() && back.GetCongestionMap()->GetTractValue(3, 4) == 77);
         CHECK(back.GetStrikeState() == cSC4TrafficSimulator::kStrikeNone);
@@ -1321,6 +1326,25 @@ int main() {
             CHECK(back.FerryTerminalByDeparture(1, 7) == &back.FerryTerminals().back());
             CHECK(back.FerryTerminalByArrival(2, 7) == &back.FerryTerminals().back());
         }
+        {   // the loaded record's cycle, densities and pools become live; the shared host's lots and connections of earlier blocks are gone
+            const auto lots0 = host.lots[0], lots1 = host.lots[1];
+            const auto listed = host.listed;
+            const auto connections = host.allConnections;
+            for (auto& m : host.lots) m.clear();
+            host.listed.clear();
+            host.allConnections.clear();
+            back.DoPostCityInit();
+            // its connections pass marked the whole city for the intersection data; the record keeps the last rectangle, so the
+            // comparison below takes the fresh city's
+            int x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+            fresh.GetIntersectionDirtyRect(x0, z0, x1, z1);
+            back.InvalidateIntersectionData(x0, z0, x1, z1);
+            back.UpdateIntersectionData();
+            host.lots[0] = lots0;
+            host.lots[1] = lots1;
+            host.listed = listed;
+            host.allConnections = connections;
+        }
         if (sc4::cSC4DBSegment* seg = open(again, true)) {
             sc4::cISC4DBSegmentOStream* os = nullptr;
             CHECK(seg->OpenOStream(key, &os, true));
@@ -1336,6 +1360,73 @@ int main() {
             seg->Release();
         }
         CHECK(!first.empty() && withoutIds(second) == withoutIds(first));
+        // The statistics a record holds are read back (the advisor's congestion values exist before the first cycle after a load):
+        // the record's published row 0, its pothole count and freight byte, patched in, are what the simulator publishes. The patched
+        // copy holds null references (no class records needed in its file).
+        {
+            std::size_t at = 18;
+            std::vector<std::size_t> refs;                           // the non-null references, 8 bytes each
+            const auto ref = [&] { if (u32At(first, at)) { refs.push_back(at); at += 8; } else at += 4; };
+            for (int i = 0; i < 6; ++i) ref();
+            at += 8 + std::size_t(u32At(first, at)) * u32At(first, at + 4);
+            const std::uint32_t volumes = u32At(first, at);
+            at += 4;
+            for (std::uint32_t i = 0; i < volumes + 2; ++i) ref();
+            at += 4 + std::size_t(u32At(first, at)) * 70 + 36;
+            ref(); ref();
+            CHECK(u32At(first, at + 4) == 0);                        // no transit switches in this city
+            at += 8;
+            ref(); ref();                                            // the departments
+            at += 36 + 9;
+            for (int block = 0; block < 2; ++block) {
+                at += 12;
+                for (int set = 0; set < 2; ++set) at += 4 + 2 * std::size_t(u32At(first, at));
+            }
+            at += 255 + 80;                                          // the cycle position and the pacing counters
+            const std::size_t records = at + 14 * 20;
+            CHECK(u32At(first, records + 30) == 12);
+            std::vector<std::uint8_t> patched;
+            for (std::size_t i = 0; i < first.size();) {
+                if (std::find(refs.begin(), refs.end(), i) != refs.end()) { patched.insert(patched.end(), 4, 0); i += 8; }
+                else patched.push_back(first[i++]);
+            }
+            const std::size_t shift = 4 * refs.size(), stats = at - shift, rows = records - shift;
+            const auto put32 = [&](std::size_t where, std::uint32_t v) { for (int i = 0; i < 4; ++i) patched[where + i] = std::uint8_t(v >> (8 * i)); };
+            const auto putF = [&](std::size_t where, float f) { std::uint32_t v; std::memcpy(&v, &f, 4); put32(where, v); };
+            putF(stats, 0.75f);                                      // row 0: average, congested, max cell, max
+            put32(stats + 4, 3);
+            put32(stats + 8, 2);
+            put32(stats + 12, 5);
+            putF(stats + 16, 1.5f);
+            patched[rows] = 9;                                       // row 0's records
+            patched[rows + 28] = 4;                                  // the pothole count
+            patched[rows + 30 + 4 + 12 * 18 + 13] = 200;             // the freight byte
+            const std::string third = "/tmp/sc4_traffic_patched_" + std::to_string(getpid()) + ".sc4";
+            if (sc4::cSC4DBSegment* seg = open(third, true)) {
+                sc4::cISC4DBSegmentOStream* os = nullptr;
+                CHECK(seg->OpenOStream(key, &os, true));
+                CHECK(os->SetVoid(patched.data(), std::uint32_t(patched.size())));
+                CHECK(seg->CloseOStream(os));
+                os->Release();
+                seg->Close();
+                seg->Release();
+            }
+            cSC4TrafficSimulator loaded(&host, &random);
+            if (sc4::cSC4DBSegment* seg = open(third, false)) {
+                sc4::cISC4DBSegmentIStream* is = nullptr;
+                CHECK(seg->OpenIStream(key, &is));
+                CHECK(loaded.Read(*is));
+                CHECK(!is->GetError() && is->GetRecord()->GetPosition() == is->GetRecord()->GetSize());
+                seg->CloseIStream(is);
+                is->Release();
+                seg->Close();
+                seg->Release();
+            }
+            const auto& row = loaded.PublishedStats()[0];
+            CHECK(row.average == 0.75f && row.congested == 3 && row.maxX == 2 && row.maxZ == 5 && row.max == 1.5f && row.records == 9);
+            CHECK(loaded.StatRoadPotholes() == 4 && loaded.StatsFreightTripLength() == 200);
+            unlink(third.c_str());
+        }
         unlink(path.c_str());
         unlink(again.c_str());
         sc4::SetSerializableFactory(nullptr);

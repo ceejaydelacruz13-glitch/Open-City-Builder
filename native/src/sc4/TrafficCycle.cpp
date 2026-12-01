@@ -237,13 +237,13 @@ template <class T> cSC4SimGrid<T>* cSC4TrafficSimulator::MakeGrid(std::uint32_t 
 // maps a save published are there at once and the first searches see the saved volumes.
 template <class T> void cSC4TrafficSimulator::AdoptSavedGrid(cSC4SimGrid<T>*& member, std::uint32_t id) {
     if (member) return;
-    cityRecord_.ForEachRef([&](cIGZUnknown* object) {
-        auto* grid = dynamic_cast<cSC4SimGrid<T>*>(object);
-        if (member || !grid || grid->GetInstanceID() != id) return;
-        if (grid->GetTractCountX() <= 0 || grid->GetGridData().size() != std::size_t(grid->GetTractCountX())) return;
+    for (const cRetainedReference& ref : loaded_.grids) {
+        auto* grid = dynamic_cast<cSC4SimGrid<T>*>(ref.get());
+        if (member || !grid || grid->GetInstanceID() != id) continue;
+        if (grid->GetTractCountX() <= 0 || grid->GetGridData().size() != std::size_t(grid->GetTractCountX())) continue;
         grid->AddRef();
         member = grid;
-    });
+    }
 }
 
 // ---- Init / Shutdown (§1) -----------------------------------------------------------------------------------------------------
@@ -986,7 +986,30 @@ void cSC4TrafficSimulator::DoPostCityInit() {
         std::vector<std::unique_ptr<ITrafficLot>> lots;
         host_->AllLots(lots);
         for (auto& lot : lots) ActivateTransitSwitch(lot.get());
-        if (Debug()) std::fprintf(stderr, "traffic: %zu transit switches from %zu lots\n", transitSwitches_.size(), lots.size());
+        // the saved load and counters of each switch, found by its building (the original keeps them in its switch table)
+        std::size_t restored = 0;
+        const auto identity = [](cIGZUnknown* object) -> void* {   // the object's cIGZUnknown, whatever interface points at it
+            void* unknown = nullptr;
+            if (!object || !object->QueryInterface(1, &unknown)) return object;
+            static_cast<cIGZUnknown*>(unknown)->Release();
+            return unknown;
+        };
+        if (loaded_.valid)
+            for (auto& [id, sw] : transitSwitches_) {
+                void* building = identity(sw.occupant ? host_->BuildingObject(sw.occupant) : nullptr);
+                if (!building) continue;
+                for (const LoadedCycle::SwitchTraffic& saved : loaded_.switches)
+                    if (identity(saved.building.get()) == building) {
+                        sw.traffic = saved.traffic;
+                        sw.usage = saved.usage;
+                        sw.percent = saved.percent;
+                        ++restored;
+                        break;
+                    }
+            }
+        if (Debug())
+            std::fprintf(stderr, "traffic: %zu transit switches from %zu lots, %zu of %zu saved loads restored\n", transitSwitches_.size(), lots.size(), restored,
+                         loaded_.switches.size());
     }
     DoConnectionsChanged(0, 0, cellsX_ - 1, cellsZ_ - 1);
     // register the neighbour connections (an Add for each, in list order), then one pool sweep (traffic-network.md §2.7.2)
@@ -1039,6 +1062,16 @@ void cSC4TrafficSimulator::DoPostCityInit() {
         std::fprintf(stderr, "; strategies");
         for (std::uint8_t v : travelStrategies_) std::fprintf(stderr, " %u", unsigned(v));
         std::fprintf(stderr, "\n");
+    }
+    if (Debug() && loaded_.valid) {   // what the record gave (tools/identity/trafficrecord.py decodes the same fields from a save)
+        const TrafficStatsRow& road = statsPublished_[0];
+        float switchTraffic = 0;
+        for (const auto& [id, sw] : transitSwitches_) switchTraffic += sw.traffic + sw.usage + sw.percent;
+        std::fprintf(stderr, "traffic: record: state %u processed %u day %u total %u days %u pass %u/%u/%u published0 %.6g %u %d %d %.6g %u potholes %d freight %u "
+                     "commute %.6g income %.6g/%.6g strike %d/%d densities %zu switch traffic %.6g\n", loaded_.state, loaded_.processed, loaded_.dayIndex, loaded_.total,
+                     loaded_.days, loaded_.passTotal, loaded_.toReRoute, loaded_.toSearch, road.average, road.congested, road.maxX, road.maxZ, road.max, unsigned(road.records),
+                     int(statRoadPotholes_), unsigned(freightByte_), avgCarCommute_, transitIncome_, incomeAcc_, int(strikeState_), strikeDays_,
+                     loaded_.edgeDensities.size(), switchTraffic);
     }
     ResumeLoadedCycle();
     // strategy buckets from the lots, in list order

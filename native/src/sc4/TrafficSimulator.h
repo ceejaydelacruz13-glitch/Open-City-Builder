@@ -33,7 +33,7 @@
 #include "sc4/CommonIIDs.h"
 #include "sc4/LimitTimer.h"
 #include "sc4/MiscTypes.h"
-#include "sc4/RecordTape.h"
+#include "sc4/RetainedReference.h"
 #include "sc4/SCPropertyHelp.h"
 #include "sc4/SimStreamOps.h"
 #include "sc4/cSC4ResponseCurve.h"
@@ -357,9 +357,8 @@ public:
     std::uint32_t AddRef() override { return ++refCount_; }
     std::uint32_t Release() override;
     bool DoMessage(cIGZMessage2* message) override;   // unrecovered
-    bool Write(cIGZOStream& stream) const override;   // a loaded record replayed, else WriteFreshCityRecord
-    bool WriteFreshCityRecord(cIGZOStream& stream) const;   // i386 0x00061498, version 41
-    bool Read(cIGZIStream& stream) override;          // unrecovered (stub)
+    bool Write(cIGZOStream& stream) const override;   // i386 0x00061498 (Windows 0x00712400), version 41, from the live state
+    bool Read(cIGZIStream& stream) override;          // Windows 0x00721990, versions 19-41
     std::uint32_t GetGZCLSID() const override { return kGZCLSID_cSC4TrafficSimulator; }
 
     // ---- tunables (0x100078e16, 0x10008242c, 0x100082660 is not recovered) ----
@@ -694,7 +693,6 @@ public:
     static const std::array<std::uint8_t, 9> kTravelModeToTransitNetwork;
 
 private:
-    cRecordTape cityRecord_;   // the city-file record as read (the port models none of it yet)
     NetworkInfo* FindNetworkInfo(int networkType, int x, int z) const;
     std::vector<NetworkInfo>* Cell(int x, int z) const;
 
@@ -862,6 +860,33 @@ private:
         std::vector<std::pair<std::uint16_t, cSCPropertyHolder>> pools;   // capacities and arrivals per neighbouring city
         std::vector<std::vector<std::uint8_t>> destinations;                // the destination map, [x + 1][z + 1]
         std::array<std::uint32_t, 4> freeDestinations{};
+        // The saved transit switches' traffic, by building: the port activates the switches afresh from their lots
+        // (DoPostCityInit) and gives each its saved load and counters back.
+        struct SwitchTraffic { cRetainedReference building; float traffic = 0, usage = 0, percent = 0; };
+        std::vector<SwitchTraffic> switches;
+        // Every grid the record referenced (Init adopts the ones the port models, by instance id).
+        std::vector<cRetainedReference> grids;
+        // Fields the port does not model, written back as the file had them (traffic-simulator.md §6.1: "an internal
+        // counter that FreeCity4 writes back unchanged"). A city that never came from a file writes what Init makes.
+        cRetainedReference unusedGrid, roadsDepartment, transitDepartment;   // 0x69d5c3fa; the two budget departments
+        std::uint32_t scanStep = 1;
+        std::array<std::int32_t, 4> scanRect{};
+        std::array<std::int8_t, 2> lotIteratorStates{};
+        std::array<std::int32_t, 7> lotIterator{};
+        std::uint8_t searchFlag = 0;                 // the bool after continueSearch
+        float searchValue = 0;
+        std::uint32_t searchWord = 0;
+        std::array<std::uint32_t, 4> searchWords{};
+        std::uint8_t searchByte = 0;
+        std::uint32_t searchWord2 = 0;
+        std::array<std::int32_t, 4> searchInts{};
+        std::array<std::uint32_t, 27> searchTable{};   // 3 x 9, rows zero-filled to 9
+        std::array<std::uint8_t, 2> searchFlags{};
+        std::array<std::uint32_t, 3> unusedWords{};
+        struct StatsTail { float a = 0, b = 0; std::uint8_t flag = 0; float c = 0; };
+        std::array<StatsTail, 2> statsTails{};       // published set, working set
+        std::uint16_t workingPotholes = 0;
+        std::uint8_t workingTail = 0;
     } loaded_;
     void ResumeLoadedCycle();                        // §3.5 steps 11-13
     std::vector<std::uint8_t> savedCongestion_, savedTripLength_;   // the file's maps as loaded (SC4_TRAFFICDEBUG scoring)

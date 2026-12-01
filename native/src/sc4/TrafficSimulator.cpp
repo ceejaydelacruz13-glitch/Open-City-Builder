@@ -100,26 +100,22 @@ std::uint32_t cSC4TrafficSimulator::Release() {
 
 // DoMessage, the work cycle and the network model: TrafficCycle.cpp.
 
-// A city file's record is replayed as it was read (RecordTape.h): the parts of it the port does not model stay as the file had them.
-// A city that did not come from a file writes the original's record (WriteFreshCityRecord).
+// i386 0x00061498 / Windows 0x00712400 (save-records 7.1.1, version 41), for every city: what the port models is written from its
+// state, so a loaded city saves its cycle, statistics, edge densities, switches and income as they are now. The fields the port does
+// not model come from the city's file when it came from one (LoadedCycle), else they hold what the original holds for a new city
+// (its constructor and Init, i386 0x0005bed6 / 0x00058684):
+// - the 0x69d5c3fa float grid (never written by the original): the file's object, else a zero grid of the city's size;
+// - the transit switches whose building the host hands out as an object, with the two switch grids holding only their cells;
+// - the roads and mass-transit departments: the file's objects, else null references (the port keeps the budget outside this
+//   class; the original's Init answers a null one with a new department);
+// - the scanning iterator's step and rectangle and the lot iterator: the file's, else the ones Init makes (step 1, the city
+//   rectangle; state 0, length 1, the city rectangle widened by one cell);
+// - the trip-search context words after the re-route cell, the 3 x 9 table, its two flags, the three unused words, the working
+//   set's pothole count and both sets' tails: the file's, else 0.
 bool cSC4TrafficSimulator::Write(cIGZOStream& stream) const {
     if (stream.GetError()) return false;
-    if (!cityRecord_.Empty()) return cityRecord_.Replay(stream);
-    return WriteFreshCityRecord(stream);
-}
-
-// i386 0x00061498 (save-records 7.1.1, version 41) for a city that did not come from a file. What the port models is written from its
-// state; the rest holds what the original holds for a new city (its constructor and Init, i386 0x0005bed6 / 0x00058684):
-// - the 0x69d5c3fa float grid (never written by the original) is a zero grid of the city's size;
-// - the transit switches whose building the host hands out as an object, with the two switch grids holding only their cells;
-// - the roads and mass-transit departments are null references (the port keeps the budget outside this class; the original's Init
-//   answers a null one with a new department);
-// - the scanning iterator is the one Init makes (state 0, cell (0, 0), step 1, the city rectangle), the lot iterator likewise (state 0,
-//   length 1, the city rectangle widened by one cell);
-// - the trip-search context the port does not keep (the context words after the re-route cell, the 3 x 9 table, its two flags), the
-//   three unused words, the per-switch-type statistics rows and the set tails, the tunnels, the ferry total and the ferry terminals
-//   are 0 / empty, as the original's constructor leaves them or as a city without tunnels and ferries holds them.
-bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
+    const LoadedCycle& L = loaded_;
+    const bool fromFile = L.valid;
     constexpr int kNetworkTypes = 13, kTravelTypes = 9;
     const auto grid = [&stream](const cISC4SimGridBase* g) { SC4WriteGZSerializable(stream, g); };
     const int cellsX = cellsX_ > 0 ? cellsX_ : lastX_ + 1, cellsZ = cellsZ_ > 0 ? cellsZ_ : lastZ_ + 1;
@@ -144,8 +140,10 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
             stream.SetUint8(x < cellTripFlags_.size() && z < cellTripFlags_[x].size() ? cellTripFlags_[x][z] : 0);
     stream.SetUint32(6);                                     // the volume grids, one per transit network
     for (const cSC4SimGrid<float>* volume : volume_) grid(volume);
-    {
-        auto* unused = new cSC4SimGrid<float>();             // 0x69d5c3fa
+    if (fromFile) {
+        L.unusedGrid.Write(stream);                          // 0x69d5c3fa
+    } else {
+        auto* unused = new cSC4SimGrid<float>();
         unused->AddRef();
         unused->Init();
         unused->SetTractSize(1);
@@ -154,8 +152,14 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
         unused->Release();                                   // a save's serializer holds its own reference
     }
     grid(peakRatio_);
-    stream.SetUint32(std::uint32_t(edgeDensities_.size()));
-    for (const auto& [key, record] : edgeDensities_) {
+    // in key order: the table is a hash map (so is the original's), and a save should not depend on its insertion history
+    std::vector<const std::pair<const std::uint32_t, TrafficEdgeDensity>*> densities;
+    densities.reserve(edgeDensities_.size());
+    for (const auto& entry : edgeDensities_) densities.push_back(&entry);
+    std::sort(densities.begin(), densities.end(), [](const auto* a, const auto* b) { return a->first < b->first; });
+    stream.SetUint32(std::uint32_t(densities.size()));
+    for (const auto* entry : densities) {
+        const auto& [key, record] = *entry;
         stream.SetUint32(key);
         for (std::uint16_t v : record.last) stream.SetUint16(v);
         stream.SetUint16(record.density);
@@ -220,8 +224,13 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
         stream.SetFloat32(sw.toll);
         stream.SetUint8(sw.countsAsIntersection ? 1 : 0);
     }
-    SC4WriteGZSerializable(stream, nullptr);                 // roads department
-    SC4WriteGZSerializable(stream, nullptr);                 // mass-transit department
+    if (fromFile) {
+        L.roadsDepartment.Write(stream);
+        L.transitDepartment.Write(stream);
+    } else {
+        SC4WriteGZSerializable(stream, nullptr);             // roads department
+        SC4WriteGZSerializable(stream, nullptr);             // mass-transit department
+    }
     stream.SetSint64(strikeEligible_);                       // the mass-transit building expense total
     stream.SetFloat32(transitIncome_);
     stream.SetFloat32(tollIncome_);
@@ -244,14 +253,19 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
     damage(railPotholeTotal_, railPotholeCount_, railFundingAccum_, healthyRail_, damagedRail_);
     // the cycle position
     stream.SetUint8(std::uint8_t(cycleState_));
-    stream.SetSint8(scan_.state);                            // the scanning iterator (state 0, cell (0, 0) as Init makes it)
+    stream.SetSint8(scan_.state);                            // the scanning iterator
     stream.SetSint32(scan_.x);
     stream.SetSint32(scan_.z);
-    stream.SetUint32(1);
-    stream.SetSint32(0);
-    stream.SetSint32(0);
-    stream.SetSint32(cellsX - 1 < 0 ? 0 : cellsX - 1);
-    stream.SetSint32(cellsZ - 1 < 0 ? 0 : cellsZ - 1);
+    if (fromFile) {
+        stream.SetUint32(L.scanStep);
+        for (std::int32_t v : L.scanRect) stream.SetSint32(v);
+    } else {
+        stream.SetUint32(1);
+        stream.SetSint32(0);
+        stream.SetSint32(0);
+        stream.SetSint32(cellsX - 1 < 0 ? 0 : cellsX - 1);
+        stream.SetSint32(cellsZ - 1 < 0 ? 0 : cellsZ - 1);
+    }
     stream.SetUint8(intersectionDirty_ ? 1 : 0);
     stream.SetSint32(dirtyX0_);
     stream.SetSint32(dirtyZ0_);
@@ -273,40 +287,45 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
     }
     stream.SetSint16(phaseX);
     stream.SetSint16(phaseZ);
-    stream.SetSint8(0);                                      // the lot iterator as Init makes it
-    stream.SetSint8(0);
-    stream.SetSint32(0);
-    stream.SetSint32(0);
-    stream.SetSint32(1);
-    stream.SetSint32(-1);
-    stream.SetSint32(-1);
-    stream.SetSint32(cellsX);
-    stream.SetSint32(cellsZ);
+    if (fromFile) {                                          // the lot iterator
+        for (std::int8_t v : L.lotIteratorStates) stream.SetSint8(v);
+        for (std::int32_t v : L.lotIterator) stream.SetSint32(v);
+    } else {                                                 // as Init makes it
+        stream.SetSint8(0);
+        stream.SetSint8(0);
+        stream.SetSint32(0);
+        stream.SetSint32(0);
+        stream.SetSint32(1);
+        stream.SetSint32(-1);
+        stream.SetSint32(-1);
+        stream.SetSint32(cellsX);
+        stream.SetSint32(cellsZ);
+    }
     stream.SetUint8(continueSearch_ ? 1 : 0);
-    stream.SetUint8(0);
-    stream.SetFloat32(0.0f);
+    stream.SetUint8(L.searchFlag);                           // the trip-search context (LoadedCycle{} = a new city's zeros)
+    stream.SetFloat32(L.searchValue);
     stream.SetSint32(tripParams_.sourceX);                   // the re-route context cell
     stream.SetSint32(tripParams_.sourceZ);
-    stream.SetUint32(0);
-    for (int i = 0; i < 4; ++i) stream.SetUint32(0);
-    stream.SetUint8(0);
-    stream.SetUint32(0);
-    for (int i = 0; i < 4; ++i) stream.SetSint32(0);
-    for (int i = 0; i < 3 * kTravelTypes; ++i) stream.SetUint32(0);
-    stream.SetUint8(0);
-    stream.SetUint8(0);
+    stream.SetUint32(L.searchWord);
+    for (std::uint32_t v : L.searchWords) stream.SetUint32(v);
+    stream.SetUint8(L.searchByte);
+    stream.SetUint32(L.searchWord2);
+    for (std::int32_t v : L.searchInts) stream.SetSint32(v);
+    for (int i = 0; i < 3 * kTravelTypes; ++i) stream.SetUint32(L.searchTable[std::size_t(i)]);
+    stream.SetUint8(L.searchFlags[0]);
+    stream.SetUint8(L.searchFlags[1]);
     stream.SetSint32(std::int32_t(processed_));
     stream.SetSint32(std::int32_t(dayIndex_));
     stream.SetSint32(std::int32_t(total_));
     stream.SetUint32(days_);
-    for (int i = 0; i < 3; ++i) stream.SetUint32(0);         // never used
+    for (std::uint32_t v : L.unusedWords) stream.SetUint32(v);   // never used
     stream.SetSint32(std::int32_t(passTotal_));
     stream.SetSint32(std::int32_t(toReRoute_));
     stream.SetSint32(std::int32_t(toSearch_));
     for (std::uint32_t counter : passCounters_) stream.SetUint32(counter);
     // the two statistics sets: the published one, then the working one
     const auto stats = [&](const std::array<TrafficStatsRow, 14>& rows, const std::array<TransitSwitchStatsRow, 12>& switches,
-                           std::uint16_t potholes, std::uint8_t tail) {
+                           std::uint16_t potholes, const LoadedCycle::StatsTail& tails, std::uint8_t tail) {
         for (const TrafficStatsRow& row : rows) {             // 13 network types, then the bridge row
             stream.SetFloat32(row.average);
             stream.SetUint32(row.congested);
@@ -324,14 +343,14 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
             stream.SetSint32(row.z);
             stream.SetFloat32(row.lowest);
         }
-        stream.SetFloat32(0.0f);
-        stream.SetFloat32(0.0f);
-        stream.SetUint8(0);
-        stream.SetFloat32(0.0f);
+        stream.SetFloat32(tails.a);
+        stream.SetFloat32(tails.b);
+        stream.SetUint8(tails.flag);
+        stream.SetFloat32(tails.c);
         stream.SetUint8(tail);
     };
-    stats(statsPublished_, switchStatsPublished_, std::uint16_t(statRoadPotholes_), freightByte_);
-    stats(statsWork_, switchStatsWork_, 0, 0);
+    stats(statsPublished_, switchStatsPublished_, std::uint16_t(statRoadPotholes_), L.statsTails[0], freightByte_);
+    stats(statsWork_, switchStatsWork_, L.workingPotholes, L.statsTails[1], L.workingTail);
     WriteTunnelTable(stream, kTravelTypes);
     stream.SetFloat32(avgCarCommute_);
     stream.SetFloat32(carLenSum_);
@@ -354,175 +373,233 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
     return !stream.GetError();
 }
 
-// 0x10007b550. The city file's traffic record is read completely (every field, reference and nested list in the original's order and with
-// the original's version conditions, from version 0x13 up). The port's traffic simulator keeps none of this state yet (the grids, accident lists, tunnel and ferry
-// tables of the original live outside the recovered class), so the values are consumed, not stored: loading a city no longer fails and
-// the records that follow stay in step. Versions below 0x13 are refused, as in the original.
+// Windows 0x00721990 (save-records 7.1.1 with every version gate, 19-41). What the port models goes into the simulator: the published
+// and working statistics, the income, strike and damage-rate fields and the average car commute at once (Init keeps them); the cycle
+// position, counters, edge densities, destination map, neighbour pools and the switches' traffic into LoadedCycle for DoPostCityInit;
+// the tunnels and ferry terminals into their tables. The fields the port does not model are kept in LoadedCycle and written back by
+// Write. Versions below 19 are refused, as in the original.
 bool cSC4TrafficSimulator::Read(cIGZIStream& stream) {
     constexpr std::uint32_t kMaxCount = 1u << 22;
-    cRecordTape& t = cityRecord_;   // kept as read and saved back (RecordTape.h)
-    t.Clear();
     LoadedCycle& L = loaded_;
     L = LoadedCycle{};
     std::uint16_t version = 0;
-    t.GetUint16(stream, version);
+    stream.GetUint16(version);
     if (version < 0x13) return false;
-    std::int32_t pathTypes = 8, extraTypes = 1, edgeSets = 4, tunnelWidth = 7;   // d4, d0, ec, 68 of the original
+    std::int32_t pathTypes = 8, extraTypes = 1, edgeSets = 4, tunnelWidth = 7;   // A, B, C, D of save-records 7.1.1
     if (version >= 0x18) {
-        t.GetSint32(stream, pathTypes);
-        if (version > 0x24) t.GetSint32(stream, extraTypes);
-        if (version >= 0x1c) { t.GetSint32(stream, edgeSets); t.GetSint32(stream, tunnelWidth); }
+        stream.GetSint32(pathTypes);
+        if (version > 0x24) stream.GetSint32(extraTypes);
+        if (version >= 0x1c) { stream.GetSint32(edgeSets); stream.GetSint32(tunnelWidth); }
     }
-    if (pathTypes < 0 || extraTypes < 0 || tunnelWidth < 0 || pathTypes > 1024 || extraTypes > 1024 || tunnelWidth > 1024) return false;
+    if (pathTypes < 0 || extraTypes < 0 || edgeSets < 0 || tunnelWidth < 0 || pathTypes > 1024 || extraTypes > 1024 || edgeSets > 1024 ||
+        tunnelWidth > 1024)
+        return false;
 
     std::uint8_t u8 = 0;
     std::uint16_t u16 = 0;
-    std::int16_t s16 = 0;
     std::uint32_t u32 = 0;
     std::int32_t s32 = 0;
     float f32 = 0.0f;
-    double f64 = 0.0;
     bool flag = false;
-    const auto reference = [&](std::uint32_t) { t.Ref(stream); };
+    bool absurd = false;
+    const auto getBool = [&](bool& v) { std::uint8_t byte = v ? 1 : 0; stream.GetUint8(byte); v = byte != 0; };   // operator>>(bool&)
     const auto many = [&](std::uint32_t count, const auto& each) {
-        if (count > kMaxCount) { count = 0; t.GetUint32(stream, u32); }   // refuse an absurd count: force the failure below
+        if (count > kMaxCount) { absurd = true; return; }
         for (std::uint32_t i = 0; i < count && !stream.GetError(); ++i) each();
     };
-    const auto rangedEntry = [&]() { t.GetFloat32(stream, f32); t.GetUint32(stream, u32); t.GetSint32(stream, s32); t.GetSint32(stream, s32); t.GetFloat32(stream, f32); };
+    const auto grid = [&] {
+        cRetainedReference ref;
+        ref.Read(stream);
+        if (ref.get()) L.grids.push_back(std::move(ref));
+    };
 
-    for (int i = 0; i < 6; ++i) reference(0xc9bd939a);          // six grids
+    for (int i = 0; i < 6; ++i) grid();                             // the six published grids
     std::uint32_t rows = 0, columns = 0;
-    t.GetUint32(stream, rows);
-    t.GetUint32(stream, columns);
+    stream.GetUint32(rows);
+    stream.GetUint32(columns);
     if (rows > kMaxCount || columns > kMaxCount || static_cast<std::uint64_t>(rows) * columns > (1u << 26)) return false;
     L.destinations.assign(rows, std::vector<std::uint8_t>(columns, 0));   // the destination map, rows x columns bytes
     for (auto& row : L.destinations)
-        for (std::uint8_t& v : row) t.GetUint8(stream, v);
-    t.GetUint32(stream, u32);                                       // the float grids
-    many(u32, [&] { reference(0xc9bd939a); });
-    reference(0xc9bd939a);
-    reference(0xc9bd939a);
-    t.GetUint32(stream, u32);                                       // edge densities: key, 4 x 4 + 1 + 4 x 4 shorts
+        for (std::uint8_t& v : row) stream.GetUint8(v);
+    stream.GetUint32(u32);                                          // the volume grids
+    many(u32, grid);
+    L.unusedGrid.Read(stream);                                      // 0x69d5c3fa
+    grid();                                                         // the peak ratio grid
+    stream.GetUint32(u32);                                          // edge densities: key, 16 + 1 + 16 shorts
     many(u32, [&] {
         std::uint32_t key = 0;
-        t.GetUint32(stream, key);
-        // before version 0x14 the 33 shorts are stored as floats, followed by one more float the original reads and drops
-        if (version < 0x14) { for (int k = 0; k < 34; ++k) t.GetFloat32(stream, f32); return; }
+        stream.GetUint32(key);
         TrafficEdgeDensity record;
-        for (std::uint16_t& v : record.last) t.GetUint16(stream, v);
-        t.GetUint16(stream, record.density);
-        for (std::uint16_t& v : record.current) t.GetUint16(stream, v);
+        if (version < 0x14) {   // 33 floats, each rounded to nearest (ties to even), outside 0..65535 -> 65535; a 34th read and dropped
+            const auto toU16 = [&](std::uint16_t& out) {
+                stream.GetFloat32(f32);
+                const float r = std::nearbyint(f32);
+                out = r >= 0.0f && r <= 65535.0f ? std::uint16_t(r) : std::uint16_t(65535);
+            };
+            for (std::uint16_t& v : record.last) toU16(v);
+            toU16(record.density);
+            for (std::uint16_t& v : record.current) toU16(v);
+            stream.GetFloat32(f32);
+        } else {
+            for (std::uint16_t& v : record.last) stream.GetUint16(v);
+            stream.GetUint16(record.density);
+            for (std::uint16_t& v : record.current) stream.GetUint16(v);
+        }
         L.edgeDensities.emplace_back(key, record);
     });
-    for (int k = 0; k < 3; ++k) { t.GetUint32(stream, L.jobCapacity[k]); t.GetUint32(stream, L.attempted[k]); t.GetUint32(stream, L.routed[k]); }
-    reference(0xc9bd939a);
-    reference(0xc9bd939a);
-    t.GetUint32(stream, u32);
-    t.GetUint32(stream, u32);                                       // transit switches
+    for (int k = 0; k < 3; ++k) { stream.GetUint32(L.jobCapacity[k]); stream.GetUint32(L.attempted[k]); stream.GetUint32(L.routed[k]); }
+    {
+        cRetainedReference modes, ids;                              // the switch grids: rebuilt from the switches' lots
+        modes.Read(stream);
+        ids.Read(stream);
+    }
+    stream.GetUint32(u32);                                          // next switch id (the port numbers the switches afresh)
+    stream.GetUint32(u32);                                          // transit switches
     many(u32, [&] {
-        t.GetUint32(stream, u32);
-        reference(0x26bb767e);
-        t.GetFloat32(stream, f32); t.GetFloat32(stream, f32); t.GetFloat32(stream, f32);
-        if (version < 0x1d) { t.GetUint32(stream, u32); many(u32, [&] { t.GetUint8(stream, u8); }); }   // the old rule list: bytes
-        t.GetBool(stream, flag); t.GetUint8(stream, u8); t.GetUint8(stream, u8);
-        t.GetFloat32(stream, f32);
-        t.GetFloat32(stream, f32);
+        LoadedCycle::SwitchTraffic sw;
+        stream.GetUint32(u32);
+        sw.building.Read(stream);
+        stream.GetFloat32(sw.traffic);
+        stream.GetFloat32(f32);                                     // time factor and capacity: from the building's properties
+        stream.GetFloat32(f32);
+        if (version < 0x1d) { stream.GetUint32(u32); many(u32, [&] { stream.GetUint8(u8); }); }   // the old rule list: bytes
+        getBool(flag); stream.GetUint8(u8); stream.GetUint8(u8);   // the access point: from the lot
+        stream.GetFloat32(sw.usage);
+        stream.GetFloat32(sw.percent);
+        if (version < 0x17) sw.percent *= 0.01f;
         if (version >= 0x1d) {
-            t.GetUint32(stream, u32);                               // the rules
-            many(u32, [&] { for (int b = 0; b < 5; ++b) t.GetBool(stream, flag); t.GetUint16(stream, u16); t.GetUint16(stream, u16); });
-            if (version >= 0x21) { t.GetFloat32(stream, f32); t.GetBool(stream, flag); }
+            stream.GetUint32(u32);                                  // the rules: from the building
+            many(u32, [&] { for (int b = 0; b < 5; ++b) getBool(flag); stream.GetUint16(u16); stream.GetUint16(u16); });
+            if (version >= 0x21) { stream.GetFloat32(f32); getBool(flag); }
         }
+        L.switches.push_back(std::move(sw));
     });
-    reference(0x223e2b67);
-    reference(0x223e2b67);
-    std::int64_t s64 = 0;
-    t.GetSint64(stream, s64);
-    t.GetFloat32(stream, f32);
-    if (version > 0x28) t.GetFloat32(stream, f32);
-    t.GetFloat32(stream, f32);
-    if (version < 0x16) t.GetFloat32(stream, f32); else t.GetFloat64(stream, f64);   // widened to a double when stored
-    if (version > 0x28) t.GetFloat64(stream, f64);
-    t.GetUint32(stream, u32);
-    t.GetUint8(stream, u8);
-    t.GetSint32(stream, s32);
-    t.GetUint32(stream, u32);
-    t.GetUint32(stream, u32);
-    t.GetFloat32(stream, f32);
-    for (int set = 0; set < 2; ++set) {                           // two sets of 16-bit keys
-        t.GetUint32(stream, u32);
-        many(u32, [&] { t.GetUint16(stream, u16); });
-    }
-    if (version > 0x19) {                                         // later versions: two values, a float and two more key sets
-        t.GetUint32(stream, u32); t.GetUint32(stream, u32); t.GetFloat32(stream, f32);
+    L.roadsDepartment.Read(stream);
+    L.transitDepartment.Read(stream);
+    stream.GetSint64(strikeEligible_);                              // the budget-item total
+    stream.GetFloat32(transitIncome_);
+    if (version > 0x28) stream.GetFloat32(tollIncome_);
+    stream.GetFloat32(f32);
+    lastMonthlyIncome_ = int(f32);
+    if (version < 0x16) { stream.GetFloat32(f32); incomeAcc_ = double(f32); } else stream.GetFloat64(incomeAcc_);
+    if (version > 0x28) stream.GetFloat64(feeAcc_);
+    stream.GetUint32(cycleStartDate_);
+    stream.GetUint8(u8);
+    strikeState_ = StrikeState(u8);
+    stream.GetSint32(s32);
+    strikeDays_ = s32;
+    // the damage blocks: the cells come again from the pieces (DoPostCityInit), the damage rate is kept
+    const auto damage = [&](float& rate) {
+        stream.GetUint32(u32);
+        stream.GetUint32(u32);
+        stream.GetFloat32(rate);
         for (int set = 0; set < 2; ++set) {
-            t.GetUint32(stream, u32);
-            many(u32, [&] { t.GetUint16(stream, u16); });
+            stream.GetUint32(u32);
+            many(u32, [&] { stream.GetUint16(u16); });
         }
-    }
-    t.GetUint8(stream, u8);                                       // the cycle state
+    };
+    damage(roadFundingAccum_);
+    if (version > 0x19) damage(railFundingAccum_);
+    stream.GetUint8(u8);                                            // the cycle state
     L.state = u8;
-    {
-        t.GetSint8(stream, L.scanState);                          // ScanningIterator: state, cell, step, rectangle
-        t.GetSint32(stream, L.scanX); t.GetSint32(stream, L.scanZ); t.GetUint32(stream, u32);
-        for (int i = 0; i < 4; ++i) t.GetSint32(stream, s32);
-    }
-    t.GetBool(stream, flag);
-    for (int i = 0; i < 4; ++i) t.GetSint32(stream, s32);
-    t.GetBool(stream, flag);
-    t.GetUint32(stream, L.strategyBucketCounter);
-    t.GetUint32(stream, L.strategyBucket);
-    if (version < 0x19) {                                         // the phase positions: the saved source or lot cell
-        t.GetUint8(stream, u8); L.phaseX = u8;
-        t.GetUint8(stream, u8); L.phaseZ = u8;
+    stream.GetSint8(L.scanState);                                   // ScanningIterator: state, cell, step, rectangle
+    stream.GetSint32(L.scanX);
+    stream.GetSint32(L.scanZ);
+    stream.GetUint32(L.scanStep);
+    for (std::int32_t& v : L.scanRect) stream.GetSint32(v);
+    getBool(intersectionDirty_);
+    stream.GetSint32(dirtyX0_); stream.GetSint32(dirtyZ0_); stream.GetSint32(dirtyX1_); stream.GetSint32(dirtyZ1_);
+    getBool(networkChanged_);
+    stream.GetUint32(L.strategyBucketCounter);
+    stream.GetUint32(L.strategyBucket);
+    if (version < 0x19) {                                           // the phase positions: the saved source or lot cell
+        stream.GetUint8(u8); L.phaseX = u8;
+        stream.GetUint8(u8); L.phaseZ = u8;
     } else {
-        t.GetSint16(stream, L.phaseX); t.GetSint16(stream, L.phaseZ);
+        stream.GetSint16(L.phaseX); stream.GetSint16(L.phaseZ);
     }
-    {
-        std::int8_t state = 0;                                    // BoundaryIterator
-        t.GetSint8(stream, state); t.GetSint8(stream, state);
-        for (int i = 0; i < 7; ++i) t.GetSint32(stream, s32);
-    }
-    t.GetBool(stream, flag); t.GetBool(stream, flag);
-    t.GetFloat32(stream, f32);
-    t.GetSint32(stream, s32); t.GetSint32(stream, s32);
-    t.GetUint32(stream, u32);
-    for (int i = 0; i < 4; ++i) t.GetUint32(stream, u32);
-    t.GetUint8(stream, u8);
-    t.GetUint32(stream, u32);
-    for (int i = 0; i < 4; ++i) t.GetSint32(stream, s32);
-    for (int row = 0; row < 3; ++row)
-        for (std::int32_t i = 0; i < tunnelWidth && !stream.GetError(); ++i) t.GetUint32(stream, u32);
-    t.GetUint8(stream, u8); t.GetUint8(stream, u8);
-    t.GetSint32(stream, s32); L.processed = std::uint32_t(s32);   // pacing (§3.3)
-    t.GetSint32(stream, s32); L.dayIndex = std::uint32_t(s32);
-    if (version > 0x18) { t.GetSint32(stream, s32); L.total = std::uint32_t(s32); }
-    t.GetUint32(stream, L.days);
-    for (int i = 0; i < 3; ++i) t.GetUint32(stream, u32);
-    if (version >= 0x19) {
-        t.GetSint32(stream, s32); L.passTotal = std::uint32_t(s32);
-        t.GetSint32(stream, s32); L.toReRoute = std::uint32_t(s32);
-        t.GetSint32(stream, s32); L.toSearch = std::uint32_t(s32);
-        for (int i = 0; i < 4; ++i) t.GetUint32(stream, L.passCounters[std::size_t(i)]);
-    }
-    if (version >= 0x28) for (int i = 4; i < 10; ++i) t.GetUint32(stream, L.passCounters[std::size_t(i)]);
-
-    for (int pass = 0; pass < 2; ++pass) {                        // the two density tables
-        for (std::int32_t i = 0, n = version < 0x23 ? edgeSets : pathTypes; i < n && !stream.GetError(); ++i) rangedEntry();
-        if (version > 0x24) for (std::int32_t i = 0; i < extraTypes && !stream.GetError(); ++i) rangedEntry();
-        for (std::int32_t i = 0; i < pathTypes && !stream.GetError(); ++i) t.GetUint16(stream, u16);
-        if (version > 0x24) for (std::int32_t i = 0; i < extraTypes && !stream.GetError(); ++i) t.GetUint16(stream, u16);
-        t.GetUint16(stream, u16);
-        std::int32_t rowCount = 3;                                // before version 0x22 the table has three rows
-        if (version >= 0x22) t.GetSint32(stream, rowCount);          // later versions store the number of rows
-        for (std::int32_t i = 0; i < rowCount && !stream.GetError(); ++i) {
-            t.GetUint16(stream, u16); t.GetFloat32(stream, f32); t.GetSint32(stream, s32); t.GetSint32(stream, s32); t.GetFloat32(stream, f32);
+    for (std::int8_t& v : L.lotIteratorStates) stream.GetSint8(v);  // BoundaryIterator
+    for (std::int32_t& v : L.lotIterator) stream.GetSint32(v);
+    getBool(flag);                                           // continueSearch: the port starts a source's searches over
+    getBool(flag);
+    L.searchFlag = flag ? 1 : 0;
+    stream.GetFloat32(L.searchValue);
+    stream.GetSint32(tripParams_.sourceX);                          // the re-route context cell
+    stream.GetSint32(tripParams_.sourceZ);
+    stream.GetUint32(L.searchWord);
+    for (std::uint32_t& v : L.searchWords) stream.GetUint32(v);
+    stream.GetUint8(L.searchByte);
+    stream.GetUint32(L.searchWord2);
+    for (std::int32_t& v : L.searchInts) stream.GetSint32(v);
+    for (int row = 0; row < 3; ++row)                               // a 3 x D table, rows zero-filled to 9
+        for (std::int32_t i = 0; i < tunnelWidth && !stream.GetError(); ++i) {
+            stream.GetUint32(u32);
+            if (i < 9) L.searchTable[std::size_t(row * 9 + i)] = u32;
         }
-        t.GetFloat32(stream, f32); t.GetFloat32(stream, f32);
-        t.GetBool(stream, flag);
-        t.GetFloat32(stream, f32);
-        if (version >= 0x15) t.GetUint8(stream, u8);
+    stream.GetUint8(L.searchFlags[0]);
+    stream.GetUint8(L.searchFlags[1]);
+    stream.GetSint32(s32); L.processed = std::uint32_t(s32);         // pacing (§3.3)
+    stream.GetSint32(s32); L.dayIndex = std::uint32_t(s32);
+    if (version > 0x18) { stream.GetSint32(s32); L.total = std::uint32_t(s32); }
+    stream.GetUint32(L.days);
+    for (std::uint32_t& v : L.unusedWords) stream.GetUint32(v);
+    if (version >= 0x19) {
+        stream.GetSint32(s32); L.passTotal = std::uint32_t(s32);
+        stream.GetSint32(s32); L.toReRoute = std::uint32_t(s32);
+        stream.GetSint32(s32); L.toSearch = std::uint32_t(s32);
+        for (int i = 0; i < 4; ++i) stream.GetUint32(L.passCounters[std::size_t(i)]);
     }
-    // The tunnel table (row 17) is kept live: read here, written from the table on save (the tape keeps its place only).
+    if (version >= 0x28) for (int i = 4; i < 10; ++i) stream.GetUint32(L.passCounters[std::size_t(i)]);
+
+    // The two statistics sets, the published one, then the working one (traffic-simulator.md §4.9; the working set holds the sums of
+    // a state-2 pass in progress). Before version 35 the C legacy rows go to network types {0, 0, 1, 7, 8, 9}.
+    constexpr int kLegacyRowType[6] = {0, 0, 1, 7, 8, 9};
+    for (int pass = 0; pass < 2; ++pass) {
+        std::array<TrafficStatsRow, 14>& stats = pass == 0 ? statsPublished_ : statsWork_;
+        std::array<TransitSwitchStatsRow, 12>& switchStats = pass == 0 ? switchStatsPublished_ : switchStatsWork_;
+        stats.fill(TrafficStatsRow{});
+        switchStats.fill(TransitSwitchStatsRow{});
+        const auto row = [&](int slot) {
+            TrafficStatsRow r;
+            stream.GetFloat32(r.average); stream.GetUint32(r.congested); stream.GetSint32(r.maxX); stream.GetSint32(r.maxZ); stream.GetFloat32(r.max);
+            if (slot < 0 || slot >= int(stats.size())) return;
+            r.records = stats[std::size_t(slot)].records;
+            stats[std::size_t(slot)] = r;
+        };
+        const bool legacy = version < 0x23;
+        for (std::int32_t i = 0, n = legacy ? edgeSets : pathTypes; i < n && !stream.GetError(); ++i)
+            row(legacy ? (i < 6 ? kLegacyRowType[i] : -1) : (i < 13 ? i : -1));
+        if (version > 0x24) for (std::int32_t i = 0; i < extraTypes && !stream.GetError(); ++i) row(13 + i);
+        for (std::int32_t i = 0; i < pathTypes && !stream.GetError(); ++i) {
+            stream.GetUint16(u16);
+            if (i < 13) stats[std::size_t(i)].records = u16;
+        }
+        if (version > 0x24)
+            for (std::int32_t i = 0; i < extraTypes && !stream.GetError(); ++i) {
+                stream.GetUint16(u16);
+                if (13 + i < 14) stats[std::size_t(13 + i)].records = u16;
+            }
+        stream.GetUint16(u16);
+        if (pass == 0) statRoadPotholes_ = short(u16); else L.workingPotholes = u16;
+        std::int32_t rowCount = 3;                                  // before version 0x22 the table has three rows
+        if (version >= 0x22) stream.GetSint32(rowCount);
+        if (rowCount < 0 || std::uint32_t(rowCount) > kMaxCount) return false;
+        for (std::int32_t i = 0; i < rowCount && !stream.GetError(); ++i) {
+            TransitSwitchStatsRow r;
+            stream.GetUint16(r.count); stream.GetFloat32(r.average); stream.GetSint32(r.x); stream.GetSint32(r.z); stream.GetFloat32(r.lowest);
+            if (version < 0x17) { r.average *= 0.01f; r.lowest *= 0.01f; }
+            if (i < 12) switchStats[std::size_t(i)] = r;
+        }
+        LoadedCycle::StatsTail& tail = L.statsTails[std::size_t(pass)];
+        stream.GetFloat32(tail.a); stream.GetFloat32(tail.b);
+        getBool(flag);
+        tail.flag = flag ? 1 : 0;
+        stream.GetFloat32(tail.c);
+        std::uint8_t last = 0x80;
+        if (version >= 0x15) stream.GetUint8(last);
+        if (pass == 0) freightByte_ = last; else L.workingTail = last;
+    }
+    // the tunnel table (row 17)
     tunnels_.clear();
     stream.GetUint32(u32);
     many(u32, [&] {
@@ -536,25 +613,31 @@ bool cSC4TrafficSimulator::Read(cIGZIStream& stream) {
         }
         tunnels_[key] = tunnel;
     });
-    t.Live([this, tunnelWidth](cIGZOStream& out) { WriteTunnelTable(out, tunnelWidth); });
-    t.GetFloat32(stream, f32);                                       // average car commute (recomputed)
-    t.GetFloat32(stream, L.carLenSum); t.GetUint32(stream, L.carLenCount);
-    if (version >= 0x15) { t.GetFloat32(stream, L.freightLenSum); t.GetUint32(stream, L.freightCount); }
-    for (std::int32_t i = 0; i < pathTypes && !stream.GetError(); ++i) t.GetUint32(stream, u32);
-    t.GetUint32(stream, u32);                                        // the free destinations per lane group (4)
+    stream.GetFloat32(avgCarCommute_);
+    stream.GetFloat32(L.carLenSum); stream.GetUint32(L.carLenCount);
+    if (version >= 0x15) { stream.GetFloat32(L.freightLenSum); stream.GetUint32(L.freightCount); }
+    for (std::int32_t i = 0; i < pathTypes && !stream.GetError(); ++i) stream.GetUint32(u32);   // the cell counts: from the pieces
+    std::uint32_t freeCount = 0;                                    // the free destinations per lane group (4); missing ones 0xffffffff
+    stream.GetUint32(freeCount);
+    L.freeDestinations.fill(0xffffffffu);
     {
         std::uint32_t i = 0;
-        many(u32, [&] { t.GetUint32(stream, u32); if (i < 4) L.freeDestinations[i] = u32; ++i; });
+        many(freeCount, [&] { stream.GetUint32(u32); if (i < 4) L.freeDestinations[i] = u32; ++i; });
     }
-    t.GetUint32(stream, u32);                                        // property holders keyed by 16-bit ids
-    many(u32, [&] { t.GetUint16(stream, u16); L.pools.emplace_back(u16, t.Holder(stream)); });
-    if (version < 0x1b) return L.valid = !stream.GetError();                // older records end here
+    stream.GetUint32(u32);                                          // property holders keyed by 16-bit ids
+    many(u32, [&] {
+        stream.GetUint16(u16);
+        cSCPropertyHolder holder;
+        holder.Read(stream);
+        L.pools.emplace_back(u16, holder);
+    });
+    if (version < 0x1b) return L.valid = !stream.GetError() && !absurd;   // older records end here
     for (std::int32_t i = 0; i < tunnelWidth && !stream.GetError(); ++i) {   // per travel type: (published, building) counts
         std::uint32_t published = 0, building = 0;
-        t.GetUint32(stream, published); t.GetUint32(stream, building);
+        stream.GetUint32(published); stream.GetUint32(building);
         if (i < 9) { L.typeCountsPublished[std::size_t(i)] = published; L.typeCountsBuilding[std::size_t(i)] = building; }
     }
-    // the ferry rider total (version > 0x26) and the ferry terminals (version >= 0x1e): read into the live tables, written back from them
+    // the ferry rider total (version > 0x26) and the ferry terminals (version >= 0x1e)
     if (version > 0x26) stream.GetUint32(ferryRiderTotal_);
     ferryTerminals_.clear();
     ferryDepartures_.clear();
@@ -604,10 +687,10 @@ bool cSC4TrafficSimulator::Read(cIGZIStream& stream) {
         });
         if (std::getenv("SC4_TRAFFICDEBUG")) std::fprintf(stderr, "traffic: the save holds %zu ferry terminals\n", ferryTerminals_.size());
     }
-    t.Live([this, version](cIGZOStream& out) { WriteFerryTerminals(out, version); });
-    L.valid = !stream.GetError();
+    L.valid = !stream.GetError() && !absurd;
     return L.valid;
 }
+
 
 bool cSC4TrafficSimulator::ReadSimulatorTunableValues(const cISCPropertyHolder* exemplar) {
     if (!exemplar) return false;

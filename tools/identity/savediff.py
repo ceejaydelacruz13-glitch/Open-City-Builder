@@ -54,33 +54,39 @@ def load(path):
     return {k: (unpack(v) if k in packed else v) for k, v in records.items()}
 
 
-args = sys.argv[1:]
-ignore, names = set(), {}
-while len(args) > 2:
-    if args[2] == '--ignore':
-        ignore |= {int(x, 16) for x in args[3].split(',')}
-    elif args[2] == '--names':
-        for line in open(args[3]):
-            p = line.split(None, 1)
-            if len(p) == 2: names[int(p[0], 16)] = p[1].strip()
-    else:
-        sys.exit('usage: savediff.py A B [--ignore TYPES] [--names FILE]')
-    del args[2:4]
-a, b = load(args[0]), load(args[1])
-bad = 0
-for key in sorted(set(a) | set(b)):
-    if key[0] in ignore:
-        continue
-    label = '%08x %08x %08x %s' % (key + (names.get(key[0], ''),))
-    if key not in a or key not in b:
-        bad += 1
-        print('only in %s: %s' % ('A' if key in a else 'B', label))
-    elif a[key] != b[key]:
-        bad += 1
-        x, y = a[key], b[key]
-        first = next((n for n in range(min(len(x), len(y))) if x[n] != y[n]), min(len(x), len(y)))
-        differing = sum(1 for n in range(min(len(x), len(y))) if x[n] != y[n]) + abs(len(x) - len(y))
-        print('differs: %s sizes %d / %d, first at %d, %d bytes differ' % (label, len(x), len(y), first, differing))
-print('%d records in A, %d in B, %d ignored types' % (len(a), len(b), len(ignore)))
-print('identical' if bad == 0 else '%d records differ' % bad)
-sys.exit(0 if bad == 0 else 1)
+
+def main():
+    args = sys.argv[1:]
+    ignore, names = set(), {}
+    while len(args) > 2:
+        if args[2] == '--ignore':
+            ignore |= {int(x, 16) for x in args[3].split(',')}
+        elif args[2] == '--names':
+            for line in open(args[3]):
+                p = line.split(None, 1)
+                if len(p) == 2: names[int(p[0], 16)] = p[1].strip()
+        else:
+            sys.exit('usage: savediff.py A B [--ignore TYPES] [--names FILE]')
+        del args[2:4]
+    a, b = load(args[0]), load(args[1])
+    bad = 0
+    for key in sorted(set(a) | set(b)):
+        if key[0] in ignore:
+            continue
+        label = '%08x %08x %08x %s' % (key + (names.get(key[0], ''),))
+        if key not in a or key not in b:
+            bad += 1
+            print('only in %s: %s' % ('A' if key in a else 'B', label))
+        elif a[key] != b[key]:
+            bad += 1
+            x, y = a[key], b[key]
+            first = next((n for n in range(min(len(x), len(y))) if x[n] != y[n]), min(len(x), len(y)))
+            differing = sum(1 for n in range(min(len(x), len(y))) if x[n] != y[n]) + abs(len(x) - len(y))
+            print('differs: %s sizes %d / %d, first at %d, %d bytes differ' % (label, len(x), len(y), first, differing))
+    print('%d records in A, %d in B, %d ignored types' % (len(a), len(b), len(ignore)))
+    print('identical' if bad == 0 else '%d records differ' % bad)
+    sys.exit(0 if bad == 0 else 1)
+
+
+if __name__ == '__main__':
+    main()
