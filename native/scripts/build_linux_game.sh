@@ -2,6 +2,8 @@
 # Builds build/sc4_game_linux: the game on Linux (SDL3 window and audio, OpenGL 3.3 core through cGLGDriver).
 # Incremental: one object per source of scripts/linux_game_link_list.txt under build/linux_obj (debug: build/linux_obj_debug).
 #   scripts/build_linux_game.sh [debug]      debug: -O0 + AddressSanitizer + the main-thread check (platform/MainThread.h)
+#   scripts/build_linux_game.sh cover        function coverage: every function entry recorded, written to $SC4_FUNC_COVERAGE at exit
+#                                            (build/sc4_game_linux_cover; src/platform/FuncCoverage.cpp; tools/names/port_cover.py)
 #   JOBS=N scripts/build_linux_game.sh      N parallel compiles (default: a quarter of the cores, so the desktop stays usable)
 #   SC4_GAME_CONTENTS=<folder with GameData/> build/sc4_game_linux [--shot out.png [--frames N] | --script scenario.txt]
 # A header edit rebuilds only the objects that include it (each object keeps the list of what it included in <object>.d).
@@ -10,6 +12,7 @@ set -e
 cd "$(dirname "$0")/.."
 MODE=${1:-fast}
 if [ "$MODE" = debug ]; then OBJ=build/linux_obj_debug; OUT=build/sc4_game_linux_debug; OPT="-O0 -g -fno-omit-frame-pointer -fsanitize=address -DOCB_THREADCHECK"; LD="-fsanitize=address"
+elif [ "$MODE" = cover ]; then OBJ=build/linux_obj_cover; OUT=build/sc4_game_linux_cover; OPT="-O1 -g -finstrument-functions-after-inlining"; LD=""
 else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
 mkdir -p $OBJ
 PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libjpeg libmpg123)"
@@ -31,6 +34,7 @@ CF="$CF -I$LUA/include -I$LUA/src"
 [ $LUA/etc/compat.lua -nt build/generated/lua_compat.inc ] && rm -f $OBJ/src_lua_SCLuaInstance.cpp.o
 LUA_OPT="$OPT" bash scripts/build_lua50.sh $OBJ/lua50
 LIST=scripts/linux_game_link_list.txt
+if [ "$MODE" = cover ]; then grep -v "^#" scripts/linux_game_link_list.txt > $OBJ/link_list.txt; echo src/platform/FuncCoverage.cpp >> $OBJ/link_list.txt; LIST=$OBJ/link_list.txt; fi
 OBJS=""
 for s in $(grep -v '^#' $LIST); do OBJS="$OBJS $OBJ/$(echo "$s" | tr '/' '_').o"; done
 FAILED=$(mktemp)
@@ -60,7 +64,7 @@ rm -f "$FAILED"
 clang++ -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a $(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS -o $OUT
 echo "built $OUT"
 # The runnable dev build in the project's bin/ folder (gitignored): the executable and its launcher, bin/open-city-builder.
-if [ "$MODE" != debug ]; then
+if [ "$MODE" = fast ]; then
   mkdir -p ../bin
   cp -f "$OUT" ../bin/sc4_game_linux
   cp -f scripts/open-city-builder.sh ../bin/open-city-builder
