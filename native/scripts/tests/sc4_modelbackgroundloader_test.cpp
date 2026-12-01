@@ -102,6 +102,28 @@ int main() {
         loader->Release();
     }
 
+    {   // CoverViewNow: the same 1600-cell load without waiting for the thread's sleep or the next tick: every cell is
+        // handed out and its models made in one call (the load is done before it reaches a view 170 cells wide)
+        host = Host();
+        auto* loader = new cSC4ModelBackgroundLoader();
+        loader->AddRef();
+        loader->Init(nullptr);
+        loader->StartLoadingForZoomAndRotation(0, 0, SC4RectT<int>{0, 0, 39, 39}, Point{20, 20});
+        CHECK(!loader->ViewCovered());
+        loader->CoverViewNow();
+        CHECK(loader->ViewCovered() && loader->Tasks().empty() && loader->PendingCellCount() == 0 && loader->Idle());
+        CHECK(host.pauses == 1 && host.resumes == 1 && !loader->SimulatorPaused());
+        // while loading is suspended the call gives up after one turn that moved nothing
+        loader->StartLoadingForZoomAndRotation(0, 0, SC4RectT<int>{0, 0, 39, 39}, Point{20, 20});
+        loader->SuspendLoading();
+        loader->CoverViewNow();
+        CHECK(!loader->ViewCovered() && loader->Tasks().size() == 1 && loader->PendingCellCount() == 0);
+        loader->ResumeLoading();
+        loader->CoverViewNow();
+        CHECK(loader->ViewCovered() && loader->Idle());
+        loader->Release();
+    }
+
     {   // the main thread's slice ends when its time is up, after the minimum number of cells; the rest waits for the next call
         host = Host();
         host.step = 5000;   // a slow machine: 5 ms per look at the clock

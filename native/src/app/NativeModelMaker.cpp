@@ -1081,7 +1081,12 @@ static sc4::cSC4ModelBackgroundLoader* CityModelLoader() {
 }
 bool NativeModelLoaderViewCovered() {
     sc4::cSC4ModelBackgroundLoader* loader = CityModelLoader();
-    return !loader || loader->Idle() || (loader->Progress() >= 1.0f && loader->PendingCellCount() == 0);
+    return !loader || loader->ViewCovered();
+}
+void NativeModelLoaderCoverView() {
+    static const bool off = [] { const char* v = std::getenv("SC4_SAVECOVER"); return v && std::string(v) == "off"; }();   // a kit's control
+    if (off) return;
+    if (sc4::cSC4ModelBackgroundLoader* loader = CityModelLoader()) loader->CoverViewNow();
 }
 bool NativeModelLoaderIdle() {
     sc4::cSC4ModelBackgroundLoader* loader = CityModelLoader();

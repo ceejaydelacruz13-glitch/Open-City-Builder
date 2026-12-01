@@ -92,6 +92,12 @@ public:
     const std::list<Task>& Tasks() const { return tasks_; }
     std::size_t PendingCellCount() const { return pendingCells_.size(); }
     float Progress() const { return progress_; }
+    // The view's models are in: nothing is loading, or the load has reached the edge of the view and no cell waits.
+    bool ViewCovered() const { return Idle() || (progress_ >= 1.0f && pendingCells_.empty()); }
+    // Port: the loader's two halves in turn, without the load thread's sleeps, until the view's models are in. The frames
+    // after a view change do the same work a slice per tick; a caller that must draw the view before the next tick (the
+    // save's thumbnail pass, when it puts the player's view back) runs it here.
+    void CoverViewNow();
     bool SimulatorPaused() const { return simulatorPaused_; }
     bool Idle() const { return tasks_.empty() && pendingCells_.empty() && commands_.empty(); }
     int HardwareLevel() const { return hardwareLevel_; }

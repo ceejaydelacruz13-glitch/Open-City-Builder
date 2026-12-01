@@ -54,6 +54,10 @@ public:
     // SL::spRenderer vslots 0x50 ForceFullRedraw / 0x54 Draw: one frame of the city view, as the view window draws it
     virtual void ForceFullRedraw() = 0;
     virtual void Draw() = 0;
+    // Port (see cSC4ModelMaker::EndWholeCityLoads): the pictures are taken, the player's view may come back through the
+    // background model loader; and the loader makes the view's models before the view is drawn again.
+    virtual void EndWholeCityModelLoads() {}
+    virtual void CoverViewWithModels() {}
     virtual cISC4LightingManager* LightingManager() = 0;          // SL::spRenderer vslot 0x24 GetLightingManager
     virtual cSC4RenderProperties* RenderProperties() = 0;         // SL::spRenderProperties
     virtual cSTETerrainView3D* TerrainView() = 0;                 // SL::TerrainView()

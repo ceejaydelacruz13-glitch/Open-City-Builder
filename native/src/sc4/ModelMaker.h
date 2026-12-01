@@ -479,6 +479,10 @@ public:
     cISC4OccupantFilter* TerrainHidingFilter() const { return terrainHidingFilter_; }
     cISC4OccupantFilter* ZoomRotationFilter() const { return zoomRotationFilter_; }
     IModelBackgroundLoader* BackgroundLoader() const { return backgroundLoader_; }
+    // Port: a save loads whole zooms at once from its start to its end (+0xc0, messages 0x26c63343 / 0x26c63345) because
+    // its thumbnail pass photographs the whole city. Once the pictures are taken the pass calls this, so the player's own
+    // zoom comes back through the background loader (the view first) instead of as one more whole-city load.
+    void EndWholeCityLoads() { cityLoaded_ = false; }
     IModelAnimationCoordinator* AnimationCoordinator() const { return animationCoordinator_; }
     bool IsInitialized() const { return initialized_; }
     bool BackgroundLoadingEnabled() const { return backgroundLoading_; }

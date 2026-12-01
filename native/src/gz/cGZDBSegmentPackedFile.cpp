@@ -502,6 +502,7 @@ bool cGZDBSegmentPackedFile::DecompressPayload(const std::uint8_t* data, std::ui
                                                std::vector<std::uint8_t>& out) {
     cRZFastCompression3 codec;
     if (!codec.ValidateCompressedData(data, size)) return false;
+    platform::SimProfileScope profile("packed file: decompress a record");
     std::uint32_t length = codec.GetLengthOfDecompressedData(data);
     out.assign(length, 0);
     std::uint32_t capacity = length;

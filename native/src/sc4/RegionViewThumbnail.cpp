@@ -1,6 +1,8 @@
 // The city's region view thumbnail (see RegionViewThumbnail.h).
+#include "platform/SimProfile.h"
 #include "sc4/RegionViewThumbnail.h"
 
+#include <optional>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -265,6 +267,8 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
         cRZMessage2Standard* begin = nullptr;
         cRZMessage2Standard* end = nullptr;
         SendThumbnailMessage(host, begin, kMsgRegionViewThumbnailBegin);
+        std::optional<platform::SimProfileScope> lap;
+        lap.emplace("save thumbnail: the whole city at the farthest zoom");
         view->SetZoomAndRotation(0, 0);
         Pump(host);
         view->SetCurrentViewLevelInfo(level);
@@ -280,6 +284,7 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
         camera->SetCustomMagnification(0.25f);
         camera->SetViewTargetPosition(center);
         Pump(host);
+        lap.emplace("save thumbnail: the pictures");
         const int size = city->GetCitySizeType();
         const unsigned long height = static_cast<unsigned long>(utilities->ViewportHeight() / 2 + kSnapshotPixelBottomHeights[size]);
         const int halfWidth = utilities->ViewportWidth() / 2;
@@ -348,6 +353,7 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
         ReleaseAll(masks);
         ReleaseAll(images);
     }
+    platform::SimProfileScope restoreLap("save thumbnail: the player's view put back");
     if (!written) SC4WriteDefaultCityRegionViewThumbnail(segment, city->GetCitySizeType());
 
     properties->SetBoolValue(kRenderPropertyThumbnail, false);
@@ -359,9 +365,11 @@ bool SC4WriteCityRegionViewThumbnail(cIGZPersistDBSegment* segment, IRegionViewT
     view->SetCurrentViewLevelInfo(savedLevel);
     view->SetCurrentViewFilterInfo(savedFilter);
     if (savedFilter.filter) savedFilter.filter->Release();
+    host.EndWholeCityModelLoads();   // port: the player's zoom loads the view first, the rest of the city in slices
     view->SetZoomAndRotation(savedZoom, savedRotation);
     PopView(host, kViewManagerBaseView);
     Pump(host);
+    host.CoverViewWithModels();
     host.ForceFullRedraw();
     host.Draw();
     SC4GamePause(false, true, true, true, true);

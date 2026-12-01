@@ -334,6 +334,18 @@ void cSC4ModelBackgroundLoader::ProcessBackgroundThreadToMainThreadCommunication
     commandsPending_ = false;
 }
 
+void cSC4ModelBackgroundLoader::CoverViewNow() {
+    // each turn queues a slice of cells and makes their models; a view is a few thousand cells at most
+    for (int turn = 0; turn < 0x10000 && !ViewCovered(); ++turn) {
+        const float progress = progress_;
+        const std::size_t waiting = pendingCells_.size(), tasks = tasks_.size();
+        nextSliceAt_ = 0;
+        ProcessBackgroundThreadToMainThreadCommunications();
+        // a turn that moved nothing (loading is suspended): the frames' ticks take over
+        if (progress == progress_ && waiting == pendingCells_.size() && tasks == tasks_.size() && !commandsPending_) break;
+    }
+}
+
 // 0x0048d800: the models of the waiting cells' occupants, cell by cell. After the minimum number of cells the slice ends
 // when its time is up; both limits follow the first task's progress. True: no cell is left waiting.
 bool cSC4ModelBackgroundLoader::MakeModelsForPendingCells() {

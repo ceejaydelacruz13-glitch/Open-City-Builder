@@ -10,9 +10,11 @@
 #include "app/NativeCity.h"
 #include "app/NativeCitySystems.h"
 #include "app/NativeCityView.h"
+#include "app/NativeModelMaker.h"
 #include "app/NativeSnapshot.h"
 #include "gz/Buffer.h"
 #include "sc4/LightingManager.h"
+#include "sc4/ModelMaker.h"
 #include "sc4/Render3D.h"
 #include "sc4/RegionViewThumbnail.h"
 #include "sc4/RenderProperties.h"
@@ -52,6 +54,8 @@ struct Host final : sc4::IRegionViewThumbnailHost {
     cISC43DRender* Renderer() override { return CityRenderer(); }
     void ForceFullRedraw() override { if (sc4::IRenderer3D* renderer = ViewRenderer()) renderer->ForceFullRedraw(); }
     void Draw() override { if (sc4::IRenderer3D* renderer = ViewRenderer()) renderer->Draw(); }
+    void EndWholeCityModelLoads() override { if (sc4::cSC4ModelMaker* maker = CityModelMaker()) maker->EndWholeCityLoads(); }
+    void CoverViewWithModels() override { NativeModelLoaderCoverView(); }
     sc4::cISC4LightingManager* LightingManager() override { return dynamic_cast<sc4::cISC4LightingManager*>(SL::spLightingManager); }
     sc4::cSC4RenderProperties* RenderProperties() override { return dynamic_cast<sc4::cSC4RenderProperties*>(SL::spRenderProperties); }
     sc4::cSTETerrainView3D* TerrainView() override { return g_terrainView; }
