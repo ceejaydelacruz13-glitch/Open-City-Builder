@@ -11,6 +11,7 @@
 #   position  a gap with as many open Windows callees as unpaired port callees puts y at W's place in it (+2)
 #   vslots    the virtual calls' slot offsets in order (winport.VSlots), a quarter of that score as a bonus, capped at +6
 #   content   the IDs / floats / strings both hold, by rarity (winport.Content), a third of that weight, capped at +4
+#   globals   the globals both use (winport.Globals, learned from the paired functions), a third, capped at +4
 #   size      a Windows body over 40 bytes against a port body of 1-2 lines, or under 24 bytes against 30+ lines (excluded)
 # W takes its best y when the score is >= MIN_SCORE, beats the second by >= MARGIN, and W is also y's best Windows function.
 # Windows data and the port's source only.
@@ -99,6 +100,7 @@ for c in W.rows(os.path.join(W.N, 'port-calls.tsv')):
 sizes = W.functions()
 VS = winport.VSlots(type('Sizes', (), {'sizes': sizes})())
 CT = winport.Content(type('Defs', (), {'defs': defs, 'loc': {n: (d.split(' ', 1)[0].rsplit(':', 1)[0], int(d.split(' ', 1)[0].rsplit(':', 1)[1])) for n, d in defs.items()}})())
+GL = winport.Globals(winport.State(TOOL))   # learned from the pairs known when the pass starts
 pops = W.pops()
 src_lines = {}
 
@@ -193,6 +195,9 @@ def score(w, y, offers, hidden_w=None):
     c = CT.score(w, y)
     if c:
         s += min(4.0, c / 3)              # the IDs / floats / strings both hold (winport.Content): a bonus, capped
+    g = GL.score(w, y) if GL else None
+    if g:
+        s += max(0.0, min(4.0, g / 3))    # the globals both use (winport.Globals): a bonus, capped
     return s
 
 

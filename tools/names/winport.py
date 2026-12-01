@@ -282,3 +282,70 @@ class Content:
         if not v:
             return None
         return sum(self.wt[x] for x in v if x in self.holds.get(y, ()))
+
+
+class Globals:
+    """the Windows build's globals (.data / .bss, from 0x00b07000) and the port identifiers they are, learned from the
+    paired functions: a global G and an identifier T go together when T is in at least SHARE of the port functions whose
+    Windows functions use G, in at least MIN_PAIRS of them, and is the rarest such identifier"""
+    DAT = re.compile(r'\b(?:DAT|PTR_DAT|PTR)_00([0-9a-f]{6})\b')
+    IDENT = re.compile(r'\b([A-Za-z_]\w*(?:::\w+)*)\b')
+    SKIP = {'if', 'for', 'while', 'return', 'const', 'auto', 'static_cast', 'reinterpret_cast', 'nullptr', 'true',
+            'false', 'int', 'float', 'bool', 'void', 'std', 'uint32_t', 'int32_t', 'this', 'else', 'break', 'continue',
+            'unsigned', 'char', 'double', 'size_t', 'std::uint32_t', 'std::int32_t', 'sizeof', 'case', 'default'}
+
+    def __init__(self, S, share=0.8, min_pairs=3):
+        import math
+        self.S, self._wg, self._pt = S, {}, {}
+        uses = collections.defaultdict(list)
+        df = collections.Counter()
+        for w, p in S.port_of_win.items():
+            if S.def_count.get(p) != 1 or p not in S.loc:
+                continue
+            g = self.wglobals(w)
+            if not g:
+                continue
+            t = self.ptokens(p)
+            for x in g:
+                uses[x].append(t)
+        for p in S.loc:
+            if S.def_count.get(p) == 1:
+                df.update(self.ptokens(p))
+        n = len(S.loc) + 1
+        self.map = {}
+        for x, bags in uses.items():
+            if len(bags) < min_pairs:
+                continue
+            cnt = collections.Counter(t for b in bags for t in b)
+            best = [(c / len(bags), -df[t], t) for t, c in cnt.items() if c >= share * len(bags)]
+            if best:
+                best.sort(reverse=True)
+                t = best[0][2]
+                self.map[x] = (t, math.log(n / max(1, df[t])))
+
+    def wglobals(self, w):
+        if w not in self._wg:
+            self._wg[w] = {int(x, 16) for x in self.DAT.findall(W.decompile(w)) if int(x, 16) >= 0xb07000}
+        return self._wg[w]
+
+    def ptokens(self, p):
+        if p not in self._pt:
+            f, line = self.S.loc[p]
+            text = self.S.text(f)
+            i, depth, out = line - 1, 0, []
+            for k in range(i, min(len(text), i + 400)):
+                code = text[k].split('//')[0]
+                out.append(code)
+                depth += code.count('{') - code.count('}')
+                if depth <= 0 and '{' in ''.join(out):
+                    break
+            self._pt[p] = set(self.IDENT.findall(' '.join(out))) - self.SKIP
+        return self._pt[p]
+
+    def score(self, w, y):
+        """rarity weight of W's mapped globals y's body names, minus half the weight it lacks; None without any"""
+        g = [self.map[x] for x in self.wglobals(w) if x in self.map]
+        if not g or y not in self.S.loc:
+            return None
+        t = self.ptokens(y)
+        return sum(wt for tok, wt in g if tok in t) - 0.5 * sum(wt for tok, wt in g if tok not in t)

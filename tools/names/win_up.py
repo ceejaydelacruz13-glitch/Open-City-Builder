@@ -27,6 +27,7 @@ MARGIN = float(os.environ.get('WIN_UP_MARGIN', '2'))
 S = winport.State(TOOL)
 VS = winport.VSlots(S)
 CT = winport.Content(S)
+GL = winport.Globals(S)
 npfuncs = len(S.pseq) + 1
 
 
@@ -77,6 +78,9 @@ def score(w, y, pw, taken):
     c = CT.score(w, y)
     if c:
         s += min(4.0, c / 3)              # the IDs / floats / strings both hold: a bonus, capped
+    g = GL.score(w, y) if GL else None
+    if g:
+        s += max(0.0, min(4.0, g / 3))    # the globals both use (winport.Globals): a bonus, capped
     return s + (2 if same else 0)
 
 
