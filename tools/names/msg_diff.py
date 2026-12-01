@@ -27,7 +27,8 @@ sys.stdout = _stdout
 sys.argv = argv
 
 HANDLER = re.compile(r'::(DoMessage\w*|HandleMessage\w*|ProcessMessage\w*|OnMessage\w*|DoWinProcMessage|DoWinMsg)$')
-TEST = re.compile(r'(?:==|!=|<=|>=|<|>|case)\s*\(?(?:\([a-z ]+\*?\))?\s*(-?0x[0-9a-f]{5,8})\b')
+# only an equality test or a case names a message; < and > are the bounds of a range or of a bisected switch
+TEST = re.compile(r'(?:==|!=|case)\s*\(?(?:\([a-z ]+\*?\))?\s*(-?0x[0-9a-f]{5,8})\b')
 
 
 def win_ids(text):
@@ -37,8 +38,9 @@ def win_ids(text):
         v = int(m.group(1), 16) & 0xffffffff
         if v >= 0x10000 and not (0x400000 <= v < 0xc00000):
             out.add(v)
-    # a bisected switch tests "x < case + 1": the case is the value below a tested bound that the body also holds
-    return {v for v in out if not ((v - 1) in out and v & 0xff in (0, 1))} | {v for v in out}
+    # a bisected switch tests "x < case + 1": a bound whose predecessor the body also tests is not a message
+    bounds = {int(m.group(1), 16) & 0xffffffff for m in re.finditer(r'<\s*\(?(?:\([a-z ]+\*?\))?\s*(-?0x[0-9a-f]{5,8})\b', body)}
+    return {v for v in out if not (v in bounds and (v - 1) in out)}
 
 
 def main():
