@@ -342,7 +342,10 @@ int main(int argc, char** argv) {
             CHECK(rec->QueryInterface(kGZIID_cIGZPersistDBSerialRecord, &raw));
             auto* record = static_cast<cIGZPersistDBSerialRecord*>(raw);
             CHECK(record->SetFieldVoid(recs[4].data.data(), 35000));
+            CHECK(record->SeekAbsolute(20000));   // a position inside the record: the compression ahead reads from 0 and puts it back
             seg->PrecompressOpenWriteRecords();
+            CHECK(record->GetPosition() == 20000);
+            CHECK(record->SeekAbsolute(35000));
             CHECK(record->SetFieldVoid(recs[4].data.data() + 35000, 35000));
             record->Release();
             CHECK(seg->CloseRecord(&rec));
