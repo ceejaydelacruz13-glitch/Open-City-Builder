@@ -410,6 +410,9 @@ public:
             budget->AddBudgetItemToBudget(holder, static_cast<int>(item.purpose));
             added = true;
         }
+        if (std::getenv("SC4_TRAFFICDEBUG"))
+            std::fprintf(stderr, "traffic: station budget item %08x cost %lld department %08x %s\n", purpose, static_cast<long long>(cost),
+                         static_cast<unsigned>(item.departmentId), added ? "added to the budget" : "found, the lot has no properties");
         return true;
     }
     // Windows 0x0071e4ac: the lot's own item leaves the budget (RemoveBudgetItemFromBudget, slot 56).
@@ -421,6 +424,8 @@ public:
         if (!budget || !holder || !budget->GetBudgetItemForPurpose(holder, purpose, item)) return false;
         budget->RemoveBudgetItemFromBudget(holder, static_cast<int>(item.purpose));
         cost = item.cost;
+        if (std::getenv("SC4_TRAFFICDEBUG"))
+            std::fprintf(stderr, "traffic: station budget item %08x cost %lld removed from the budget\n", purpose, static_cast<long long>(cost));
         return true;
     }
     // occupant manager i386 0x88 GetFirstOccupantByStandardCityCells(rect, type): the occupant's position as a cell
