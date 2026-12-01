@@ -295,6 +295,12 @@ int main() {
         CHECK(w->PrivateBuffer(true) && gfx.created.size() == 1);   // right size already
         w->SetArea(10, 10, 210, 60);                           // resize recreates (Shutdown + Init in place)
         CHECK(gfx.created.size() == 1 && b->bounds.right == 200);
+        // Windows 0x0099db6b: the flag set on a window that already has its buffer keys that buffer; cleared, it is removed
+        CHECK(!b->transparency);
+        w->SetFlag(kWinPrivateBufferTransparent, true);
+        CHECK(b->transparency && b->keyColor == 0x00ff00ff);
+        w->SetFlag(kWinPrivateBufferTransparent, false);
+        CHECK(!b->transparency);
         // transparent windows key the buffer on creation
         w->SetFlag(kWinPrivateBufferTransparent, true);
         w->PrivateBuffer(false);
