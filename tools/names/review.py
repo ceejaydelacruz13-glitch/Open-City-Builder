@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import winlib as W  # noqa: E402
 import winport  # noqa: E402
 
-QUEUE = os.path.join(W.N, 'review-queue.tsv')
+QUEUE = os.environ.get('REVIEW_QUEUE') or os.path.join(W.N, 'review-queue.tsv')   # REVIEW_QUEUE: another queue in this format (win_likely.py --queue)
 HAND = os.path.join(W.N, 'win-hand.tsv')
 SKIP = os.path.join(W.N, 'review-skipped.tsv')
 LINES = int(os.environ.get('REVIEW_LINES', '45'))
