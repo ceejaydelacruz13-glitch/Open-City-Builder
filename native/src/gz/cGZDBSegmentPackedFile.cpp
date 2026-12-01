@@ -10,6 +10,8 @@
 #include "gz/cGZDBRecords.h"
 #include "gz/cGZDBSerialRecordAsIGZFile.h"
 #include "gz/cGZPersistResourceKeyList.h"
+#include "jobs/ParallelFor.h"
+#include "platform/SimProfile.h"
 #include "rz/cRZFastCompression3.h"
 
 namespace {
@@ -480,6 +482,7 @@ bool cGZDBSegmentPackedFile::CompressPayload(const std::uint8_t* data, std::uint
         out.assign(data, data + size);
         return true;
     }
+    platform::SimProfileScope profile("packed file: compress a record");
     cRZFastCompression3 compressor;
     if (size > 250000) compressor.EnableQuickCompression(true);
     // the encoder reads up to two bytes past the end; callers of the original padded their buffers
@@ -664,6 +667,7 @@ bool cGZDBSegmentPackedFile::DoCloseRecord(cIGZPersistDBRecord* view) {
         cGZPersistDBSerialRecord* record = it->second;
         if (static_cast<cIGZPersistDBRecord*>(record) != view) continue;
         if (view->GetAccessFlags() & 2) WriteRecordInternal(record, key);
+        precompressed_.erase(record);
         openRecords_.erase(it);
         record->DoPostClose();
         record->Release();
@@ -679,12 +683,43 @@ bool cGZDBSegmentPackedFile::DoAbortRecord(cIGZPersistDBRecord* view) {
     for (auto it = range.first; it != range.second; ++it) {
         cGZPersistDBSerialRecord* record = it->second;
         if (static_cast<cIGZPersistDBRecord*>(record) != view) continue;
+        precompressed_.erase(record);
         openRecords_.erase(it);
         record->DoPostClose();
         record->Release();
         return true;
     }
     return false;
+}
+
+void cGZDBSegmentPackedFile::PrecompressOpenWriteRecords() {
+    if (!(openFlags_ & 2)) return;
+    struct Job {
+        cGZPersistDBSerialRecord* record;
+        std::uint32_t size;
+        std::vector<std::uint8_t> plain;
+        Precompressed result;
+    };
+    std::vector<Job> work;
+    for (auto& [key, record] : openRecords_) {
+        if (!(record->GetAccessFlags() & 2)) continue;
+        const std::uint32_t size = record->GetSize();
+        if (size == 0 || !ShouldRecordBeCompressed(key, size)) continue;
+        Job job{record, size, std::vector<std::uint8_t>(size + 2, 0), Precompressed{}};
+        const std::uint32_t position = record->GetPosition();
+        const bool read = record->SeekAbsolute(0) && record->GetFieldVoid(job.plain.data(), size);
+        record->SeekAbsolute(position);
+        if (read) work.push_back(std::move(job));
+    }
+    // one record per chunk: each job reads its own bytes and writes its own result
+    jobs::ParallelFor(work.size(), 1, [&](std::size_t begin, std::size_t end, std::size_t) {
+        for (std::size_t i = begin; i < end; ++i) {
+            Job& job = work[i];
+            job.result.size = job.size;
+            job.result.ok = CompressPayload(job.plain.data(), job.size, job.result.packed);
+        }
+    });
+    for (Job& job : work) precompressed_[job.record] = std::move(job.result);
 }
 
 // Stores the contents of a closed write record: drops the old copy, compresses when worthwhile,
@@ -702,11 +737,20 @@ bool cGZDBSegmentPackedFile::WriteRecordInternal(cGZPersistDBSerialRecord* recor
         return true;
     }
     if (ShouldRecordBeCompressed(key, size)) {
-        std::vector<std::uint8_t> plain(size + 2, 0);
-        if (record->SeekAbsolute(0) && record->GetFieldVoid(plain.data(), size)) {
-            std::vector<std::uint8_t> packed;
-            if (CompressPayload(plain.data(), size, packed) &&
-                static_cast<float>(packed.size()) / static_cast<float>(size) < 0.8f) {
+        std::vector<std::uint8_t> plain;
+        std::vector<std::uint8_t> packed;
+        bool compressed = false;
+        const auto prepared = precompressed_.find(record);
+        if (prepared != precompressed_.end() && prepared->second.size == size) {   // compressed ahead of the close
+            compressed = prepared->second.ok;
+            packed = std::move(prepared->second.packed);
+        } else {
+            plain.assign(size + 2, 0);
+            compressed = record->SeekAbsolute(0) && record->GetFieldVoid(plain.data(), size) && CompressPayload(plain.data(), size, packed);
+        }
+        if (prepared != precompressed_.end()) precompressed_.erase(prepared);
+        if (compressed) {
+            if (static_cast<float>(packed.size()) / static_cast<float>(size) < 0.8f) {
                 std::uint32_t offset = 0;
                 auto packedSize = static_cast<std::uint32_t>(packed.size());
                 if (AllocateSpace(offset, packedSize)) {

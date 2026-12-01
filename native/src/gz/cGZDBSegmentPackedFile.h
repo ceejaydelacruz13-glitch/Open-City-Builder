@@ -113,6 +113,11 @@ public:
         bool operator()(const HoleRecord& a, const HoleRecord& b) const noexcept { return a.size < b.size; }
     };
 
+    // The port's: every open write record that will be stored compressed is compressed now, the records in parallel
+    // (jobs/ParallelFor.h); WriteRecordInternal then stores the prepared bytes when the record closes with the size it had
+    // here. The records still close one by one in the caller's order, so the file is the one a record-by-record
+    // compression writes.
+    void PrecompressOpenWriteRecords();
 protected:
     ~cGZDBSegmentPackedFile() override;
     void FinalRelease() override;
@@ -178,6 +183,12 @@ private:
     std::uint32_t nextUserMajor_ = 0, nextUserMinor_ = 0;
     std::uint32_t lazyReadThreshold_ = 0x200;
     std::multimap<cGZPersistResourceKey, cGZPersistDBSerialRecord*, cGZPersistResourceKeyOrder> openRecords_;
+    struct Precompressed {
+        std::uint32_t size = 0;             // the record's size when it was compressed
+        bool ok = false;
+        std::vector<std::uint8_t> packed;
+    };
+    std::map<cGZPersistDBSerialRecord*, Precompressed> precompressed_;
     Header header_;
     std::uint32_t holeUseFlags_ = 3;
     float compactionRatio_ = 0.15f;

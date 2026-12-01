@@ -4,6 +4,7 @@
 #include "sc4/DBSegment.h"
 
 #include "platform/DetTrace.h"
+#include "platform/SimProfile.h"
 
 #include <algorithm>
 
@@ -613,6 +614,7 @@ bool cSC4COMSerializer::LoadClassObjects(std::uint32_t version) {
 }
 
 bool cSC4COMSerializer::SaveClassObjects() {
+    platform::SimProfileScope profile("save: class objects");
     if (mode_ != 2 || saved_) return true;
     if (!classesLoaded_ && classes_.empty()) return true;
 
@@ -625,6 +627,10 @@ bool cSC4COMSerializer::SaveClassObjects() {
     bool failed = false;
     while (processed != totalObjects_ && !failed) {
         const std::int32_t before = processed;
+        // The class records of one round stay open until all are written: their contents are then compressed in parallel
+        // and the records closed in the order they were opened (the original closes each as it is written; the file is
+        // the same, a closed record's place depends only on the order of the closes).
+        std::vector<cISC4DBSegmentOStream*> opened;
         for (auto& [classId, info] : pending_) {
             if (info.objects.empty()) continue;
             cISC4DBSegmentOStream* stream = nullptr;
@@ -672,12 +678,12 @@ bool cSC4COMSerializer::SaveClassObjects() {
                 stream->Release();
                 break;
             }
-            const bool closed = segment_->CloseOStream(stream);
+            opened.push_back(stream);
+        }
+        if (!failed) segment_->PrecompressOpenRecords();
+        for (cISC4DBSegmentOStream* stream : opened) {
+            if (!segment_->CloseOStream(stream)) failed = true;
             stream->Release();
-            if (!closed) {
-                failed = true;
-                break;
-            }
         }
         if (failed) break;
         segment_->SetPercentageCompletion(static_cast<float>(processed) * 100.0f / static_cast<float>(totalObjects_));

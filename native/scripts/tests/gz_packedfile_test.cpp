@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "jobs/ParallelRunner.h"
 #include "dbpf/DBPFReader.h"
 #include "gz/cGZDBSegmentPackedFile.h"
 #include "gz/cGZPersistDBSegmentMultiPackedFiles.h"
@@ -269,6 +270,89 @@ int main(int argc, char** argv) {
         cSCResFilterFixedGroupAndTypeId filter(0x6534284a, 0x89c2a517);
         cGZPersistResourceKey hit{0x6534284a, 0x89c2a517, 1}, wrongGroup{0x6534284a, 1, 1}, wrongType{1, 0x89c2a517, 1};
         CHECK(filter.IsKeyIncluded(hit) && !filter.IsKeyIncluded(wrongGroup) && !filter.IsKeyIncluded(wrongType));
+    }
+    {   // PrecompressOpenWriteRecords: the open write records are compressed in parallel ahead of their close. A file whose
+        // records were all open, compressed on four workers and then closed in order is the file whose records were closed
+        // (and compressed) one by one, apart from the header's two dates; a record written after the compression (a new
+        // size) is compressed again when it closes.
+        const auto write = [&](const std::string& file, bool ahead) {
+            auto* seg = NewSegment(file);
+            CHECK(seg->Open(true, true));
+            std::vector<cIGZPersistDBRecord*> open;
+            for (const Rec& r : recs) {
+                cIGZPersistDBRecord* rec = nullptr;
+                CHECK(seg->CreateNewRecord(r.key, &rec));
+                void* raw = nullptr;
+                CHECK(rec && rec->QueryInterface(kGZIID_cIGZPersistDBSerialRecord, &raw));
+                auto* serial = static_cast<cIGZPersistDBSerialRecord*>(raw);
+                CHECK(serial->SetFieldVoid(r.data.data(), static_cast<std::uint32_t>(r.data.size())));
+                serial->Release();
+                if (ahead) open.push_back(rec);
+                else CHECK(seg->CloseRecord(&rec));
+            }
+            if (ahead) {
+                seg->PrecompressOpenWriteRecords();
+                for (cIGZPersistDBRecord* rec : open) {
+                    void* raw = nullptr;   // the position each record was left at is kept: the next write appends
+                    CHECK(rec->QueryInterface(kGZIID_cIGZPersistDBSerialRecord, &raw));
+                    auto* serial = static_cast<cIGZPersistDBSerialRecord*>(raw);
+                    CHECK(serial->GetPosition() == serial->GetSize());
+                    serial->Release();
+                    CHECK(seg->CloseRecord(&rec));
+                }
+            }
+            CHECK(seg->Close());
+            seg->Shutdown();
+            seg->Release();
+        };
+        const auto bytes = [](const std::string& file) {
+            std::ifstream in(file, std::ios::binary);
+            std::vector<char> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (data.size() >= 0x20) std::fill(data.begin() + 0x18, data.begin() + 0x20, 0);   // created, modified
+            return data;
+        };
+        const std::string one = (dir / "one.dat").string(), ahead = (dir / "ahead.dat").string(), serial = (dir / "serial.dat").string();
+        write(one, false);
+        jobs::JobSystem pool(4);
+        jobs::SetParallelPool(&pool);
+        write(ahead, true);
+        jobs::SetParallelPool(nullptr);
+        write(serial, true);   // without a pool the compression ahead runs in order on the caller
+        const std::vector<char> expected = bytes(one);
+        CHECK(expected.size() > 0x60 && bytes(ahead) == expected && bytes(serial) == expected);
+        {   // every record of the file reads back as it was written
+            auto* seg = NewSegment(ahead);
+            CHECK(seg->Open(true, false));
+            for (const Rec& r : recs) {
+                std::vector<std::uint8_t> back(r.data.size());
+                std::uint32_t size = static_cast<std::uint32_t>(back.size());
+                CHECK(seg->ReadRecord(r.key, back.data(), size) == r.data.size() && back == r.data);
+            }
+            seg->Close();
+            seg->Shutdown();
+            seg->Release();
+        }
+        {   // a record that grows after the compression ahead is compressed anew at its close
+            const std::string grown = (dir / "grown.dat").string();
+            auto* seg = NewSegment(grown);
+            CHECK(seg->Open(true, true));
+            cIGZPersistDBRecord* rec = nullptr;
+            CHECK(seg->CreateNewRecord(recs[4].key, &rec));
+            void* raw = nullptr;
+            CHECK(rec->QueryInterface(kGZIID_cIGZPersistDBSerialRecord, &raw));
+            auto* record = static_cast<cIGZPersistDBSerialRecord*>(raw);
+            CHECK(record->SetFieldVoid(recs[4].data.data(), 35000));
+            seg->PrecompressOpenWriteRecords();
+            CHECK(record->SetFieldVoid(recs[4].data.data() + 35000, 35000));
+            record->Release();
+            CHECK(seg->CloseRecord(&rec));
+            std::vector<std::uint8_t> back(70000);
+            std::uint32_t size = 70000;
+            CHECK(seg->ReadRecord(recs[4].key, back.data(), size) == 70000 && back == recs[4].data);
+            seg->Close();
+            seg->Shutdown();
+            seg->Release();
+        }
     }
     std::filesystem::remove_all(dir);
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }

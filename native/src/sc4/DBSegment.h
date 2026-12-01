@@ -116,6 +116,9 @@ public:
     virtual std::uint32_t GetLastError() const = 0;                                       // [11]
     virtual float GetPercentageCompletion() const = 0;                                    // [12]
     virtual void SetPercentageCompletion(float percent) = 0;                              // [13]
+    // The port's: the open write records are compressed ahead of their close, in parallel (the save's class records;
+    // gz/cGZDBSegmentPackedFile.h). A segment that does nothing here compresses each record as it closes.
+    virtual void PrecompressOpenRecords() {}
 };
 
 class cSC4DBSegmentIStream final : public cISC4DBSegmentIStream {
@@ -270,6 +273,7 @@ public:
     bool OpenOStream(const cGZPersistResourceKey& key, cISC4DBSegmentOStream** out, bool fromStart) override;
     bool CloseOStream(cISC4DBSegmentOStream* stream) override { return stream->Close(); }
     bool SaveClassObjects() override;
+    void PrecompressOpenRecords() override { PrecompressOpenWriteRecords(); }
     std::uint32_t GetLastError() const override { return lastError_; }
     float GetPercentageCompletion() const override { return percent_; }
     void SetPercentageCompletion(float percent) override;

@@ -7,7 +7,11 @@ cd "$(dirname "$0")/.."
 OUT="${TMPDIR:-/tmp}/sc4-tests"
 if [ $# -eq 0 ]; then rm -rf "$OUT"; fi
 mkdir -p "$OUT/obj"
-FLAGS=(-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -Wall -Wextra -g -O1 -fsanitize=address,undefined -Isrc -Iscripts/tests/stubs)
+# SAN=thread: the thread sanitizer instead of the address and undefined-behavior ones (the tests of the parallel passes;
+# its objects and logs go to their own folder, sc4-tests-thread)
+SANITIZE="address,undefined"
+if [ "${SAN:-}" = thread ]; then SANITIZE=thread; OUT="$OUT-thread"; if [ $# -eq 0 ]; then rm -rf "$OUT"; fi; mkdir -p "$OUT/obj"; fi
+FLAGS=(-std=c++20 -stdlib=libc++ -ffp-contract=off -include cstdlib -include cmath -Wall -Wextra -g -O1 -fsanitize=$SANITIZE -Isrc -Iscripts/tests/stubs)
 if [ "$(uname)" = Linux ]; then
   # the Mac-derived sources' Darwin names, as scripts/build_linux_game.sh builds them
   FLAGS+=(-include platform/linux_char_traits.h -Dst_atimespec=st_atim -Dst_mtimespec=st_mtim -Dst_ctimespec=st_ctim
@@ -23,7 +27,7 @@ declare -a TESTS=(
  "gz_date:$T/gz_date_test.cpp $S/gz/cGZDate.cpp $S/rz/cRZDate.cpp"
  "gz_streamops:$T/gz_streamops_test.cpp $S/gz/StreamOps.cpp $S/rz/cRZDate.cpp $S/rz/cRZTimer.cpp $S/rz/cRZStream.cpp $S/rz/cRZString.cpp $S/platform/MacTools.cpp"
  "gz_softblit:$T/gz_softblit_test.cpp"
- "gz_packedfile:$T/gz_packedfile_test.cpp $S/gz/cGZPersistDBSegmentMultiPackedFiles.cpp $S/gz/cGZDBSegmentPackedFile.cpp $S/gz/cGZDBRecords.cpp $S/gz/cGZPersistDBSerialRecord.cpp $S/gz/cGZPersistDBSegment.cpp $S/gz/cGZPersistResourceKeyList.cpp $S/rz/cRZFile.cpp $S/rz/cRZString.cpp $S/rz/cRZFastCompression3.cpp $S/dbpf/DBPFReader.cpp $S/rz/cRZVariant.cpp"
+ "gz_packedfile:$T/gz_packedfile_test.cpp $S/gz/cGZPersistDBSegmentMultiPackedFiles.cpp $S/gz/cGZDBSegmentPackedFile.cpp $S/gz/cGZDBRecords.cpp $S/gz/cGZPersistDBSerialRecord.cpp $S/gz/cGZPersistDBSegment.cpp $S/gz/cGZPersistResourceKeyList.cpp $S/rz/cRZFile.cpp $S/rz/cRZString.cpp $S/rz/cRZFastCompression3.cpp $S/dbpf/DBPFReader.cpp $S/rz/cRZVariant.cpp $S/jobs/ParallelRunner.cpp $S/jobs/JobSystem.cpp -lpthread"
  "gz_resourcemanager:$T/gz_resourcemanager_test.cpp $S/gz/cGZPersistResourceManager.cpp $S/gz/cGZDBSegmentPackedFile.cpp $S/gz/cGZDBRecords.cpp $S/gz/cGZPersistDBSerialRecord.cpp $S/gz/cGZPersistDBSegment.cpp $S/gz/cGZPersistResourceKeyList.cpp $S/rz/cRZFile.cpp $S/rz/cRZString.cpp $S/rz/cRZFastCompression3.cpp $S/rz/cRZVariant.cpp"
  "sc4_clock:$T/sc4_clock_test.cpp $S/sc4/cSC424HourClock.cpp $S/gz/StreamOps.cpp $S/rz/cRZTimer.cpp $S/rz/cRZStream.cpp $S/rz/cRZString.cpp $S/platform/MacTools.cpp"
  "sc4_demand:$T/sc4_demand_test.cpp $S/sc4/cSC4Demand.cpp $S/rz/cRZStream.cpp $S/rz/cRZString.cpp"
@@ -33,6 +37,7 @@ declare -a TESTS=(
  "dx7_bridge:$T/dx7_bridge_test.cpp $S/render/dx7/dx7_to_metal_bridge.cpp -lpthread"
  "engine_lifecycle:$T/engine_lifecycle_test.cpp $S/runtime/engine_lifecycle_wire.cpp -lpthread"
  "jobs:$T/jobs_test.cpp $S/jobs/JobSystem.cpp -lpthread"
+ "jobs_parallelfor:$T/jobs_parallelfor_test.cpp $S/jobs/ParallelRunner.cpp $S/jobs/JobSystem.cpp -lpthread"
  "ecs_jobsystem:$T/ecs_jobsystem_test.cpp -lpthread"
  "rz_fastcompression:$T/rz_fastcompression_test.cpp $S/rz/cRZFastCompression3.cpp $S/rz/cRZString.cpp $S/dbpf/DBPFReader.cpp"
  "rz_variant:$T/rz_variant_test.cpp $S/rz/cRZVariant.cpp $S/rz/cRZString.cpp"
