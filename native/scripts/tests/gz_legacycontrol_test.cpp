@@ -23,6 +23,10 @@
 #include "gz/WinScrollbar.h"
 #include "gz/WinBtn.h"
 #include "gz/WinSlider.h"
+#include "gz/WinLineInput.h"
+#include "gz/WinStyle.h"
+#include "gz/Font.h"
+#include "gz/WinTextTicker.h"
 #include "gz/WinSpinner.h"
 #include "gz/WinText.h"
 #include "gz/WinTextEdit.h"
@@ -784,6 +788,159 @@ cIGZWin* MakeFlatGen(FakeHost* host) {
 cIGZWin* MakeFlat(FakeHost* host) { return MakeFlatGen(host); }
 
 // Build a property list; the variants must outlive the list.
+
+// The line input view (iid 0x21335c59): records what the interpreter sets.
+struct FakeLineInput final : gz::cIGZWinLineInput {
+    cIGZFont* font = nullptr;
+    std::uint32_t textColors[3] = {}, outlineColors[4] = {}, highlight = 0, cursor = 99, limit = 0, selStart = 99, selCount = 99;
+    float alpha = -1.0f;
+    int filled = -1, editable = -1, fontSets = 0;
+    tOutlineType outline = kOutlineNone;
+    int gutters[4] = {-1, -1, -1, -1};
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return 1; }
+    std::uint32_t Release() override { return 1; }
+    cIGZWin* AsIGZWin() override { return nullptr; }
+    bool SetFont(cIGZFont* f) override { font = f; ++fontSets; return true; }
+    bool SetFontColor(std::uint32_t) override { return true; }
+    bool SetFontColor(tFontColorIdx i, std::uint32_t c) override { textColors[i] = c; return true; }
+    bool GetFontColor(tFontColorIdx, std::uint32_t&) const override { return false; }
+    bool ClearFontColor(tFontColorIdx) override { return true; }
+    bool SetFilled(bool f) override { filled = f ? 1 : 0; return true; }
+    bool IsFilled() const override { return filled == 1; }
+    bool SetOutlineType(tOutlineType t) override { outline = t; return true; }
+    bool GetOutlineType(tOutlineType& t) const override { t = outline; return true; }
+    bool SetOutlineColor(tOutlineColorIdx i, std::uint32_t c) override { outlineColors[i] = c; return true; }
+    bool GetOutlineColor(tOutlineColorIdx, std::uint32_t&) const override { return false; }
+    bool SetOutline(bool) override { return true; }
+    bool SetOutlineColor(std::uint32_t) override { return true; }
+    bool SetHighlightFillColor(std::uint32_t c) override { highlight = c; return true; }
+    bool GetHighlightFillColor(std::uint32_t&) const override { return false; }
+    bool SetHighlightFillAlpha(float a) override { alpha = a; return true; }
+    bool GetHighlightFillAlpha(float&) const override { return false; }
+    std::uint32_t GetText(cIGZString&) const override { return 0; }
+    bool SetText(const cIGZString&) override { return true; }
+    bool SetText(const cIGZString*) override { return true; }
+    bool SetText(const char*) override { return true; }
+    bool SetCursorLoc(std::uint32_t l) override { cursor = l; return true; }
+    bool GetCursorLoc(std::uint32_t&) const override { return false; }
+    bool IsEditable() const override { return editable == 1; }
+    bool SetEditable(bool e) override { editable = e ? 1 : 0; return true; }
+    bool SetCharacterLimit(std::uint32_t l) override { limit = l; return true; }
+    bool GetCharacterLimit(std::uint32_t&) const override { return false; }
+    bool SetSelection(std::uint32_t a, std::uint32_t n) override { selStart = a; selCount = n; return true; }
+    bool GetSelection(std::uint32_t&, std::uint32_t&) const override { return false; }
+    bool SetGutters(std::int8_t l, std::int8_t t, std::int8_t r, std::int8_t b) override { gutters[0] = l; gutters[1] = t; gutters[2] = r; gutters[3] = b; return true; }
+    bool GetGutters(std::int8_t&, std::int8_t&, std::int8_t&, std::int8_t&) const override { return false; }
+    bool GetMinMaxInfo(cRZRect&) override { return false; }
+    bool SetSoundID(int, int) override { return true; }
+    bool PlaySoundA(int) override { return true; }
+};
+struct LineInputWindow final : gz::cGZWinFlatRect {
+    explicit LineInputWindow(cIGZWinMgr* mgr) : cGZWinFlatRect(mgr) {}
+    FakeLineInput input;
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid == gz::kGZIID_cIGZWinLineInput) { *out = &input; return true; }
+        return gz::cGZWinFlatRect::QueryInterface(iid, out);
+    }
+};
+struct InterpFont final : cIGZFont {
+    int refs = 0;
+    std::vector<std::string> drawn;
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return ++refs; }
+    std::uint32_t Release() override { return --refs; }
+    bool Init() override { return true; } bool Shutdown() override { return true; }
+    void GetName(cIGZString&) const override {} std::uint32_t GetStyle() const override { return 0; }
+    bool GetStyle(int) const override { return false; } bool SetStyle(int, bool) override { return true; }
+    std::uint32_t GetType() const override { return 0; } std::uint32_t GetSize() const override { return 16; }
+    bool SetSize(std::uint32_t) override { return true; } std::uint32_t GetFontColor() const override { return 0; }
+    std::uint32_t GetFontBackgroundColor() const override { return 0; } void SetFontColor(std::uint32_t, std::uint32_t) override {}
+    int GetAntialiasing() override { return 0; } void SetAntialiasing(int) override {}
+    float GetAntialiasingGammaCorrection() override { return 1; } void SetAntialiasingGammaCorrection(float) override {}
+    float GetAntialiasingSharpness() override { return 1; } void SetAntialiasingSharpness(float) override {}
+    void GetFilePath(cIGZString&) const override {} void SetFilePath(const cIGZString&) override {}
+    bool GetCodePage(int&) const override { return true; } bool SetCodePage(int) override { return true; }
+    bool IsCodePageAvailable(int) override { return true; } bool IsCharEncodingAvailable(int) override { return true; }
+    bool IsCharAvailable(void*, std::uint32_t) override { return true; } bool PreloadChars(void*, std::uint32_t) override { return true; }
+    void GetScaling(float& x, float& y) const override { x = y = 1; } void SetScaling(float, float) override {}
+    void GetAdvanceScaling(float& x, float& y) const override { x = y = 1; } void SetAdvanceScaling(float, float) override {}
+    void GetSpacingAdjustment(int& x, int& y) const override { x = y = 0; } void SetSpacingAdjustment(int, int) override {}
+    int GetLineHeight() override { return 16; }
+    int CharWidth(const void*, std::uint32_t n) override { return int(n) * 8; }
+    int CharHeight(const void*, std::uint32_t) override { return 16; }
+    int GetSizeAboveBaseline() override { return 12; } int GetSizeBelowBaseline() override { return 4; }
+    int GetAdvanceWidth(const void*, std::uint32_t n) override { return int(n) * 8; }
+    std::uint32_t CalculateWordsToFitInWidth(const void*, std::uint32_t, std::uint32_t, std::uint32_t*, WordWrapMode) override { return 0; }
+    std::uint32_t CalculateCharsToFitInWidth(const void*, std::uint32_t length, std::uint32_t width, std::uint32_t*) override {
+        const std::uint32_t fit = width / 8; return fit < length ? fit : length; }
+    std::uint32_t CalculateNumberOfLines(const void*, std::uint32_t, std::uint32_t) override { return 1; }
+    std::uint32_t CalculateWidthOfLines(const void*, std::uint32_t, std::uint32_t) override { return 0; }
+    bool CalculateTextArea(const void*, std::uint32_t, cRZRect&, bool, bool) override { return true; }
+    bool CalculateTextArea(const void*, std::uint32_t, cRZRect&, int, int, int) override { return true; }
+    bool TextArea(const void*, std::uint32_t, cRZRect&) override { return true; }
+    int GetStringWidth(const void*, std::uint32_t n) override { return int(n) * 8; }
+    int GetStringVisibleWidth(const void*, std::uint32_t n, std::uint32_t& v) override { v = n; return int(n) * 8; }
+    bool FormatForEllipsis(cIGZString&, const cIGZString&, const cRZRect&, bool) override { return true; }
+    bool DrawTextLine(void*, int x, int y, const void* text, std::uint32_t length, std::uint32_t color, std::uint32_t,
+                      const cRZRect*, cRZPoint*) override {
+        drawn.push_back(std::to_string(x) + "," + std::to_string(y) + ":" + std::string(static_cast<const char*>(text), length) + ":" + std::to_string(color));
+        return true; }
+    bool DrawTextParagraph(void*, const cRZRect&, const void*, std::uint32_t, int, std::uint32_t, std::uint32_t, const cRZRect*, cRZPoint*) override { return true; }
+    cIGZFontRenderer* GetRenderer() const override { return nullptr; } void SetRenderer(cIGZFontRenderer*) override {}
+    bool LockSurfaceForFontUse(void*) override { return true; } bool UnlockSurfaceForFontUse(void*) override { return true; }
+};
+
+// Font styles: style N answers fonts[N] (N below 16).
+struct FakeStyles final : gz::IWinStyleManager {
+    InterpFont fonts[16];
+    cIGZUnknown* GetFontStyle(std::uint32_t id) override { return id < 16 ? &fonts[id] : nullptr; }
+};
+
+// The text ticker view (iid 0x032f0b3c): records speed, frequency, font and each message with its colours.
+struct FakeTicker final : gz::cIGZWinTextTicker {
+    std::uint32_t speed = 0, frequency = 0;
+    cIGZFont* font = nullptr;
+    struct Added { std::string text; std::uint32_t color, background; };
+    std::vector<Added> added;
+    bool QueryInterface(std::uint32_t, void**) override { return false; }
+    std::uint32_t AddRef() override { return 1; }
+    std::uint32_t Release() override { return 1; }
+    std::uint32_t AddMessage(cIGZString* t, std::uint32_t c, std::uint32_t b, std::uint32_t, MessageCallback, void*) override {
+        added.push_back({t ? t->ToChar() : "", c, b});
+        return static_cast<std::uint32_t>(added.size());
+    }
+    std::uint32_t AddMessage(cIGZString* t, std::uint32_t c, std::uint32_t b, std::uint32_t, const cGZMessage*) override {
+        added.push_back({t ? t->ToChar() : "", c, b});
+        return static_cast<std::uint32_t>(added.size());
+    }
+    bool RemoveMessage(std::uint32_t) override { return true; }
+    bool ClearQueue() override { return true; }
+    bool SetFont(cIGZFont* f) override { font = f; return true; }
+    void SetSpeed(std::uint32_t v) override { speed = v; }
+    void SetFrequency(std::uint32_t v) override { frequency = v; }
+    std::uint32_t GetSpeed() const override { return speed; }
+    std::uint32_t GetFrequency() const override { return frequency; }
+    cIGZWin* AsIGZWin() override { return nullptr; }
+    bool GZPaint() override { return true; }
+    bool Init() override { return true; }
+    bool Shutdown() override { return true; }
+    void SetCaption(const cIGZString&) override {}
+    bool GZOnMouseDownL(int, int, std::uint32_t) override { return false; }
+    bool GZOnKeyDown(std::uint32_t, std::uint32_t) override { return false; }
+    bool GZOnKeyUp(std::uint32_t, std::uint32_t) override { return false; }
+    void GetNextMessage() override {}
+    void AddMessageInternal(TickerMessage*) override {}
+};
+struct TickerWindow final : gz::cGZWinFlatRect {
+    explicit TickerWindow(cIGZWinMgr* mgr) : cGZWinFlatRect(mgr) {}
+    FakeTicker ticker;
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid == gz::kGZIID_cIGZWinTextTicker) { *out = &ticker; return true; }
+        return gz::cGZWinFlatRect::QueryInterface(iid, out);
+    }
+};
+
 struct Params {
     tScriptPropertyArray list;
     std::vector<cRZVariant*> owned;
@@ -828,12 +985,15 @@ int main() {
     CHECK(primary->GetControlVocabulary() == vocabServices.vocab);
 
     FakeVocabulary* vocab = vocabServices.vocab;
-    // 368 registrations from the 21 tables, one of which ("center", registered by GZWinCommon as 0xf008) is
+    // 393 registrations from the 21 tables, one of which ("center", registered by GZWinCommon as 0xf008) is
     // rejected by the case-insensitive vocabulary when GZWinText registers its own "center" (4) later.
     CHECK_EQ(vocab->rejected, 1);
-    CHECK_EQ(vocab->entries.size(), std::size_t{367});
+    CHECK_EQ(vocab->entries.size(), std::size_t{392});
     CHECK_EQ(vocab->Duplicates(), 0);
     CHECK(vocab->Has("center", 0xf008u));
+    CHECK(vocab->Has("buttonfontcolordisabled", 0xf09u));   // the words the Windows build registers and the port lacked (s117)
+    CHECK(vocab->Has("rootcolorbackgroundhilited", 0x140fu));
+    CHECK(vocab->Has("highlightcolorforeground", 0x133bu));
     CHECK(vocab->Has("clsid", 0xffffffffu));
     CHECK(vocab->Has("iid", 0xfffffffeu));
     CHECK(vocab->Has("caption", 0x105u));
@@ -867,7 +1027,7 @@ int main() {
     CHECK_EQ(vocabServices.creates, 1);
     CHECK_EQ(vocabServices.addRefs, 1);
     CHECK_EQ(vocabServices.vocab, vocab);
-    CHECK_EQ(vocab->entries.size(), std::size_t{367});
+    CHECK_EQ(vocab->entries.size(), std::size_t{392});
     secondary->Release();
     CHECK_EQ(vocabServices.releases, 1);
     CHECK_EQ(vocabServices.vocab, vocab);   // still referenced by `primary`
@@ -1620,6 +1780,108 @@ int main() {
     CHECK_EQ(vocabServices.releases, 10);   // one per cGZLegacyControl, including the creating one
     CHECK(vocabServices.vocab == nullptr);  // last reference: the cache was cleared
 
+
+    // The line input interpreter (Windows 0x009505b6). Init: font by style id, colours, alpha clamped to 255 as a
+    // fraction, filled, outline type 0xe02 = double, gutters "(x,y)" = x,y,x,y. After init: caret, editable, limit,
+    // selection "(start,end)" -> (start, end - start).
+    {
+        RgbGraphics lineRgb;
+        SetWinGraphics(&lineRgb);
+        FakeStyles styles;
+        gz::SetWinStyleManager(&styles);
+        auto* lineWindow = new LineInputWindow(&mgr);
+        lineWindow->AddRef();
+        mgr.valid.insert(lineWindow);
+        Params lineParams;
+        lineParams.Uint(0xf000u, 5u);
+        lineParams.Text(0xf00fu, "(1,2,3)");
+        lineParams.Text(0xf011u, "(7,8,9)");
+        lineParams.Text(0xe04u, "(4,5,6)");
+        lineParams.Text(0xe07u, "(10,20,30)");
+        lineParams.Uint(0xe08u, 300u);
+        lineParams.Uint(0xe00u, 1u);
+        lineParams.Uint(0xf005u, 0xe02u);
+        lineParams.Text(0xf004u, "(3,4)");
+        lineParams.Uint(0xe09u, 7u);   // a post-init property: not applied at init
+        cGZLegacyControl::InterpretPropertiesGZWinLineInput(lineWindow, lineParams.list, true);
+        FakeLineInput& in = lineWindow->input;
+        CHECK(in.font == &styles.fonts[5]);
+        CHECK_EQ(in.textColors[0], 0xff010203u);
+        CHECK_EQ(in.textColors[1], 0u);
+        CHECK_EQ(in.textColors[2], 0xff070809u);
+        CHECK_EQ(in.outlineColors[1], 0xff040506u);
+        CHECK_EQ(in.highlight, 0xff0a141eu);
+        CHECK(in.alpha > 0.9999f && in.alpha < 1.0001f);
+        CHECK_EQ(in.filled, 1);
+        CHECK_EQ(static_cast<int>(in.outline), static_cast<int>(gz::cIGZWinLineInput::kOutlineDouble));
+        CHECK_EQ(in.gutters[0], 3);
+        CHECK_EQ(in.gutters[1], 4);
+        CHECK_EQ(in.gutters[2], 3);
+        CHECK_EQ(in.gutters[3], 4);
+        CHECK_EQ(in.cursor, 99u);
+        Params lateParams;
+        lateParams.Uint(0xe09u, 7u);
+        lateParams.Uint(0x400u, 0u);
+        lateParams.Uint(0xe0au, 12u);
+        lateParams.Text(0xe0bu, "(2,5)");
+        lateParams.Uint(0xe00u, 0u);   // an init property: not applied after init
+        cGZLegacyControl::InterpretPropertiesGZWinLineInput(lineWindow, lateParams.list, false);
+        CHECK_EQ(in.cursor, 7u);
+        CHECK_EQ(in.editable, 0);
+        CHECK_EQ(in.limit, 12u);
+        CHECK_EQ(in.selStart, 2u);
+        CHECK_EQ(in.selCount, 3u);
+        CHECK_EQ(in.filled, 1);
+        // an outline keyword the original does not know leaves the type as it was
+        Params oddOutline;
+        oddOutline.Uint(0xf005u, 0xe05u);
+        cGZLegacyControl::InterpretPropertiesGZWinLineInput(lineWindow, oddOutline.list, true);
+        CHECK_EQ(static_cast<int>(in.outline), static_cast<int>(gz::cIGZWinLineInput::kOutlineDouble));
+        gz::SetWinStyleManager(nullptr);
+        SetWinGraphics(nullptr);
+        lineWindow->Init();
+        lineWindow->Release();
+    }
+
+    // The text ticker interpreter (Windows 0x0094ce28), init only: speed, frequency, font; messages take the colours
+    // set before them in script order, the 0xf002 colour second and the 0xf001 colour third (0xffffffff and 0 at first).
+    {
+        RgbGraphics tickRgb;
+        SetWinGraphics(&tickRgb);
+        FakeStyles styles;
+        gz::SetWinStyleManager(&styles);
+        auto* tickWindow = new TickerWindow(&mgr);
+        tickWindow->AddRef();
+        mgr.valid.insert(tickWindow);
+        Params tickParams;
+        tickParams.Uint(0x1200u, 3u);
+        tickParams.Uint(0x1201u, 250u);
+        tickParams.Uint(0xf000u, 9u);
+        tickParams.Text(0x1202u, "first");
+        tickParams.Text(0xf001u, "(1,1,1)");
+        tickParams.Text(0xf002u, "(2,2,2)");
+        tickParams.Text(0x1202u, "second");
+        cGZLegacyControl::InterpretPropertiesGZWinTextTicker(tickWindow, tickParams.list, true);
+        FakeTicker& t = tickWindow->ticker;
+        CHECK_EQ(t.speed, 3u);
+        CHECK_EQ(t.frequency, 250u);
+        CHECK(t.font == &styles.fonts[9]);
+        CHECK_EQ(t.added.size(), 2u);
+        if (t.added.size() == 2) {
+            CHECK(t.added[0].text == "first");
+            CHECK_EQ(t.added[0].color, 0xffffffffu);
+            CHECK_EQ(t.added[0].background, 0u);
+            CHECK(t.added[1].text == "second");
+            CHECK_EQ(t.added[1].color, 0xff020202u);
+            CHECK_EQ(t.added[1].background, 0xff010101u);
+        }
+        cGZLegacyControl::InterpretPropertiesGZWinTextTicker(tickWindow, tickParams.list, false);   // after init: nothing
+        CHECK_EQ(t.added.size(), 2u);
+        gz::SetWinStyleManager(nullptr);
+        SetWinGraphics(nullptr);
+        tickWindow->Init();
+        tickWindow->Release();
+    }
     SetVocabularyServices(nullptr);
     SetScriptControlHost(nullptr);
     mainWindow->Release();
