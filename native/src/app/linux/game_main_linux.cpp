@@ -1307,6 +1307,14 @@ bool OnRegionScreen() { return gAppWindow && gAppWindow->CurrentScreen() && gApp
 //   input TOKENS          the SC4_INPUT tokens (left:20,zin:30,zone1,...)  shot PATH      write the frame as a PNG
 //   expect-region / expect-city   fail the run (exit 5) unless that screen is up       quit    stop here
 // Returns 0 when every command ran and every expectation held.
+// The cIGZGDriver calls the port's GL driver leaves unimplemented (GDriverBase's Unsupported), for the coverage comparison
+// with the original's GL driver (phase 6l); scenario and normal runs report them at their end with SC4_DEBUG.
+void ReportUnsupportedDriverCalls() {
+    if (!std::getenv("SC4_DEBUG") || !gDriver) return;
+    std::printf("driver: %zu unsupported call kinds\n", gDriver->UnsupportedCalls().size());
+    for (auto& kv : gDriver->UnsupportedCalls()) std::printf("driver: unsupported %s x%d\n", kv.first.c_str(), kv.second);
+}
+
 int RunScenario(const std::string& path) {
     std::ifstream in(path);
     if (!in) { std::printf("scenario: cannot open %s\n", path.c_str()); return 4; }
@@ -2869,6 +2877,7 @@ int main(int argc, char** argv) {
     if (!native::VerifyRuntimeWiring(gDriver.get(), native::AudioRunning())) { std::fprintf(stderr, "boot halted: a required dependency is not wired\n"); return 3; }
     if (!scenario.empty()) {
         const int result = RunScenario(scenario);
+        ReportUnsupportedDriverCalls();
         CloseWindows();
         return result;
     }
@@ -2899,6 +2908,7 @@ int main(int argc, char** argv) {
         Present();
         if (frames > 0 && ++n >= frames) break;
     }
+    ReportUnsupportedDriverCalls();
     CloseWindows();
     native::AudioPreAppShutdown();   // the sound services and the output: its voices are SDL audio streams, they go before SDL_Quit
     if (gDriver) gDriver->DetachContext();
