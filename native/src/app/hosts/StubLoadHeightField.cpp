@@ -9,7 +9,6 @@ namespace {
 using namespace sc4;
 struct StubLoadHeightField final : ILoadHeightFieldHost {
     cIGZWinFileBrowser* CreateFileBrowser() override { SC4_UNWIRED("StubLoadHeightField::CreateFileBrowser"); return {}; }
-    void SetBrowserGutters(cIGZWinFileBrowser* browser, std::uint32_t a, std::uint32_t b, std::uint32_t c) override { SC4_UNWIRED("StubLoadHeightField::SetBrowserGutters"); }
     std::string FilterSetTitle() override { SC4_UNWIRED("StubLoadHeightField::FilterSetTitle"); return {}; }
 };
 }  // namespace

@@ -27,6 +27,7 @@
 #include "gz/WinStyle.h"
 #include "gz/Font.h"
 #include "gz/WinTextTicker.h"
+#include "fake_filebrowser.h"
 #include "gz/WinSpinner.h"
 #include "gz/WinText.h"
 #include "gz/WinTextEdit.h"
@@ -897,7 +898,7 @@ struct FakeStyles final : gz::IWinStyleManager {
     cIGZUnknown* GetFontStyle(std::uint32_t id) override { return id < 16 ? &fonts[id] : nullptr; }
 };
 
-// The text ticker view (iid 0x032f0b3c): records speed, frequency, font and each message with its colours.
+// The text ticker view (iid 0x032f0b3c): records speed, frequency, font and each message with its colors.
 struct FakeTicker final : gz::cIGZWinTextTicker {
     std::uint32_t speed = 0, frequency = 0;
     cIGZFont* font = nullptr;
@@ -937,6 +938,16 @@ struct TickerWindow final : gz::cGZWinFlatRect {
     FakeTicker ticker;
     bool QueryInterface(std::uint32_t iid, void** out) override {
         if (iid == gz::kGZIID_cIGZWinTextTicker) { *out = &ticker; return true; }
+        return gz::cGZWinFlatRect::QueryInterface(iid, out);
+    }
+};
+
+// The file browser (iid 0x3aa52e64): the recording fake from the dialog tests.
+struct BrowserWindow final : gz::cGZWinFlatRect {
+    explicit BrowserWindow(cIGZWinMgr* mgr) : cGZWinFlatRect(mgr), browser(this) {}
+    FakeFileBrowser browser;
+    bool QueryInterface(std::uint32_t iid, void** out) override {
+        if (iid == kGZIID_cIGZWinFileBrowser) { *out = &browser; return true; }
         return gz::cGZWinFlatRect::QueryInterface(iid, out);
     }
 };
@@ -1330,7 +1341,7 @@ int main() {
     // The flat-rect interpreter needs a flat window; pos/size are ignored because "area" is present.
     CHECK_EQ(cGZLegacyControl::Tables().interpret[0xc2afa76fu] != nullptr, true);
 
-    // The outline interpreter: style -> flags, colours and the polygon nodes.
+    // The outline interpreter: style -> flags, colors and the polygon nodes.
     auto* outlineWindow = new OutlineWindow(&mgr);
     outlineWindow->AddRef();
     mgr.valid.insert(outlineWindow);
@@ -1521,7 +1532,7 @@ int main() {
         genWindow->Release();
     }
 
-    // The text interpreter: three flag properties, the font style, the two colours (through the graphics system), the
+    // The text interpreter: three flag properties, the font style, the two colors (through the graphics system), the
     // gutters and offsets, the autofit parameter; then the second pass' alignment (centre -> 4, others pass through).
     {
         RgbGraphics rgb;
@@ -1575,7 +1586,7 @@ int main() {
         SetWinGraphics(nullptr);
     }
 
-    // The button interpreter: plain and inverted flags, the style keyword table, the default "main9" font, colours,
+    // The button interpreter: plain and inverted flags, the style keyword table, the default "main9" font, colors,
     // gutters (2 or 4 numbers), caption alignment, tip text / offsets / placement, sound ids and their params.
     {
         RgbGraphics rgb;
@@ -1627,8 +1638,8 @@ int main() {
         SetWinGraphics(nullptr);
     }
 
-    // The edit control interpreter: the flag table (1 sets, anything else clears), font, colours, caret / highlight /
-    // outline colours, limits, gutters, insertion state and the autofit second pass.
+    // The edit control interpreter: the flag table (1 sets, anything else clears), font, colors, caret / highlight /
+    // outline colors, limits, gutters, insertion state and the autofit second pass.
     {
         RgbGraphics rgb;
         SetWinGraphics(&rgb);
@@ -1673,8 +1684,8 @@ int main() {
         SetWinGraphics(nullptr);
     }
 
-    // The spinner interpreter: placement keyword, flags, fonts (default "main9" goes through the font source), colours,
-    // alignment, gutters, the outline colour fallback rule, and the second pass' min/max, step and value.
+    // The spinner interpreter: placement keyword, flags, fonts (default "main9" goes through the font source), colors,
+    // alignment, gutters, the outline color fallback rule, and the second pass' min/max, step and value.
     {
         RgbGraphics rgb;
         SetWinGraphics(&rgb);
@@ -1699,7 +1710,7 @@ int main() {
         Params none;
         cGZLegacyControl::InterpretPropertiesGZWinSpinner(spinWindow, none.list, true);
         CHECK(sp.outlineCalls == 1);
-        // only the first one: the four sides are all that colour
+        // only the first one: the four sides are all that color
         Params base; base.Text(0x1006u, "(5,6,7)");
         cGZLegacyControl::InterpretPropertiesGZWinSpinner(spinWindow, base.list, true);
         CHECK(sp.outlineCalls == 2 && sp.outline[0] == 0xff050607u && sp.outline[3] == 0xff050607u);
@@ -1781,7 +1792,7 @@ int main() {
     CHECK(vocabServices.vocab == nullptr);  // last reference: the cache was cleared
 
 
-    // The line input interpreter (Windows 0x009505b6). Init: font by style id, colours, alpha clamped to 255 as a
+    // The line input interpreter (Windows 0x009505b6). Init: font by style id, colors, alpha clamped to 255 as a
     // fraction, filled, outline type 0xe02 = double, gutters "(x,y)" = x,y,x,y. After init: caret, editable, limit,
     // selection "(start,end)" -> (start, end - start).
     {
@@ -1843,8 +1854,8 @@ int main() {
         lineWindow->Release();
     }
 
-    // The text ticker interpreter (Windows 0x0094ce28), init only: speed, frequency, font; messages take the colours
-    // set before them in script order, the 0xf002 colour second and the 0xf001 colour third (0xffffffff and 0 at first).
+    // The text ticker interpreter (Windows 0x0094ce28), init only: speed, frequency, font; messages take the colors
+    // set before them in script order, the 0xf002 color second and the 0xf001 color third (0xffffffff and 0 at first).
     {
         RgbGraphics tickRgb;
         SetWinGraphics(&tickRgb);
@@ -1881,6 +1892,70 @@ int main() {
         SetWinGraphics(nullptr);
         tickWindow->Init();
         tickWindow->Release();
+    }
+
+    // The file browser interpreter (Windows 0x00954212), init only, in the original's order. Filters are read only
+    // when the background image property 0x1340 is present: "pattern:id:{group,instance}", set 0.
+    {
+        RgbGraphics browseRgb;
+        SetWinGraphics(&browseRgb);
+        FakeStyles styles;
+        gz::SetWinStyleManager(&styles);
+        auto* browseWindow = new BrowserWindow(&mgr);
+        browseWindow->AddRef();
+        mgr.valid.insert(browseWindow);
+        FakeFileBrowser& fb = browseWindow->browser;
+        Params p;
+        p.Text(0x1342u, "*.png:7:{1,2}");
+        p.Uint(0xf019u, 0u);
+        p.Text(0x1301u, "/data");
+        p.Uint(0x1305u, 0x1303u);
+        p.Text(0x1306u, "a");
+        p.Text(0x1307u, "b");
+        p.Uint(0x130cu, 0x130au);
+        p.Uint(0x1312u, 0x1311u);
+        p.Uint(0x131au, 0x1316u);
+        p.Uint(0x131cu, 3u);
+        p.Uint(0x1323u, 0xf007u);
+        p.Text(0x1326u, "(1,2,3)");
+        p.Uint(0x1333u, 0xf008u);
+        p.Uint(0x1334u, 16u);
+        p.Uint(0x1337u, 1u);
+        p.Text(0x133cu, "(9,9,9)");
+        p.Text(0x133du, "Up");
+        p.Uint(0x1341u, 1u);
+        cGZLegacyControl::InterpretPropertiesGZWinFileBrowser(browseWindow, p.list, false);   // after init: nothing
+        CHECK(fb.calls.empty());
+        cGZLegacyControl::InterpretPropertiesGZWinFileBrowser(browseWindow, p.list, true);
+        char font[64];
+        std::snprintf(font, sizeof font, "namefont %p", static_cast<void*>(&styles.fonts[3]));
+        const std::vector<std::string> expected = {"setdefault", "defaultsel 1 a b", "filesort 2 0", "dirsort 3", "layout 0 5 0",
+            font, "namealign 4", "typecolor 1 ff010203", "drivealign 3", "iconwidth 16", "linegrid 1 00000000",
+            "columngrid 0 00000000", "highlight 00000000 ff090909", "parenttext Up", "transparent 1", "outline 0"};
+        CHECK(fb.calls == expected);
+        for (std::size_t i = 0; i < fb.calls.size() && i < expected.size(); ++i)
+            if (fb.calls[i] != expected[i]) std::printf("gz_legacycontrol: file browser call %zu: %s (expected %s)\n", i, fb.calls[i].c_str(), expected[i].c_str());
+        CHECK(fb.defaultDir == "/data");
+        CHECK(fb.filters.empty());   // no 0x1340: the filters are not read
+        Params withImage;
+        withImage.Text(0x1342u, "*.png:7:{1,2}");
+        withImage.Text(0x1340u, "none");
+        withImage.Text(0x1342u, "*.bmp:9:");
+        withImage.Uint(0x1342u, 5u);   // not a string: skipped
+        cGZLegacyControl::InterpretPropertiesGZWinFileBrowser(browseWindow, withImage.list, true);
+        CHECK_EQ(fb.filters.size(), 2u);
+        if (fb.filters.size() == 2) {
+            CHECK(fb.filters[0] == "*.png");
+            CHECK(fb.filters[1] == "*.bmp");
+            CHECK_EQ(fb.filterIds[0], 7u);
+            CHECK_EQ(fb.filterIds[1], 9u);
+            CHECK_EQ(fb.filterSets[0], 0u);
+            CHECK_EQ(fb.filterSets[1], 0u);
+        }
+        gz::SetWinStyleManager(nullptr);
+        SetWinGraphics(nullptr);
+        browseWindow->Init();
+        browseWindow->Release();
     }
     SetVocabularyServices(nullptr);
     SetScriptControlHost(nullptr);

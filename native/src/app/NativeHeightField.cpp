@@ -1,4 +1,4 @@
-// The load-height-field dialog (sc4/WinLoadHeightField.h) for the game: its host (the file browser, its gutters and filter
+// The load-height-field dialog (sc4/WinLoadHeightField.h) for the game: its host (the file browser and its filter
 // title), the run cSC4WinRegionScreen::MakeWholeRegion makes of it, and the app's hook for the establish-city dialog's
 // height-field button (cSC4App::DoMessage). Apart from the other files because gz/WinFileBrowser.h declares its own seams.
 #include "app/NativeHeightField.h"
@@ -23,9 +23,6 @@ struct LoadHeightFieldHost final : sc4::ILoadHeightFieldHost {
         auto* browser = new cGZWinFileBrowser(manager);
         browser->AddRef();
         return browser;
-    }
-    void SetBrowserGutters(cIGZWinFileBrowser* browser, std::uint32_t a, std::uint32_t b, std::uint32_t c) override {
-        if (auto* concrete = dynamic_cast<cGZWinFileBrowser*>(browser)) concrete->SetGutters(a, b, c);
     }
     std::string FilterSetTitle() override {   // cSLString(0x6a231eaa, 0x4a9f1428)
         cRZString text;

@@ -65,7 +65,7 @@ bool cSC4WinLoadHeightField::Init() {
     browserWindow->AddRef();
     browserWindow->SetID(kLoadHeightFieldBrowserId);
     browserWindow->SetArea(8, 8, GetW() - 8, GetH() - 8);
-    g_host->SetBrowserGutters(browser_, 4, 4, 4);
+    browser_->SetGutters(4, 4, 4);   // Windows: browser slot 0x124
     for (const char* pattern : {"*.bmp", "*.png", "*.gif", "*.jpg", "*.jpeg", "*.tga"}) {
         browser_->AddFilter(cRZString(pattern), nullptr, 0, 0);
     }

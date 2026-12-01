@@ -17,8 +17,6 @@ public:
     virtual ~ILoadHeightFieldHost() = default;
     // GZCOM() vslot 0x18 (0x1aa52ea4, 0x3aa52e64): a new file browser, one reference owned by the caller; null on failure.
     virtual cIGZWinFileBrowser* CreateFileBrowser() = 0;
-    // browser vslot 0x248 (SetGutters).
-    virtual void SetBrowserGutters(cIGZWinFileBrowser* browser, std::uint32_t a, std::uint32_t b, std::uint32_t c) = 0;
     // cSLString(0x6a231eaa, 0x4a9f1428, true): the title of the filter set.
     virtual std::string FilterSetTitle() = 0;
 };

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdio>
 
 #include "fake_filebrowser.h"
@@ -9,9 +10,8 @@ using namespace sc4;
 
 namespace {
 struct Host final : ILoadHeightFieldHost {
-    FakeFileBrowser* browser = nullptr; std::uint32_t gutters[3] = {};
+    FakeFileBrowser* browser = nullptr;
     cIGZWinFileBrowser* CreateFileBrowser() override { return browser; }
-    void SetBrowserGutters(cIGZWinFileBrowser*, std::uint32_t a, std::uint32_t b, std::uint32_t c) override { gutters[0] = a; gutters[1] = b; gutters[2] = c; }
     std::string FilterSetTitle() override { return "Images"; }
 };
 cGZMessage Cmd(std::uint64_t sender, std::uint64_t id) { cGZMessage m; m.type = kGZMsgCommand; m.param1 = sender; m.param2 = id; return m; }
@@ -30,7 +30,7 @@ int main() {
     CHECK(w->Init());
     CHECK(w->GetL() == 20 && w->GetT() == 20 && w->GetR() == 424 && w->GetB() == 288);
     CHECK(bw->GetID() == 0x9aedef7c && bw->GetL() == 8 && bw->GetT() == 8 && bw->GetR() == 396 && bw->GetB() == 260);
-    CHECK(host.gutters[0] == 4 && host.gutters[1] == 4 && host.gutters[2] == 4);
+    CHECK(std::find(fb.calls.begin(), fb.calls.end(), "gutters 4 4 4") != fb.calls.end());
     CHECK(fb.filters.size() == 6 && fb.filters[0] == "*.bmp" && fb.filters[1] == "*.png" && fb.filters[2] == "*.gif" &&
           fb.filters[3] == "*.jpg" && fb.filters[4] == "*.jpeg" && fb.filters[5] == "*.tga");
     CHECK(fb.filterSetText == "Images" && fb.set == 0 && fb.defaultDir == "/maps");

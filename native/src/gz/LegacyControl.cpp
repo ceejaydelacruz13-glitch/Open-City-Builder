@@ -16,6 +16,7 @@
 #include "gz/Win.h"
 #include "gz/WinBMP.h"
 #include "gz/WinFlatRect.h"
+#include "gz/WinFileBrowser.h"
 #include "gz/WinFolders.h"
 #include "gz/WinGen.h"
 #include "gz/WinLineInput.h"
@@ -596,7 +597,7 @@ bool GetPropertyRect(const tScriptPropertyArray& parameters, std::uint32_t id, c
     return std::sscanf(text.ToChar(), "(%d,%d,%d,%d)", &out.left, &out.top, &out.right, &out.bottom) == 4;
 }
 
-// A style named in a script ("font=GenBodyMedium"): its style id through the colour manager's font mapping (WCM vslot 0x130,
+// A style named in a script ("font=GenBodyMedium"): its style id through the color manager's font mapping (WCM vslot 0x130,
 // the host's FontStyleFromName); 0 when the name is unknown.
 std::uint32_t NamedFontStyle(const cIGZString& name) {
     IScriptControlHost* host = gScriptControlHost;
@@ -992,7 +993,7 @@ bool cGZLegacyControl::GetScriptFragment(cIGZString** out) {
 // ---------------------------------------------------------------------------------------------------------
 // InterpretPropertiesGZWinCommon (0x10053bc8e) — PARTIAL: the seven comment strings (properties 0x108..0x10f)
 // are packed into a variant of the (unrecovered) cRZStringArray type 0x100b0ecb8; that path is not written.
-// Everything else (flags, id, area/pos/size, fill colour, caption, caption resource and its resolution
+// Everything else (flags, id, area/pos/size, fill color, caption, caption resource and its resolution
 // special case, transparent) is here.
 // ---------------------------------------------------------------------------------------------------------
 void cGZLegacyControl::InterpretPropertiesGZWinCommon(cIGZWin* window, tScriptPropertyArray& parameters,
@@ -1099,7 +1100,7 @@ void cGZLegacyControl::InterpretPropertiesGZWinCommon(cIGZWin* window, tScriptPr
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// InterpretPropertiesGZWinFlatRect (0x10053d25c): outline style bits + the four edge colours. The style
+// InterpretPropertiesGZWinFlatRect (0x10053d25c): outline style bits + the four edge colors. The style
 // property (0xf005) carries one of the vocabulary style ids, ORed into the outline flag byte.
 // ---------------------------------------------------------------------------------------------------------
 void cGZLegacyControl::InterpretPropertiesGZWinFlatRect(cIGZWin* window, tScriptPropertyArray& parameters,
@@ -1289,7 +1290,7 @@ void cGZLegacyControl::InterpretPropertiesGZWinBMP(cIGZWin* window, tScriptPrope
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// InterpretPropertiesGZWinOutline (0x100542a9a): style -> outline flags, the two outline colours and the shape
+// InterpretPropertiesGZWinOutline (0x100542a9a): style -> outline flags, the two outline colors and the shape
 // polygon points ("node" strings "(x,y)", up to 32).
 //
 // WinOutline.h and WinFlatRect.h both declare gz::kOutlineRaised/kOutlineSunken with different values, so this
@@ -1373,7 +1374,7 @@ void cGZLegacyControl::InterpretPropertiesGZWinCustom(cIGZWin* window, tScriptPr
 // AddDividerH [30] (+0xf0), AddColorBar [29] (+0xe8). Init pass: the flag keywords (the title bar, "fill", "paint"
 // and the dialog bit are inverted: the keyword says "has", the flag says "has not"), user data, the background image
 // {group,instance} with its blit type, the gutters, and a dummy window procedure. Second pass: "divider" and
-// "bluebar" strings define the dividers and colour bars.
+// "bluebar" strings define the dividers and color bars.
 void cGZLegacyControl::InterpretPropertiesSC3WinGen(cIGZWin* window, tScriptPropertyArray& parameters, bool init) {
     if (!window) return;
     gz::cIGZWinGen* gen = nullptr;
@@ -1447,7 +1448,7 @@ void cGZLegacyControl::InterpretPropertiesSC3WinGen(cIGZWin* window, tScriptProp
 // offsets are SetWinTextFlag [7] (+0x38), FitWindowToText [5] (+0x28), SetFontStyle [19] (+0x98), SetTextColor(index,
 // native) [11] (+0x58), SetGutters [23] (+0xb8), SetTextOffsets [25] (+0xc8), SetAlignment [21] (+0xa8).
 // Init pass: three flag properties (0xf003 -> flag 1, 0x300 -> 2, 0x301 -> 4; a 0x301 of 0 also makes the window's
-// private buffer transparent), the font (a style id, else a name), the text colour (0xf002) and shadow colour
+// private buffer transparent), the font (a style id, else a name), the text color (0xf002) and shadow color
 // (0xf001) converted by the graphics system, the gutters (default 0,0) and the text offsets. Second pass: the
 // alignment (centre -> 4; any other keyword value is passed on as it is, the left/right ids themselves - kept).
 // Both passes end with the autofit parameter 0xdacf8f9c on the window: true (and a FitWindowToText(false, false))
@@ -1509,7 +1510,7 @@ void cGZLegacyControl::InterpretPropertiesGZWinText(cIGZWin* window, tScriptProp
 // +0x130, SetTipPlacementOffsets [40] +0x140, SetSoundID [45] +0x168). Second pass: only the 0xa02 flag again.
 // Init pass: flags 1, 2, 4, 0x20, 0x40, 0x80, 0x100 (plain) and 0x10, 0x200, 0x400 (inverted: the keyword says
 // "has", the flag says "has not"); the style keyword -> 0..4 (unlisted keywords stay 0, 0xa00 means 3); the font
-// (a style id, else a name, else the font named "main9"); six colours; the gutters ("(x,y)" or "(l,t,r,b)", decided by
+// (a style id, else a name, else the font named "main9"); six colors; the gutters ("(x,y)" or "(l,t,r,b)", decided by
 // counting commas); the image {group,instance} and its resource keys; the caption alignment; the tool tip text and
 // its resource key; the tip offsets and placement (default 0x1000000); two sound ids with their {group,instance} params.
 // Kept: the tip text of resource {6a231eaa, 0a6cf0d3} is replaced by a CFBundle localisation in the original
@@ -1645,8 +1646,8 @@ void cGZLegacyControl::InterpretPropertiesGZWinBtn(cIGZWin* window, tScriptPrope
 // SetCaretPeriod [72] +0x240, SetMaxUndoLevelCount [81] +0x288, SetScrollBarImageVertical/Horizontal [87]/[88]
 // +0x2b8/+0x2c0, SetFlags [77] +0x268, GetFlags [80] +0x280, ResizeWindowForExactLineHeights [43] +0x158).
 // Init pass: the flag word is read, each flag keyword of the table at 0x100a24044 (property -> bit) sets (value 1) or
-// clears (any other value) its bit, and the word is written back; then the font (id or name), six font colours, the
-// caret / highlight / outline colours, the maximum text, gutters, insert mode, insertion index / line+column, caret
+// clears (any other value) its bit, and the word is written back; then the font (id or name), six font colors, the
+// caret / highlight / outline colors, the maximum text, gutters, insert mode, insertion index / line+column, caret
 // period, undo depth and the two scroll bar images with their resource-key params. Second pass: the autofit
 // parameter (property 0x304 -> true and a resize to exact line heights, else false).
 // Kept: the outline switch (0xf019) is read without testing the lookup, so an absent property leaves the previous
@@ -1743,8 +1744,8 @@ void cGZLegacyControl::InterpretPropertiesGZWinTextEdit(cIGZWin* window, tScript
 // +0x50, SetStepSize [12] +0x60, SetImage [14] +0x70, SetFont [19] +0x98, SetFontColor [22] +0xb0, SetTextAlignment
 // [27] +0xd8, SetGutters [29] +0xe8, SetOutlineColors [31] +0xf8). Init pass: the button placement keyword (none /
 // right / left -> 0 / 1 / 2), five flags, the font (an id or name, else the font named "main9", the font object
-// coming from the window colour manager's style table), three font colours, the image, the text alignment (left 0,
-// right 2, centre 1), the gutters and the four outline colours (each side falls back to the first colour, or to 0
+// coming from the window color manager's style table), three font colors, the image, the text alignment (left 0,
+// right 2, centre 1), the gutters and the four outline colors (each side falls back to the first color, or to 0
 // when none of the five was written; nothing is set when none was). Second pass: min/max, step and value.
 void cGZLegacyControl::InterpretPropertiesGZWinSpinner(cIGZWin* window, tScriptPropertyArray& parameters, bool init) {
     if (!window) return;
@@ -1810,7 +1811,7 @@ void cGZLegacyControl::InterpretPropertiesGZWinSpinner(cIGZWin* window, tScriptP
     }
     int gx = 0, gy = 0;
     if (GetPropertyCoords(parameters, 0xf004, gx, gy)) spinner->SetGutters(static_cast<std::uint8_t>(gx), static_cast<std::uint8_t>(gy));
-    // outline colours: 0x1006 is the base, 0x1007..0x100a the left / top / right / bottom overrides
+    // outline colors: 0x1006 is the base, 0x1007..0x100a the left / top / right / bottom overrides
     const bool hasBase = GetPropertyColor(parameters, 0x1006, r, g, b);
     const std::uint32_t base = hasBase ? native(r, g, b) : 0u;
     std::uint32_t sides[4] = {base, base, base, base};
@@ -1873,8 +1874,8 @@ void cGZLegacyControl::InterpretPropertiesGZWinFolders(cIGZWin* window, tScriptP
 // ---------------------------------------------------------------------------------------------------------
 // InterpretPropertiesGZWinCombo (i386 0x003b94bc). At init: the font (a style id through RZ::WCM() vslot 0x14,
 // else a named font), the drop-down arrow picture 0x800 "{group,instance}" with its area 0x801, the button gutter
-// 0x803 and the text gutters 0xf004. After init: the three text colours 0xf00f..0xf011, the highlight 0x408, the
-// drop-down outline 0x40b and arrow colour 0x802, editable 0x400 (== 1), every string 0x502 appended (index -2)
+// 0x803 and the text gutters 0xf004. After init: the three text colors 0xf00f..0xf011, the highlight 0x408, the
+// drop-down outline 0x40b and arrow color 0x802, editable 0x400 (== 1), every string 0x502 appended (index -2)
 // and the selection 0x501 (notifying).
 // ---------------------------------------------------------------------------------------------------------
 void cGZLegacyControl::InterpretPropertiesGZWinCombo(cIGZWin* window, tScriptPropertyArray& parameters, bool init) {
@@ -1940,8 +1941,8 @@ void cGZLegacyControl::InterpretPropertiesGZWinCombo(cIGZWin* window, tScriptPro
 
 // ---------------------------------------------------------------------------------------------------------
 // InterpretPropertiesGZWinOptGrp (i386 0x003bae7a). At init: the flags 0xf00..0xf02 / 0xf019 (1, 2, 4, 8), the gutters
-// 0xf004, the label and button fonts 0xf03 / 0xf04, the five font colours 0xf05..0xf09, the caption resource 0xf0a, the
-// back picture 0xf0b, the outline colours 0x40b "(r,g,b)" x 4 and the auto-fill type 0xf0c (0xf0e = by height, with the
+// 0xf004, the label and button fonts 0xf03 / 0xf04, the five font colors 0xf05..0xf09, the caption resource 0xf0a, the
+// back picture 0xf0b, the outline colors 0x40b "(r,g,b)" x 4 and the auto-fill type 0xf0c (0xf0e = by height, with the
 // limit 0xf10). After init: the options 0xf0d "id:caption:unused:{group,instance}:(l,t,r,b)", then 0xf11 / 0xf12
 // "id:(x,y)" moves and sizes, the selection 0x501, and with 0x304 the group sizes itself (autofit parameter 0xdacf8f9c).
 // The original also keeps the caption key as parameter 0x4a4af4ac for unscript, which the game never reads.
@@ -2007,8 +2008,8 @@ void cGZLegacyControl::InterpretPropertiesGZWinOptGrp(cIGZWin* window, tScriptPr
         if (GetPropertyString(parameters, 0x40b, text) &&
             std::sscanf(text.ToChar(), "(%u,%u,%u)(%u,%u,%u)(%u,%u,%u)(%u,%u,%u)", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6], &c[7],
                         &c[8], &c[9], &c[10], &c[11]) == 12) {
-            auto colour = [&](int i) { return native(std::uint8_t(c[i]), std::uint8_t(c[i + 1]), std::uint8_t(c[i + 2])); };
-            group->SetOutlineColors(colour(0), colour(3), colour(6), colour(9));   // vslot 0x54
+            auto color = [&](int i) { return native(std::uint8_t(c[i]), std::uint8_t(c[i + 1]), std::uint8_t(c[i + 2])); };
+            group->SetOutlineColors(color(0), color(3), color(6), color(9));   // vslot 0x54
         }
         std::uint32_t fill = 0;
         if (GetPropertyUint32(parameters, 0xf0c, fill)) {
@@ -2080,18 +2081,11 @@ void cGZLegacyControl::InterpretPropertiesGZWinOptGrp(cIGZWin* window, tScriptPr
     group->Release();
 }
 
-#define GZLEGACYCTRL_PARTIAL_INTERPRETER(Name)                                                   \
-    void cGZLegacyControl::InterpretProperties##Name(cIGZWin* window, tScriptPropertyArray& parameters, \
-                                                    bool init) {                                 \
-        (void)window; (void)parameters; (void)init;                                              \
-        SC4_UNWIRED("cGZLegacyControl::InterpretProperties" #Name ": the control-specific script properties are not applied"); \
-    }
-
 
 // ---------------------------------------------------------------------------------------------------------
 // InterpretPropertiesGZWinLineInput (Windows 0x009505b6). At init: the font (a style id: the font object and the window's
-// font record; a name: the font record only; neither: the font named "main9"), the three text colours 0xf00f..0xf011,
-// the four outline colours 0xe03..0xe06, the highlight fill colour 0xe07 and alpha 0xe08 (0..255, clamped, as a fraction),
+// font record; a name: the font record only; neither: the font named "main9"), the three text colors 0xf00f..0xf011,
+// the four outline colors 0xe03..0xe06, the highlight fill color 0xe07 and alpha 0xe08 (0..255, clamped, as a fraction),
 // filled 0xe00, the outline type 0xf005 (0xf00a flat 1, 0xe01 raised 2, 0xe02 double 3, anything else leaves it) and the
 // gutters 0xf004 ("(x,y)" = left / right x and top / bottom y, or "(l,t,r,b)", decided by counting commas). After init:
 // the caret position 0xe09, editable 0x400, the character limit 0xe0a and the selection 0xe0b "(start,end)".
@@ -2163,8 +2157,8 @@ void cGZLegacyControl::InterpretPropertiesGZWinLineInput(cIGZWin* window, tScrip
 // ---------------------------------------------------------------------------------------------------------
 // InterpretPropertiesGZWinTextTicker (Windows 0x0094ce28), at init only: the speed 0x1200 and frequency 0x1201, the
 // font (a style id: the font object and the window's font record; a name: the record only; neither: "main9"), then
-// the properties in their order: 0xf001 and 0xf002 "(r,g,b)" set the colours the following messages 0x1202 take (they
-// start at 0 and 0xffffffff), each message added with the 0xf002 colour second and the 0xf001 colour third.
+// the properties in their order: 0xf001 and 0xf002 "(r,g,b)" set the colors the following messages 0x1202 take (they
+// start at 0 and 0xffffffff), each message added with the 0xf002 color second and the 0xf001 color third.
 // ---------------------------------------------------------------------------------------------------------
 void cGZLegacyControl::InterpretPropertiesGZWinTextTicker(cIGZWin* window, tScriptPropertyArray& parameters, bool init) {
     if (!window) return;
@@ -2190,7 +2184,7 @@ void cGZLegacyControl::InterpretPropertiesGZWinTextTicker(cIGZWin* window, tScri
         IScriptControlHost* host = gScriptControlHost;
         ticker->SetFont(fontFor(host ? host->FontStyleFromName(cRZString("main9")) : 0));
     }
-    auto colourOf = [](const tScriptProperty& property, std::uint32_t& out) {
+    auto colorOf = [](const tScriptProperty& property, std::uint32_t& out) {
         cRZString t;
         if (!property.value || property.value->GetType() != (cIGZVariant::kTypeRZChar | cIGZVariant::kTypeArrayFlag) ||
             !property.value->GetValString(t)) return false;
@@ -2202,9 +2196,9 @@ void cGZLegacyControl::InterpretPropertiesGZWinTextTicker(cIGZWin* window, tScri
     std::uint32_t first = 0, second = 0xffffffffu;   // 0xf001, 0xf002
     for (const tScriptProperty& property : parameters) {
         if (property.id == 0xf001) {
-            colourOf(property, first);
+            colorOf(property, first);
         } else if (property.id == 0xf002) {
-            colourOf(property, second);
+            colorOf(property, second);
         } else if (property.id == 0x1202 && property.value &&
                    property.value->GetType() == (cIGZVariant::kTypeRZChar | cIGZVariant::kTypeArrayFlag)) {
             cRZString* message = new cRZString;
@@ -2217,6 +2211,144 @@ void cGZLegacyControl::InterpretPropertiesGZWinTextTicker(cIGZWin* window, tScri
     ticker->Release();
 }
 
-GZLEGACYCTRL_PARTIAL_INTERPRETER(GZWinFileBrowser)
+// ---------------------------------------------------------------------------------------------------------
+// InterpretPropertiesGZWinFileBrowser (Windows 0x00954212), at init only, in the original's order: the default folder
+// 0x1301; the default selection 0x1305 (0x1302..0x1304 -> kind 0..2) with the names 0x1306 / 0x1307; the file sort key
+// 0x130c and order 0x130d (0x1308..0x130b -> 0..3) and the folder sort 0x1312 (0x130e..0x1311 -> 0..3); the file list
+// layout 0x1319..0x131b (0x1313..0x1316 -> 0, 1, 2, 5); for the name, type and drive fields (0x131c, 0x1324, 0x132c)
+// the font (a style id: the font object and the window's font record 0..2; a name: the record only), six colors and
+// the alignment (0x1317 0, 0x1318 1, 0xf006 2, 0xf008 3, 0xf007 4); the icon and type column widths 0x1334 / 0x1335,
+// the row height 0x1336, the line and column grids 0x1337..0x133a, the highlight colors 0x133b / 0x133c, the parent
+// folder text 0x133d, the drive list size 0x133e, the background color 0x133f, transparency 0x1341 and the outline
+// 0xf019. Then the background image 0x1340 "{group,instance}"; only when that property is present are the filters
+// read: every 0x1342 string "pattern:id:{group,instance}" becomes a filter of set 0, its icon recorded as the window's
+// image number (property index + 1).
+// ---------------------------------------------------------------------------------------------------------
+void cGZLegacyControl::InterpretPropertiesGZWinFileBrowser(cIGZWin* window, tScriptPropertyArray& parameters, bool init) {
+    if (!window) return;
+    cIGZWinFileBrowser* browser = nullptr;
+    if (!window->QueryInterface(kGZIID_cIGZWinFileBrowser, reinterpret_cast<void**>(&browser)) || !browser) return;
+    if (!init) {
+        browser->Release();
+        return;
+    }
+    cRZString text;
+    if (GetPropertyString(parameters, 0x1301, text)) browser->SetDefaultDirectoryLocation(text);
+    cRZString selectionName, selectionExtra;
+    GetPropertyString(parameters, 0x1306, selectionName);
+    GetPropertyString(parameters, 0x1307, selectionExtra);
+    std::uint32_t value = 0;
+    if (GetPropertyUint32(parameters, 0x1305, value) && value >= 0x1302 && value <= 0x1304)
+        browser->SetDefaultSelection(value - 0x1302, selectionName, selectionExtra);
 
-#undef GZLEGACYCTRL_PARTIAL_INTERPRETER
+    std::uint32_t key = 0, order = 0;
+    browser->GetFileSort(key, order);
+    if (GetPropertyUint32(parameters, 0x130c, value) && value >= 0x1308 && value <= 0x130b) key = value - 0x1308;
+    if (GetPropertyUint32(parameters, 0x130d, value) && value >= 0x1308 && value <= 0x130b) order = value - 0x1308;
+    browser->SetFileSort(key, order);
+    if (GetPropertyUint32(parameters, 0x1312, value) && value >= 0x130e && value <= 0x1311) browser->SetDirectorySort(value - 0x130e);
+
+    std::uint32_t layout[3] = {};
+    browser->GetFileListLayout(layout[0], layout[1], layout[2]);
+    static constexpr std::uint32_t kLayoutProps[] = {0x1319, 0x131a, 0x131b};
+    for (int i = 0; i < 3; ++i) {
+        if (!GetPropertyUint32(parameters, kLayoutProps[i], value)) continue;
+        if (value == 0x1313) layout[i] = 0;
+        else if (value == 0x1314) layout[i] = 1;
+        else if (value == 0x1315) layout[i] = 2;
+        else if (value == 0x1316) layout[i] = 5;
+    }
+    browser->SetFileListLayout(layout[0], layout[1], layout[2]);
+
+    gz::IWinStyleManager* styles = gz::WinStyleManager();
+    auto native = [](std::uint8_t r, std::uint8_t g, std::uint8_t b) { return WinGraphics() ? WinGraphics()->MakeNativeColor(r, g, b) : 0u; };
+    auto alignment = [](std::uint32_t v, int& out) {
+        switch (v) {
+        case 0x1317: out = 0; return true;
+        case 0x1318: out = 1; return true;
+        case 0xf006: out = 2; return true;
+        case 0xf008: out = 3; return true;
+        case 0xf007: out = 4; return true;
+        default: return false;
+        }
+    };
+    std::uint8_t r = 0, g = 0, b = 0;
+    cRZString fontName;
+    int align = 0;
+    // name 0x131c (fonts 0, colors 0x131d.., alignment 0x1323), type 0x1324 (1), drive 0x132c (2)
+    for (std::uint32_t field = 0; field < 3; ++field) {
+        const std::uint32_t base = 0x131c + field * 8;
+        if (GetPropertyUint32(parameters, base, value)) {
+            cIGZFont* font = styles ? static_cast<cIGZFont*>(styles->GetFontStyle(value)) : nullptr;
+            if (field == 0) browser->SetNameFieldFont(font);
+            else if (field == 1) browser->SetTypeFieldFont(font);
+            else browser->SetDriveFieldFont(font);
+            SetGZWinFont(window, value, field);
+        } else if (GetPropertyString(parameters, base, fontName)) {
+            SetGZWinFont(window, fontName, field);
+        }
+        for (int i = 0; i < 6; ++i) {
+            if (!GetPropertyColor(parameters, base + 1 + i, r, g, b)) continue;
+            if (field == 0) browser->SetNameFieldColors(i, native(r, g, b));
+            else if (field == 1) browser->SetTypeFieldColors(i, native(r, g, b));
+            else browser->SetDriveFieldColors(i, native(r, g, b));
+        }
+        if (GetPropertyUint32(parameters, base + 7, value) && alignment(value, align)) {
+            if (field == 0) browser->SetNameFieldAlignment(align);
+            else if (field == 1) browser->SetTypeFieldAlignment(align);
+            else browser->SetDriveFieldAlignment(align);
+        }
+    }
+
+    if (GetPropertyUint32(parameters, 0x1334, value)) browser->SetIconColumnWidth(value);
+    if (GetPropertyUint32(parameters, 0x1335, value)) browser->SetTypeColumnWidth(value);
+    if (GetPropertyUint32(parameters, 0x1336, value)) browser->SetRowHeight(value);
+    bool on = false;
+    std::uint32_t color = 0, second = 0;
+    browser->GetLineGrid(on, color);
+    if (GetPropertyUint32(parameters, 0x1337, value)) on = value != 0;
+    if (GetPropertyColor(parameters, 0x1338, r, g, b)) color = native(r, g, b);
+    browser->SetLineGrid(on, color);
+    browser->GetColumnGrid(on, color);
+    if (GetPropertyUint32(parameters, 0x1339, value)) on = value != 0;
+    if (GetPropertyColor(parameters, 0x133a, r, g, b)) color = native(r, g, b);
+    browser->SetColumnGrid(on, color);
+    browser->GetHighlightColor(color, second);
+    if (GetPropertyColor(parameters, 0x133b, r, g, b)) color = native(r, g, b);
+    if (GetPropertyColor(parameters, 0x133c, r, g, b)) second = native(r, g, b);
+    browser->SetHighlightColor(color, second);
+    if (GetPropertyString(parameters, 0x133d, text)) browser->SetParentDirectoryText(text);
+    if (GetPropertyUint32(parameters, 0x133e, value)) browser->SetDriveListSize(value);
+    if (GetPropertyColor(parameters, 0x133f, r, g, b)) browser->SetBackgroundColor(native(r, g, b));
+    if (GetPropertyUint32(parameters, 0x1341, value)) browser->SetBackgroundTransparent(value != 0);
+    if (GetPropertyUint32(parameters, 0xf019, value)) browser->SetOutlineUse(value != 0);
+
+    if (GetPropertyString(parameters, 0x1340, text)) {
+        unsigned group = 0, instance = 0;
+        if (std::sscanf(text.ToChar(), "{%x,%x}", &group, &instance) == 2) {
+            cIGZBuffer* image = LoadBuffer(group, instance);
+            if (image) browser->SetBackgroundImage(image);
+            SetGZWinImage(window, group, instance, 0);
+            if (image) image->Release();
+        }
+        for (std::size_t index = 0; index < parameters.size(); ++index) {
+            const tScriptProperty& property = parameters[index];
+            if (property.id != 0x1342 || !property.value ||
+                property.value->GetType() != (cIGZVariant::kTypeRZChar | cIGZVariant::kTypeArrayFlag)) continue;
+            property.value->GetValString(text);
+            cRZString pattern = text.SplitToken(":");
+            cRZString idText = text.SplitToken(":");
+            int id = 0;
+            std::sscanf(idText.ToChar(), "%d", &id);
+            cIGZBuffer* icon = nullptr;
+            if (std::sscanf(text.ToChar(), "{%x,%x}", &group, &instance) == 2) {
+                icon = LoadBuffer(group, instance);
+                SetGZWinImage(window, group, instance, static_cast<std::uint32_t>(index + 1));
+            }
+            browser->AddFilter(pattern, icon, static_cast<std::uint32_t>(id), 0);
+            if (icon) icon->Release();
+        }
+    }
+    browser->Release();
+}
+

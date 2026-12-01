@@ -129,6 +129,61 @@ public:
     virtual bool ChangeDirectory(const cIGZString& path) = 0;
     virtual bool CreateNewDirectory() = 0;
     virtual bool DeleteDirectory(const cIGZString& path) = 0;
+    // Windows slots 0x88..0x15c (the table at 0x00a8d260): each getter before its setter, the overloads reversed.
+    virtual bool GetFileSort(std::uint32_t& key, std::uint32_t& order) const = 0;
+    virtual bool SetFileSort(std::uint32_t key, std::uint32_t order) = 0;
+    virtual bool GetDirectorySort(std::uint32_t& key) const = 0;
+    virtual bool SetDirectorySort(std::uint32_t key) = 0;
+    virtual bool GetFileListLayout(std::uint32_t& a, std::uint32_t& b, std::uint32_t& c) const = 0;
+    virtual bool GetFileListLayout(std::uint32_t* columns, std::uint32_t& count) const = 0;
+    virtual void SetFileListLayout(std::uint32_t a, std::uint32_t b, std::uint32_t c) = 0;
+    virtual bool SetFileListLayout(const std::uint32_t* columns, std::uint32_t count) = 0;
+    virtual cIGZFont* GetNameFieldFont() const = 0;
+    virtual std::uint32_t GetNameFieldColors(int i) const = 0;
+    virtual int GetNameFieldAlignment() const = 0;
+    virtual bool SetNameFieldFont(cIGZFont* f) = 0;
+    virtual bool SetNameFieldColors(int i, std::uint32_t c) = 0;
+    virtual bool SetNameFieldAlignment(int a) = 0;
+    virtual cIGZFont* GetTypeFieldFont() const = 0;
+    virtual std::uint32_t GetTypeFieldColors(int i) const = 0;
+    virtual int GetTypeFieldAlignment() const = 0;
+    virtual bool SetTypeFieldFont(cIGZFont* f) = 0;
+    virtual bool SetTypeFieldColors(int i, std::uint32_t c) = 0;
+    virtual bool SetTypeFieldAlignment(int a) = 0;
+    virtual cIGZFont* GetDriveFieldFont() const = 0;
+    virtual std::uint32_t GetDriveFieldColors(int i) const = 0;
+    virtual int GetDriveFieldAlignment() const = 0;
+    virtual bool SetDriveFieldFont(cIGZFont* f) = 0;
+    virtual bool SetDriveFieldColors(int i, std::uint32_t c) = 0;
+    virtual bool SetDriveFieldAlignment(int a) = 0;
+    virtual std::uint32_t GetIconColumnWidth() const = 0;
+    virtual bool SetIconColumnWidth(std::uint32_t w) = 0;
+    virtual std::uint32_t GetTypeColumnWidth() const = 0;
+    virtual bool SetTypeColumnWidth(std::uint32_t w) = 0;
+    virtual std::uint32_t GetRowHeight() const = 0;
+    virtual bool SetRowHeight(std::uint32_t h) = 0;
+    virtual bool GetLineGrid(bool& on, std::uint32_t& color) const = 0;
+    virtual bool SetLineGrid(bool on, std::uint32_t color) = 0;
+    virtual bool GetColumnGrid(bool& on, std::uint32_t& color) const = 0;
+    virtual bool SetColumnGrid(bool on, std::uint32_t color) = 0;
+    virtual bool GetHighlightColor(std::uint32_t& fg, std::uint32_t& bg) const = 0;
+    virtual bool SetHighlightColor(std::uint32_t fg, std::uint32_t bg) = 0;
+    virtual bool GetGutters(std::uint32_t& a, std::uint32_t& b, std::uint32_t& c) const = 0;
+    virtual bool SetGutters(std::uint32_t a, std::uint32_t b, std::uint32_t c) = 0;
+    virtual cIGZFont* GetDefaultFont() const = 0;
+    virtual bool SetDefaultFont(cIGZFont* f) = 0;
+    virtual bool GetParentDirectoryText(cIGZString& out) const = 0;
+    virtual bool SetParentDirectoryText(const cIGZString& text) = 0;
+    virtual bool GetOutlineUse() const = 0;
+    virtual bool SetOutlineUse(bool on) = 0;
+    virtual std::uint32_t GetDriveListSize() const = 0;
+    virtual bool SetDriveListSize(std::uint32_t n) = 0;
+    virtual std::uint32_t GetBackgroundColor() const = 0;
+    virtual bool SetBackgroundColor(std::uint32_t native) = 0;
+    virtual cIGZBuffer* GetBackgroundImage() const = 0;
+    virtual bool SetBackgroundImage(cIGZBuffer* image) = 0;
+    virtual bool GetBackgroundTransparent() const = 0;
+    virtual void SetBackgroundTransparent(bool transparent) = 0;
 };
 
 class cGZWinFileBrowser : public cGZWin, public cIGZWinFileBrowser {
@@ -229,61 +284,61 @@ public:
     int GetRowOfEntryByName(const cRZString& name);                // @ 0x1002ae4a6
     bool DeleteDirectory(const cIGZString& path) override;         // @ 0x1002ae646
     // sort / layout
-    bool SetFileSort(std::uint32_t key, std::uint32_t order);      // @ 0x1002ae840
-    bool GetFileSort(std::uint32_t& key, std::uint32_t& order) const;   // @ 0x1002ae86a
-    bool SetDirectorySort(std::uint32_t key);                      // @ 0x1002ae882
-    bool GetDirectorySort(std::uint32_t& key) const;               // @ 0x1002ae8a6
-    bool SetFileListLayout(const std::uint32_t* columns, std::uint32_t count);   // @ 0x1002ae8b6
-    void SetFileListLayout(std::uint32_t a, std::uint32_t b, std::uint32_t c);   // @ 0x1002ae974
-    bool GetFileListLayout(std::uint32_t* columns, std::uint32_t& count) const;  // @ 0x1002ae9c2
-    bool GetFileListLayout(std::uint32_t& a, std::uint32_t& b, std::uint32_t& c) const;   // @ 0x1002aea06
+    bool SetFileSort(std::uint32_t key, std::uint32_t order) override;      // @ 0x1002ae840
+    bool GetFileSort(std::uint32_t& key, std::uint32_t& order) const override;   // @ 0x1002ae86a
+    bool SetDirectorySort(std::uint32_t key) override;                      // @ 0x1002ae882
+    bool GetDirectorySort(std::uint32_t& key) const override;               // @ 0x1002ae8a6
+    bool SetFileListLayout(const std::uint32_t* columns, std::uint32_t count) override;   // @ 0x1002ae8b6
+    void SetFileListLayout(std::uint32_t a, std::uint32_t b, std::uint32_t c) override;   // @ 0x1002ae974
+    bool GetFileListLayout(std::uint32_t* columns, std::uint32_t& count) const override;  // @ 0x1002ae9c2
+    bool GetFileListLayout(std::uint32_t& a, std::uint32_t& b, std::uint32_t& c) const override;   // @ 0x1002aea06
     // field formats
-    bool SetNameFieldFont(cIGZFont* f) { return SetFieldFont(nameFormat_, f); }          // @ 0x1002aea90
-    bool SetNameFieldColors(int i, std::uint32_t c) { return SetFieldColor(nameFormat_, i, c); }   // @ 0x1002aeaf0
-    bool SetNameFieldAlignment(int a) { return SetFieldAlignment(nameFormat_, a); }      // @ 0x1002aeb18
-    std::uint32_t GetNameFieldColors(int i) const { return nameFormat_.colors[i]; }      // @ 0x1002aeb3c
-    cIGZFont* GetNameFieldFont() const { return nameFormat_.font; }                      // @ 0x1002aeb4c
-    int GetNameFieldAlignment() const { return nameFormat_.alignment; }                  // @ 0x1002aeb5a
-    bool SetTypeFieldFont(cIGZFont* f) { return SetFieldFont(typeFormat_, f); }          // @ 0x1002aeb68
-    bool SetTypeFieldColors(int i, std::uint32_t c) { return SetFieldColor(typeFormat_, i, c); }   // @ 0x1002aebc8
-    bool SetTypeFieldAlignment(int a) { return SetFieldAlignment(typeFormat_, a); }      // @ 0x1002aebf0
-    std::uint32_t GetTypeFieldColors(int i) const { return typeFormat_.colors[i]; }      // @ 0x1002aec14
-    cIGZFont* GetTypeFieldFont() const { return typeFormat_.font; }                      // @ 0x1002aec24
-    int GetTypeFieldAlignment() const { return typeFormat_.alignment; }                  // @ 0x1002aec32
-    bool SetDriveFieldFont(cIGZFont* f) { return SetFieldFont(driveFormat_, f); }        // @ 0x1002aec40
-    bool SetDriveFieldColors(int i, std::uint32_t c) { return SetFieldColor(driveFormat_, i, c); }   // @ 0x1002aeca0
-    bool SetDriveFieldAlignment(int a) { return SetFieldAlignment(driveFormat_, a); }    // @ 0x1002aecc8
-    std::uint32_t GetDriveFieldColors(int i) const { return driveFormat_.colors[i]; }    // @ 0x1002aecec
-    cIGZFont* GetDriveFieldFont() const { return driveFormat_.font; }                    // @ 0x1002aecfc
-    int GetDriveFieldAlignment() const { return driveFormat_.alignment; }                // @ 0x1002aed0a
-    bool SetIconColumnWidth(std::uint32_t w) { columns_[0].width = int(w); return Dirty(); }   // @ 0x1002aed18
-    std::uint32_t GetIconColumnWidth() const { return std::uint32_t(columns_[0].width); }      // @ 0x1002aed3c
-    bool SetTypeColumnWidth(std::uint32_t w) { columns_[2].width = int(w); return Dirty(); }   // @ 0x1002aed48
-    std::uint32_t GetTypeColumnWidth() const { return std::uint32_t(columns_[2].width); }      // @ 0x1002aed6c
-    bool SetRowHeight(std::uint32_t h) { rowHeight_ = h; return Dirty(); }                     // @ 0x1002aed78
-    std::uint32_t GetRowHeight() const { return rowHeight_; }                                  // @ 0x1002aed9c
-    bool SetLineGrid(bool on, std::uint32_t color) { lineGrid_ = on ? color : 0x40000000u; return Dirty(); }   // @ 0x1002aeda8
-    bool GetLineGrid(bool& on, std::uint32_t& color) const { color = lineGrid_; on = lineGrid_ != 0x40000000u; return true; }   // @ 0x1002aedd6
-    bool SetColumnGrid(bool on, std::uint32_t color) { columnGrid_ = on ? color : 0x40000000u; return Dirty(); }   // @ 0x1002aedee
-    bool GetColumnGrid(bool& on, std::uint32_t& color) const { color = columnGrid_; on = columnGrid_ != 0x40000000u; return true; }   // @ 0x1002aee1c
-    bool SetHighlightColor(std::uint32_t fg, std::uint32_t bg);    // @ 0x1002aee34
-    bool GetHighlightColor(std::uint32_t& fg, std::uint32_t& bg) const;   // @ 0x1002aee82
-    bool SetGutters(std::uint32_t a, std::uint32_t b, std::uint32_t c) { gutters_[0] = a; gutters_[1] = b; gutters_[2] = c; return Dirty(); }   // @ 0x1002aee9a
-    bool GetGutters(std::uint32_t& a, std::uint32_t& b, std::uint32_t& c) const { a = gutters_[0]; b = gutters_[1]; c = gutters_[2]; return true; }   // @ 0x1002aeeca
-    bool SetDefaultFont(cIGZFont* f) { defaultFont_ = f; return Dirty(); }     // @ 0x1002aeeea (not reference counted)
-    cIGZFont* GetDefaultFont() const { return defaultFont_; }                  // @ 0x1002aef0e
-    bool GetParentDirectoryText(cIGZString& out) const;            // @ 0x1002aef1c
-    bool SetParentDirectoryText(const cIGZString& text);           // @ 0x1002aef5e
-    bool SetOutlineUse(bool on);                                   // @ 0x1002aef94
-    bool GetOutlineUse() const { return outline_; }                // @ 0x1002aefc8
-    bool SetDriveListSize(std::uint32_t n) { driveListSize_ = n < 4 ? 4 : n; return true; }   // @ 0x1002aefd4
-    std::uint32_t GetDriveListSize() const { return driveListSize_; }   // @ 0x1002aefec
-    bool SetBackgroundColor(std::uint32_t native);                 // @ 0x1002aeff8
-    std::uint32_t GetBackgroundColor() const;                      // @ 0x1002af082
-    bool SetBackgroundImage(cIGZBuffer* image);                    // @ 0x1002af0b2
-    cIGZBuffer* GetBackgroundImage() const { return backgroundImage_; }   // @ 0x1002af112
-    void SetBackgroundTransparent(bool transparent);               // @ 0x1002af120
-    bool GetBackgroundTransparent() const { return !backgroundOpaque_; }   // @ 0x1002af172
+    bool SetNameFieldFont(cIGZFont* f) override { return SetFieldFont(nameFormat_, f); }          // @ 0x1002aea90
+    bool SetNameFieldColors(int i, std::uint32_t c) override { return SetFieldColor(nameFormat_, i, c); }   // @ 0x1002aeaf0
+    bool SetNameFieldAlignment(int a) override { return SetFieldAlignment(nameFormat_, a); }      // @ 0x1002aeb18
+    std::uint32_t GetNameFieldColors(int i) const override { return nameFormat_.colors[i]; }      // @ 0x1002aeb3c
+    cIGZFont* GetNameFieldFont() const override { return nameFormat_.font; }                      // @ 0x1002aeb4c
+    int GetNameFieldAlignment() const override { return nameFormat_.alignment; }                  // @ 0x1002aeb5a
+    bool SetTypeFieldFont(cIGZFont* f) override { return SetFieldFont(typeFormat_, f); }          // @ 0x1002aeb68
+    bool SetTypeFieldColors(int i, std::uint32_t c) override { return SetFieldColor(typeFormat_, i, c); }   // @ 0x1002aebc8
+    bool SetTypeFieldAlignment(int a) override { return SetFieldAlignment(typeFormat_, a); }      // @ 0x1002aebf0
+    std::uint32_t GetTypeFieldColors(int i) const override { return typeFormat_.colors[i]; }      // @ 0x1002aec14
+    cIGZFont* GetTypeFieldFont() const override { return typeFormat_.font; }                      // @ 0x1002aec24
+    int GetTypeFieldAlignment() const override { return typeFormat_.alignment; }                  // @ 0x1002aec32
+    bool SetDriveFieldFont(cIGZFont* f) override { return SetFieldFont(driveFormat_, f); }        // @ 0x1002aec40
+    bool SetDriveFieldColors(int i, std::uint32_t c) override { return SetFieldColor(driveFormat_, i, c); }   // @ 0x1002aeca0
+    bool SetDriveFieldAlignment(int a) override { return SetFieldAlignment(driveFormat_, a); }    // @ 0x1002aecc8
+    std::uint32_t GetDriveFieldColors(int i) const override { return driveFormat_.colors[i]; }    // @ 0x1002aecec
+    cIGZFont* GetDriveFieldFont() const override { return driveFormat_.font; }                    // @ 0x1002aecfc
+    int GetDriveFieldAlignment() const override { return driveFormat_.alignment; }                // @ 0x1002aed0a
+    bool SetIconColumnWidth(std::uint32_t w) override { columns_[0].width = int(w); return Dirty(); }   // @ 0x1002aed18
+    std::uint32_t GetIconColumnWidth() const override { return std::uint32_t(columns_[0].width); }      // @ 0x1002aed3c
+    bool SetTypeColumnWidth(std::uint32_t w) override { columns_[2].width = int(w); return Dirty(); }   // @ 0x1002aed48
+    std::uint32_t GetTypeColumnWidth() const override { return std::uint32_t(columns_[2].width); }      // @ 0x1002aed6c
+    bool SetRowHeight(std::uint32_t h) override { rowHeight_ = h; return Dirty(); }                     // @ 0x1002aed78
+    std::uint32_t GetRowHeight() const override { return rowHeight_; }                                  // @ 0x1002aed9c
+    bool SetLineGrid(bool on, std::uint32_t color) override { lineGrid_ = on ? color : 0x40000000u; return Dirty(); }   // @ 0x1002aeda8
+    bool GetLineGrid(bool& on, std::uint32_t& color) const override { color = lineGrid_; on = lineGrid_ != 0x40000000u; return true; }   // @ 0x1002aedd6
+    bool SetColumnGrid(bool on, std::uint32_t color) override { columnGrid_ = on ? color : 0x40000000u; return Dirty(); }   // @ 0x1002aedee
+    bool GetColumnGrid(bool& on, std::uint32_t& color) const override { color = columnGrid_; on = columnGrid_ != 0x40000000u; return true; }   // @ 0x1002aee1c
+    bool SetHighlightColor(std::uint32_t fg, std::uint32_t bg) override;    // @ 0x1002aee34
+    bool GetHighlightColor(std::uint32_t& fg, std::uint32_t& bg) const override;   // @ 0x1002aee82
+    bool SetGutters(std::uint32_t a, std::uint32_t b, std::uint32_t c) override { gutters_[0] = a; gutters_[1] = b; gutters_[2] = c; return Dirty(); }   // @ 0x1002aee9a
+    bool GetGutters(std::uint32_t& a, std::uint32_t& b, std::uint32_t& c) const override { a = gutters_[0]; b = gutters_[1]; c = gutters_[2]; return true; }   // @ 0x1002aeeca
+    bool SetDefaultFont(cIGZFont* f) override { defaultFont_ = f; return Dirty(); }     // @ 0x1002aeeea (not reference counted)
+    cIGZFont* GetDefaultFont() const override { return defaultFont_; }                  // @ 0x1002aef0e
+    bool GetParentDirectoryText(cIGZString& out) const override;            // @ 0x1002aef1c
+    bool SetParentDirectoryText(const cIGZString& text) override;           // @ 0x1002aef5e
+    bool SetOutlineUse(bool on) override;                                   // @ 0x1002aef94
+    bool GetOutlineUse() const override { return outline_; }                // @ 0x1002aefc8
+    bool SetDriveListSize(std::uint32_t n) override { driveListSize_ = n < 4 ? 4 : n; return true; }   // @ 0x1002aefd4
+    std::uint32_t GetDriveListSize() const override { return driveListSize_; }   // @ 0x1002aefec
+    bool SetBackgroundColor(std::uint32_t native) override;                 // @ 0x1002aeff8
+    std::uint32_t GetBackgroundColor() const override;                      // @ 0x1002af082
+    bool SetBackgroundImage(cIGZBuffer* image) override;                    // @ 0x1002af0b2
+    cIGZBuffer* GetBackgroundImage() const override { return backgroundImage_; }   // @ 0x1002af112
+    void SetBackgroundTransparent(bool transparent) override;               // @ 0x1002af120
+    bool GetBackgroundTransparent() const override { return !backgroundOpaque_; }   // @ 0x1002af172
     // directory list
     virtual void InitKnownInitialDirectory();                      // @ 0x1002af182
     virtual bool InitDriveList() { return true; }                  // @ 0x1002af228 (no drives on this platform)
