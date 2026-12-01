@@ -32,6 +32,9 @@ std::string DescribeOccupantModels(sc4::cISC4Occupant* occupant);
 void AuditRendererModels();
 // The city view's model maker (cSC4View3DWin +0x190; null without a city view).
 sc4::cSC4ModelMaker* CityModelMaker();
+bool NativeModelLoaderViewCovered();   // the background loader has the view's models in (or there is no loader / no load)
+bool NativeModelLoaderIdle();          // nothing left to load
+void NativeModelLoaderReport();        // kit verb `modelloader`
 // The model maker's hosts and factories, and the renderer its models go into: before the view makes the model maker
 // (DoPreCityInit).
 void InstallModelMakerHosts(sc4::cSC43DRender& render);

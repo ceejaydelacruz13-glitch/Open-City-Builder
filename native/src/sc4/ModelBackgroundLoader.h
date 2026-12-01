@@ -1,0 +1,141 @@
+// cSC4ModelBackgroundLoader — the model maker's loader for a new zoom, rotation or view position (Windows 1.1.641: constructor
+// 0x0048e2b0, Init 0x0048e900, Shutdown 0x0048cc90, ReadTunableValues 0x0048cf10, ExpandLoadRect 0x0048ca40,
+// StartLoadingForZoomAndRotation 0x0048dae0, RefocusLoadToNewViewLocation 0x0048cb40, CancelAllLoadTasks 0x0048cd60, the load
+// thread 0x0048e460 with its work on one task 0x0048dcd0 and its preload of one occupant 0x0048d630, the main thread's side
+// ProcessBackgroundThreadToMainThreadCommunications 0x0048e170 with its model creation 0x0048d800).
+//
+// What it does: instead of making the models of every occupant of the city at once, a load task walks the cells of the load
+// rectangle in a spiral from the view's focus. The load thread takes cells off the spiral (and loads the model resources of
+// their occupants ahead of time); the cells it has finished wait in a list, and the main thread makes their occupants' models
+// a time-limited slice at a time. The limits are response curves over the task's progress (0 = nothing loaded, 1 = the view is
+// covered, 2 = twice the view): long slices while the view itself is still empty, short ones for what lies beyond it. The
+// simulator is hidden-paused from the start of a load until the progress passes a threshold.
+//
+// The port has no load thread: the thread's slice (cells off the spiral, at the thread's pace and limits) runs on the main
+// thread at the start of ProcessBackgroundThreadToMainThreadCommunications, because the occupant manager and the occupants are
+// not safe to reach from another thread here. Loading resources ahead of time is the host's (PreloadOccupantModels), which can
+// hand the file reading and decoding to workers.
+//
+// Tunables: exemplar {0x6534284a, 0x7a4a8458, 0x0b579c20 + hardware level}, properties 0x0b579c20..0x0b579c2b.
+#pragma once
+#include <cstdint>
+#include <list>
+#include <vector>
+
+#include "sc4/ModelMaker.h"
+#include "sc4/SpiralIterator.h"
+#include "sc4/cSC4ResponseCurve.h"
+
+namespace sc4 {
+
+// What the loader reaches outside the model maker.
+class IModelBackgroundLoaderHost {
+public:
+    virtual ~IModelBackgroundLoaderHost() = default;
+    // SL::spVehicleManager vslot 0x34 ? 3 : SL::spRenderProperties vslot 0x1c (property 0x15)
+    virtual int HardwareLevel() = 0;
+    // The tunables exemplar of a hardware level through the resource manager (one reference; null when it is missing).
+    virtual cISCPropertyHolder* TunablesExemplar(int level) = 0;
+    // GlobalMemoryStatus as 0x0089157c reads it: megabytes, each rounded up to a multiple of 4. False: unknown.
+    virtual bool PhysicalMemoryMegabytes(std::uint32_t& total, std::uint32_t& available) = 0;
+    // SL::spRenderer vslot 0x2c: the view's width in pixels (1024 when there is no renderer).
+    virtual std::uint32_t ViewWidth() = 0;
+    virtual bool HasViewUtilities() = 0;
+    // SL::spCity vslots 0x174 / 0x178: the city's size in cells.
+    virtual void CitySize(int& x, int& z) = 0;
+    // SL::spSimulator vslot 0x28 HiddenPause / vslot 0x34 HiddenResume.
+    virtual void SimulatorHiddenPause() = 0;
+    virtual void SimulatorHiddenResume() = 0;
+    // The load thread's work on one occupant (0x0048d630): its model resources for the zoom and rotation are loaded ahead of
+    // the main thread's model creation, unless the occupant has models for them already.
+    virtual void PreloadOccupantModels(cISC4Occupant* occupant, int zoom, int rotation) = 0;
+    // The preloaded resources are let go (0x0048cc30).
+    virtual void ReleasePreloadedModels() = 0;
+    // The clock, in microseconds.
+    virtual std::uint64_t NowMicroseconds() = 0;
+};
+IModelBackgroundLoaderHost* ModelBackgroundLoaderHost();
+void SetModelBackgroundLoaderHost(IModelBackgroundLoaderHost* host);
+
+class cSC4ModelBackgroundLoader final : public IModelBackgroundLoader {
+public:
+    cSC4ModelBackgroundLoader();
+    virtual ~cSC4ModelBackgroundLoader();
+
+    bool QueryInterface(std::uint32_t iid, void** out) override;
+    std::uint32_t AddRef() override { return ++refCount_; }
+    std::uint32_t Release() override;
+
+    void Shutdown() override;
+    bool Init(cSC4ModelMaker* owner) override;
+    void ExpandLoadRect(SC4RectT<int>& rect, int zoom) override;
+    void StartLoadingForZoomAndRotation(int zoom, int rotation, const SC4RectT<int>& rect, const SC4Point<int>& focus) override;
+    void RefocusLoadToNewViewLocation(const SC4RectT<int>& rect, const SC4Point<int>& focus) override;
+    void CancelAllLoadTasks() override;
+    void SuspendLoading() override { suspended_ = true; }
+    void ResumeLoading() override { suspended_ = false; }
+    void ProcessBackgroundThreadToMainThreadCommunications() override;
+
+    void ReadTunableValues();
+    // One pass of the load thread's loop (0x0048e460 without its sleep); returns the sleep it asks for, in microseconds.
+    std::uint32_t RunLoadThreadSlice();
+
+    // inspection
+    struct Task {
+        int kind = 0;        // +0x08 (0 = a load)
+        int state = 0;       // +0x0c 0 new, 1 running, 2 finished
+        float progress = 0;  // +0x10
+        SC4RectT<int> rect{0, 0, 0, 0};   // +0x14
+        SC4Point<int> focus{0, 0};        // +0x24
+    };
+    enum Command { kCellsReady = 0, kZoomLevelLoaded = 1, kNoTasks = 2, kPauseSimulator = 3, kResumeSimulator = 4 };
+    const std::list<Task>& Tasks() const { return tasks_; }
+    std::size_t PendingCellCount() const { return pendingCells_.size(); }
+    float Progress() const { return progress_; }
+    bool SimulatorPaused() const { return simulatorPaused_; }
+    bool Idle() const { return tasks_.empty() && pendingCells_.empty() && commands_.empty(); }
+    int HardwareLevel() const { return hardwareLevel_; }
+    std::uint32_t MaxPendingCells() const { return maxPendingCells_; }
+    float PauseUntilProgress() const { return pauseUntilProgress_; }
+    const std::vector<std::uint32_t>& RadiusPerZoom() const { return radiusPerZoom_; }
+
+private:
+    bool WorkOnTask(Task& task, float& budget);   // 0x0048dcd0
+    bool MakeModelsForPendingCells();             // 0x0048d800
+    void PushCommand(Command command);            // 0x0048da50
+
+    std::uint32_t refCount_ = 0;                  // +0x08
+    bool initialized_ = false;                    // +0x04
+    int cityMaxX_ = 0, cityMaxZ_ = 0;             // +0x0c, +0x10
+    int threadState_ = 1;                         // +0x14 (1 running, 2 suspended: no tasks)
+    cSC4ModelMaker* owner_ = nullptr;             // +0x18
+    bool suspended_ = false;                      // +0x28
+    bool simulatorPaused_ = false;                // +0x29
+    std::uint64_t sliceStart_ = 0;                // +0x30 the thread's timer
+    std::uint64_t mainStart_ = 0;                 // +0x48 the main thread's timer
+    std::list<Task> tasks_;                       // +0x74
+    float progress_ = 0;                          // +0x78
+    std::vector<int> commands_;                   // +0x7c
+    bool commandsPending_ = false;                // +0x88
+    int zoom_ = 0, rotation_ = 0;                 // +0x8c, +0x90
+    int viewCells_ = 0;                           // +0x94 the view's width in cells
+    SpiralIterator spiral_;                       // +0x98
+    std::vector<SC4Point<int>> pendingCells_;     // +0xc8
+    cISC4OccupantFilter* filter_ = nullptr;       // +0xec
+    bool preload_ = true;                         // +0xf0
+    cSC4ResponseCurve threadSliceMicros_;         // +0xf4
+    cSC4ResponseCurve threadSleepMicros_;         // +0x104
+    cSC4ResponseCurve mainSliceMicros_;           // +0x114
+    cSC4ResponseCurve mainMinimumCells_;          // +0x124
+    cSC4ResponseCurve costOccupiedCell_;          // +0x134
+    cSC4ResponseCurve costEmptyCell_;             // +0x144
+    cSC4ResponseCurve workPerRefill_;             // +0x154
+    std::vector<std::uint32_t> radiusPerZoom_;    // +0x164 (5)
+    std::vector<float> memoryFractionPerZoom_;    // +0x170 (5)
+    std::uint32_t maxPendingCells_ = 1000;        // +0x17c
+    float pauseUntilProgress_ = 0.7f;             // +0x180
+    int hardwareLevel_ = 0;                       // +0x184
+    std::uint64_t nextSliceAt_ = 0;               // the port's stand-in for the thread's sleep
+};
+
+}  // namespace sc4

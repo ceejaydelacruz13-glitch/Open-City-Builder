@@ -1,3 +1,11 @@
+#include "platform/SimClock.h"
+#include "platform/SimProfile.h"
+#include "app/NativeAnimationTicks.h"
+#include "app/NativeCity.h"
+#include "rz/cRZVersion.h"
+#include "sc4/Exemplar.h"
+#include "sc4/Simulator.h"
+#include "sc4/ModelBackgroundLoader.h"
 #include "app/NativeCitySystems.h"
 #include "app/NativeViewFilterSet.h"
 #include "sc4/View3DWin.h"
@@ -56,6 +64,7 @@
 
 namespace native {
 bool NativeAddRetainingWallModels(sc4::cISC4Occupant* occupant, bool create, bool addToRenderer);   // app/NativeLotWalls.cpp
+bool NativeCurrentInputControlIsPlayerDrive();   // app/NativePlayerDrive.cpp
 }  // namespace native
 
 namespace native {
@@ -95,15 +104,25 @@ const TextureBinding* TextureRecord(std::uint32_t group, std::uint32_t instance)
     slot->instance = instance;
     std::vector<std::uint8_t> bytes;
     if (!g_driver) return slot.get();
-    if (!LoadResourceBytes(kFshType, kModelTextureGroup, instance, bytes) && !LoadResourceBytes(kFshType, group, instance, bytes)) {
+    platform::SimProfileScope whole("model texture: whole");
+    bool found;
+    {
+        platform::SimProfileScope lap("model texture: bytes");
+        found = LoadResourceBytes(kFshType, kModelTextureGroup, instance, bytes) || LoadResourceBytes(kFshType, group, instance, bytes);
+    }
+    if (!found) {
         if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "s3d: texture %08x (model group %08x) not found\n", instance, group);
         return slot.get();
     }
     s3d::FshFile file;
     std::vector<std::uint8_t> rgba;
     int w = 0, h = 0;
-    if (!file.Open(bytes.data(), bytes.size()) || file.FrameCount() == 0 || !file.DecodeRgba8(0, rgba, w, h)) return slot.get();
-    for (std::size_t p = 0; p + 3 < rgba.size(); p += 4) std::swap(rgba[p], rgba[p + 2]);   // RGBA -> BGRA
+    {
+        platform::SimProfileScope lap("model texture: decode");
+        if (!file.Open(bytes.data(), bytes.size()) || file.FrameCount() == 0 || !file.DecodeRgba8(0, rgba, w, h)) return slot.get();
+        for (std::size_t p = 0; p + 3 < rgba.size(); p += 4) std::swap(rgba[p], rgba[p + 2]);   // RGBA -> BGRA
+    }
+    platform::SimProfileScope lap("model texture: upload");
     const std::uint32_t id = g_driver->CreateTexture(4, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 1, 1);
     g_driver->LoadTextureLevel(id, 0, 0, 0, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 3, 1, static_cast<std::uint32_t>(w), rgba.data());
     static const char* only = std::getenv("SC4_GDONLYTEX");   // debug: draw only the meshes of this FSH instance
@@ -478,6 +497,7 @@ public:
         auto* model = static_cast<ResModel*>(static_cast<s3d::cIS3DResModel*>(raw));
         const std::uint32_t size = record.GetSize() - record.GetPosition();
         std::vector<std::uint8_t> bytes(size);
+        platform::SimProfileScope lap("model resource: read + parse (textures inside)");
         const bool ok = size && record.GetFieldVoid(bytes.data(), size) && model->Load(bytes.data(), bytes.size());
         if (!ok && std::getenv("SC4_DEBUG")) std::fprintf(stderr, "s3d: model %08x/%08x failed to load (%u bytes)\n", resource.GetGroup(), resource.GetInstance(), size);
         model->Release();
@@ -489,6 +509,8 @@ public:
 
 // ---- hosts ------------------------------------------------------------------------------------------------------
 sc4::cSC43DRender* g_render = nullptr;
+
+
 // The current city: SL::spCity, as the original asks (a pointer kept from an earlier city outlives it).
 sc4::cSC4City* CurrentCity() { return dynamic_cast<sc4::cSC4City*>(SL::spCity); }
 
@@ -569,6 +591,53 @@ sc4::cSTETerrain* Terrain() {
     auto* terrain = static_cast<sc4::cSTETerrain*>(static_cast<cIGZSerializable*>(serializable));
     static_cast<cIGZSerializable*>(serializable)->Release();
     return terrain;
+}
+
+// ---- the background model loader's host (sc4/ModelBackgroundLoader.h) ---------------------------------------------
+class LoaderHost final : public sc4::IModelBackgroundLoaderHost {
+public:
+    // Windows 0x0048e900: SL::spVehicleManager vslot 0x34 (the player is driving) -> 3, else the render property 0x15
+    // kBuildingLoaderSpeed (0..2, set by the Graphics Rules and the Graphic Options).
+    int HardwareLevel() override {
+        if (native::NativeCurrentInputControlIsPlayerDrive()) return 3;
+        const int level = native::RenderInt(21);
+        return level < 0 ? 0 : (level > 3 ? 3 : level);
+    }
+    sc4::cISCPropertyHolder* TunablesExemplar(int level) override {
+        void* raw = nullptr;
+        const cGZPersistResourceKey key{0x6534284a, 0x7a4a8458, 0x0b579c20u + static_cast<std::uint32_t>(level)};
+        if (!SL::spRM || !SL::spRM->GetResource(key, 0xa52160f5, &raw, 0, nullptr) || !raw) return nullptr;
+        return static_cast<sc4::cISCResExemplar*>(raw)->AsISCPropertyHolder();
+    }
+    bool PhysicalMemoryMegabytes(std::uint32_t& total, std::uint32_t& available) override {
+        cRZVersion version;
+        return version.GetSystemMemory(total, available);
+    }
+    std::uint32_t ViewWidth() override {
+        std::uint32_t width = 0x400, height = 0x300;
+        if (g_render) g_render->GetViewportSize(width, height);
+        return width;
+    }
+    bool HasViewUtilities() override { return g_render && g_render->GetViewUtilities(); }
+    void CitySize(int& x, int& z) override {
+        sc4::cSTETerrain* terrain = Terrain();
+        x = terrain ? static_cast<int>(terrain->CellCountX()) : 64;
+        z = terrain ? static_cast<int>(terrain->CellCountZ()) : 64;
+    }
+    void SimulatorHiddenPause() override {
+        if (sc4::cSC4Simulator* simulator = native::CitySimulatorObject()) simulator->HiddenPause();
+    }
+    void SimulatorHiddenResume() override {
+        if (sc4::cSC4Simulator* simulator = native::CitySimulatorObject()) simulator->HiddenResume();
+    }
+    // The model resources are read when the main thread makes the occupant's models.
+    void PreloadOccupantModels(sc4::cISC4Occupant*, int, int) override {}
+    void ReleasePreloadedModels() override {}
+    std::uint64_t NowMicroseconds() override { return platform::ClockMicroseconds(); }
+};
+LoaderHost& BackgroundLoaderHost() {
+    static LoaderHost host;
+    return host;
 }
 
 // cISC4LightingManager for network pieces: the terrain's shade under a corner (TerrainShade below), a fixed sun for
@@ -747,7 +816,7 @@ public:
     }
     cIGZUnknown* Renderer() override { return static_cast<cIGZUnknown*>(static_cast<cISC43DRender*>(g_render)); }
     cIGZMessageServer2* MessageServer() override { return SL::spMS2; }
-    cIGZMessageServer2* AnimationTickManager() override { return nullptr; }
+    cIGZMessageServer2* AnimationTickManager() override { return native::AnimationTickServerView(); }
     sc4::cISC4OccupantManager* OccupantManager() override {
         cIGZUnknown* object = CurrentCity() ? CurrentCity()->GetComponent(sc4::CityComponent::OccupantManager) : nullptr;
         void* raw = nullptr;
@@ -894,13 +963,20 @@ public:
         return true;
     }
     void PositionToCityCell(float x, float z, int& cx, int& cz) override { cx = static_cast<int>(x / 16.0f); cz = static_cast<int>(z / 16.0f); }
-    // No background loader thread natively: the model maker loads a new zoom / rotation's models at once.
+    // The simulator ini has no "backgroundLoad" line in retail, so the loader is on. SC4_BACKGROUNDLOAD=off answers "off"
+    // for it (the model maker then loads a new zoom / rotation's models for the whole city at once, as the port did before
+    // it had the loader).
     bool ReadConfigOption(const char* key, std::string& value) override {
         if (std::string(key) != "backgroundLoad") return false;
+        const char* setting = std::getenv("SC4_BACKGROUNDLOAD");
+        if (!setting || std::string(setting) != "off") return false;
         value = "off";
         return true;
     }
-    sc4::IModelBackgroundLoader* CreateBackgroundLoader() override { return nullptr; }
+    sc4::IModelBackgroundLoader* CreateBackgroundLoader() override {
+        sc4::SetModelBackgroundLoaderHost(&BackgroundLoaderHost());
+        return new sc4::cSC4ModelBackgroundLoader();
+    }
     sc4::IModelAnimationCoordinator* CreateAnimationCoordinator() override { return NativeCreateAnimationCoordinator(); }
     s3d::cIS3DModelInstanceAnimated* CreateAnimatedModel(const cGZPersistResourceKey& key) override { return NativeCreateAnimatedModel(key); }
     sc4::cISC4OccupantFilter* CreateZoomRotationModelChangeOccupantFilter() override { return nullptr; }
@@ -997,6 +1073,32 @@ sc4::cSC4ModelMaker* g_maker = nullptr;
 }  // namespace
 
 sc4::cSC4ModelMaker* CityModelMaker() { return g_maker; }
+
+// The background model loader for the kits: its state in one line, and whether the view's models are in (no loader, no
+// load, or the load has reached the edge of the view).
+static sc4::cSC4ModelBackgroundLoader* CityModelLoader() {
+    return g_maker ? dynamic_cast<sc4::cSC4ModelBackgroundLoader*>(g_maker->BackgroundLoader()) : nullptr;
+}
+bool NativeModelLoaderViewCovered() {
+    sc4::cSC4ModelBackgroundLoader* loader = CityModelLoader();
+    return !loader || loader->Idle() || (loader->Progress() >= 1.0f && loader->PendingCellCount() == 0);
+}
+bool NativeModelLoaderIdle() {
+    sc4::cSC4ModelBackgroundLoader* loader = CityModelLoader();
+    return !loader || loader->Idle();
+}
+void NativeModelLoaderReport() {
+    sc4::cSC4ModelBackgroundLoader* loader = CityModelLoader();
+    if (!loader) {
+        std::printf("modelloader: none (the model maker loads a whole zoom or rotation at once)\n");
+        return;
+    }
+    std::printf("modelloader: level %d, tasks %zu, waiting cells %zu, progress %.2f, simulator paused %d, idle %d; max waiting %u, pause until %.2f, radius",
+                loader->HardwareLevel(), loader->Tasks().size(), loader->PendingCellCount(), static_cast<double>(loader->Progress()),
+                loader->SimulatorPaused() ? 1 : 0, loader->Idle() ? 1 : 0, loader->MaxPendingCells(), static_cast<double>(loader->PauseUntilProgress()));
+    for (std::uint32_t radius : loader->RadiusPerZoom()) std::printf(" %u", radius);
+    std::printf("\n");
+}
 
 void InstallLotBaseTextureHost() { sc4::SetLotBaseTextureHost(&g_lotBaseTextureHost); }
 

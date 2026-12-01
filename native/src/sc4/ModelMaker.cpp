@@ -7,6 +7,7 @@
 #include "sc4/FoundationModel.h"
 
 #include <map>
+#include "platform/SimProfile.h"
 #include "platform/PerfLog.h"
 #include "platform/Unwired.h"
 
@@ -867,8 +868,11 @@ void cSC4ModelMaker::DoZoomAndRotationChange(int oldZoom, int oldRotation, int z
     if (!backgroundLoading_) {
         if (zoomRotationFilter_ && g_host) g_host->SetZoomRotationFilter(zoomRotationFilter_, zoom, rotation);
         OccupantList list;
-        occupantManager_->GetOccupantsByOccupantManagerCells(list, nullptr, nullptr, zoomRotationFilter_,
-                                                            0xffffffff);
+        {
+            platform::SimProfileScope lap("model maker: occupant list for a zoom or rotation change");
+            occupantManager_->GetOccupantsByOccupantManagerCells(list, nullptr, nullptr, zoomRotationFilter_,
+                                                                0xffffffff);
+        }
         if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "ModelMaker: zoom/rotation %d,%d -> %d,%d: %zu occupants\n", oldZoom, oldRotation, zoom, rotation, list.size());
         if (!list.empty()) {
             inViewIteration_ = true;
@@ -1784,6 +1788,7 @@ bool cSC4ModelMaker::CreateOccupantShadow(cISC4Occupant* occupant, int zoom, int
 
 void cSC4ModelMaker::LoadOccupantModelsForZoomAndRotation(cISC4Occupant* occupant, int zoom, int rotation) {
     if (!occupant || !g_utility) return;
+    platform::SimProfileScope profile("model maker: occupant models for zoom and rotation");
     const std::uint32_t zoomBit = 1u << (zoom & 0x1f);
     const std::uint32_t rotationBit = 1u << (rotation & 0x1f);
     cISC43DPlaceableObject* placeable = Placeable(occupant);
@@ -2005,6 +2010,9 @@ void cSC4ModelMaker::DoPostCityInit() {
         };
         for (std::uint32_t type : kLongList) server->AddNotification(this, type);
     }
+    // Windows 0x00494da0: the model maker is a tickable object of the animation tick manager at priority 0xc0 (every
+    // tick); its tick message 0x86ad10ee runs the background loader's main-thread side.
+    if (cIGZMessageServer2* tick = g_host->AnimationTickManager()) tick->AddNotification(this, 0xc0);
     cityInitialized_ = true;
 }
 

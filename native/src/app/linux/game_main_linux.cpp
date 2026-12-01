@@ -668,6 +668,16 @@ struct FrameLaps {
 } gLaps;
 
 double ScriptNowMs() { return platform::FixedStep() ? platform::ClockPeekMs() : NowMs(); }
+void Frame();
+// A scenario's camera change (zoom, rotation, look): frames until the background model loader has the view's models in, so
+// the scenario's next step sees the city the player would see a moment later (SC4_NOMODELWAIT: no wait, the load is watched).
+void WaitForViewModels() {
+    static const bool off = std::getenv("SC4_NOMODELWAIT") != nullptr;
+    if (off) return;
+    int frames = 0;
+    for (; frames < 2000 && !native::NativeModelLoaderViewCovered(); ++frames) { Frame(); Nap(); }
+    if (frames) std::printf("models: the view was covered after %d frames\n", frames);
+}
 
 void Frame() {
     platform::FixedStepFrame();
@@ -1870,6 +1880,7 @@ int RunScenario(const std::string& path) {
                 camera->SetViewTargetPosition(target);
                 native::AnnounceCameraScroll(false);
                 std::printf("look %.0f,%.0f\n", x, z);
+                WaitForViewModels();
             }
         } else if (command == "rotate") {   // rotate N: the camera to rotation N (0..3), zoom kept, as the rotate buttons do
             int rotation = 0;
@@ -1878,6 +1889,7 @@ int RunScenario(const std::string& path) {
             if (sc4::cSC4CameraControl* camera = render ? render->GetCameraControl() : nullptr) {
                 const bool ok = camera->SetZoomAndRotation(camera->Zoom(), rotation & 3);
                 std::printf("rotate %d: %s\n", rotation & 3, ok ? "set" : "refused");
+                WaitForViewModels();
             }
         } else if (command == "zoom") {   // zoom N: the camera to zoom level N (0..4), rotation kept, as the zoom buttons do
             int zoom = 0;
@@ -1886,6 +1898,7 @@ int RunScenario(const std::string& path) {
             if (sc4::cSC4CameraControl* camera = render ? render->GetCameraControl() : nullptr) {
                 const bool ok = camera->SetZoomAndRotation(zoom, camera->Rotation());
                 std::printf("zoom %d: %s (now %d)\n", zoom, ok ? "ok" : "refused", camera->Zoom());
+                WaitForViewModels();
             }
         } else if (command == "tap") {   // a single click (toolbar buttons toggle: a double click turns them on and off again)
             int x = 0, y = 0; words >> x >> y;
@@ -1912,6 +1925,15 @@ int RunScenario(const std::string& path) {
             const double ms = NowMs() - began;
             std::printf("simdays: %u days in %d frames, %.0f ms (%.2f days per second)\n", passed, frames, ms, ms > 0 ? 1000.0 * passed / ms : 0.0);
             if (passed < static_cast<std::uint32_t>(days)) { std::printf("scenario %d: simdays gave up after %d frames\n", number, frames); return 5; }
+        } else if (command == "modelloader") {   // modelloader [wait [FRAMES]]: the background model loader's state; wait: frames until nothing is left to load
+            std::string what; int limit = 6000; words >> what >> limit;
+            if (what == "wait") {
+                int frames = 0;
+                const double began = NowMs();
+                for (; frames < limit && !native::NativeModelLoaderIdle(); ++frames) { Frame(); Nap(); }
+                std::printf("modelloader: idle after %d frames, %.0f ms\n", frames, NowMs() - began);
+            }
+            native::NativeModelLoaderReport();
         } else if (command == "simprofile") {   // simprofile [reset]: the simulator's per-agent times since the last reset (SC4_SIMPROFILE=1)
             std::string what; words >> what;
             if (what == "reset") platform::SimProfileReset(native::NativeSimDayNumber());
