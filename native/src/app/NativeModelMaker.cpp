@@ -640,8 +640,9 @@ LoaderHost& BackgroundLoaderHost() {
     return host;
 }
 
-// cISC4LightingManager for network pieces: the terrain's shade under a corner (TerrainShade below), a fixed sun for
-// the add-on parts.
+// cISC4LightingManager for network pieces (Windows cSC4NetworkOccupant::UpdateLighting 0x0061bb60): the lighting
+// manager's GetTerrainLighting (slot 0x30) per corner and GetColor(position, normal) (slot 0x4c) per add-on triangle.
+// Before the city's lighting manager exists: the terrain's shade under a corner (TerrainShade below) and a fixed sun.
 std::uint8_t TerrainShade(int x, int z);
 // An underground piece's model: in the original the piece is its own model instance; here the model forwards to it
 // (bounds, position, sort value and its two-pass Draw: trench and walls, then the piece).
@@ -667,9 +668,17 @@ private:
 class NetworkLighting final : public sc4::INetworkOccupantLighting {
 public:
     void TerrainLighting(const float p[3], std::uint8_t& r, std::uint8_t& g, std::uint8_t& b) override {
+        if (sc4::cSC4LightingManager* lighting = LightingManager()) {
+            lighting->GetTerrainLighting(cS3DVector3{p[0], p[1], p[2]}, r, g, b);
+            return;
+        }
         r = g = b = TerrainShade(static_cast<int>(p[0] / 16.0f + 0.5f), static_cast<int>(p[2] / 16.0f + 0.5f));
     }
-    void SurfaceLighting(const float*, const float n[3], std::uint8_t& r, std::uint8_t& g, std::uint8_t& b) override {
+    void SurfaceLighting(const float* triangle, const float n[3], std::uint8_t& r, std::uint8_t& g, std::uint8_t& b) override {
+        if (sc4::cSC4LightingManager* lighting = LightingManager()) {
+            lighting->GetColor(cS3DVector3{triangle[0], triangle[1], triangle[2]}, cS3DVector3{n[0], n[1], n[2]}, r, g, b);
+            return;
+        }
         float dot = n[0] * -0.45f + n[1] * 0.78f + n[2] * 0.43f;
         if (dot < 0.35f) dot = 0.35f;
         if (dot > 1.0f) dot = 1.0f;
