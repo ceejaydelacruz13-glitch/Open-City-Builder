@@ -113,6 +113,20 @@ CityCheatTarget g_cityCheats;
 
 struct CityHost final : sc4::ICityHost {
     std::uint32_t CreateCitySerialNumber() override { return sc4::SC4CreateCitySerialNumber(); }
+    // The cheat code manager's block of the city file (cSC4City::Write / Read: GetCheatCodeSaveData, its size first, and
+    // SetCheatCodeSaveData 0x009214db).
+    void SaveCheatCodeState(std::vector<char>& out) override {
+        out.clear();
+        cGZCheatCodeManager* cheats = native::GameCheatCodeManager();
+        std::uint32_t size = 0;
+        if (!cheats || !cheats->GetCheatCodeSaveData(nullptr, size) || size == 0) return;
+        out.resize(size);
+        cheats->GetCheatCodeSaveData(out.data(), size);
+    }
+    void LoadCheatCodeState(const void* data, std::uint32_t size) override {
+        if (cGZCheatCodeManager* cheats = native::GameCheatCodeManager())
+            cheats->SetCheatCodeSaveData(static_cast<const char*>(data), size);
+    }
     // RZ::LM() GetCurrentLanguage / GetCurrentCountry: the language and country a new city records as its original ones
     void GetCurrentLanguageAndCountry(int& language, int& country) override {
         cIGZLanguageManager* lm = RZ::LM();
