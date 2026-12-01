@@ -19,6 +19,7 @@
 #include "gz/cIGZMessage2.h"
 #include "gz/cIGZSerializable.h"
 #include "rz/cRZRandom.h"
+#include "sc4/LimitTimer.h"
 #include "sc4/SCPropertyHelp.h"
 #include "sc4/SimStreamOps.h"
 #include "sc4/cSC4ResponseCurve.h"

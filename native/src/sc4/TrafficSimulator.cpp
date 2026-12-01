@@ -244,9 +244,9 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
     damage(railPotholeTotal_, railPotholeCount_, railFundingAccum_, healthyRail_, damagedRail_);
     // the cycle position
     stream.SetUint8(std::uint8_t(cycleState_));
-    stream.SetSint8(0);                                      // the scanning iterator as Init makes it
-    stream.SetSint32(0);
-    stream.SetSint32(0);
+    stream.SetSint8(scan_.state);                            // the scanning iterator (state 0, cell (0, 0) as Init makes it)
+    stream.SetSint32(scan_.x);
+    stream.SetSint32(scan_.z);
     stream.SetUint32(1);
     stream.SetSint32(0);
     stream.SetSint32(0);
@@ -305,7 +305,8 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
     stream.SetSint32(std::int32_t(toSearch_));
     for (std::uint32_t counter : passCounters_) stream.SetUint32(counter);
     // the two statistics sets: the published one, then the working one
-    const auto stats = [&](const std::array<TrafficStatsRow, 14>& rows, std::uint16_t potholes, std::uint8_t tail) {
+    const auto stats = [&](const std::array<TrafficStatsRow, 14>& rows, const std::array<TransitSwitchStatsRow, 12>& switches,
+                           std::uint16_t potholes, std::uint8_t tail) {
         for (const TrafficStatsRow& row : rows) {             // 13 network types, then the bridge row
             stream.SetFloat32(row.average);
             stream.SetUint32(row.congested);
@@ -316,12 +317,12 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
         for (const TrafficStatsRow& row : rows) stream.SetUint16(row.records);
         stream.SetUint16(potholes);
         stream.SetSint32(12);                                // the per-switch-type rows
-        for (int i = 0; i < 12; ++i) {
-            stream.SetUint16(0);
-            stream.SetFloat32(0.0f);
-            stream.SetSint32(0);
-            stream.SetSint32(0);
-            stream.SetFloat32(0.0f);
+        for (const TransitSwitchStatsRow& row : switches) {
+            stream.SetUint16(row.count);
+            stream.SetFloat32(row.average);
+            stream.SetSint32(row.x);
+            stream.SetSint32(row.z);
+            stream.SetFloat32(row.lowest);
         }
         stream.SetFloat32(0.0f);
         stream.SetFloat32(0.0f);
@@ -329,8 +330,8 @@ bool cSC4TrafficSimulator::WriteFreshCityRecord(cIGZOStream& stream) const {
         stream.SetFloat32(0.0f);
         stream.SetUint8(tail);
     };
-    stats(statsPublished_, std::uint16_t(statRoadPotholes_), freightByte_);
-    stats(statsWork_, 0, 0);
+    stats(statsPublished_, switchStatsPublished_, std::uint16_t(statRoadPotholes_), freightByte_);
+    stats(statsWork_, switchStatsWork_, 0, 0);
     WriteTunnelTable(stream, kTravelTypes);
     stream.SetFloat32(avgCarCommute_);
     stream.SetFloat32(carLenSum_);
@@ -461,9 +462,8 @@ bool cSC4TrafficSimulator::Read(cIGZIStream& stream) {
     t.GetUint8(stream, u8);                                       // the cycle state
     L.state = u8;
     {
-        std::int8_t state = 0;                                    // ScanningIterator
-        t.GetSint8(stream, state);
-        t.GetSint32(stream, s32); t.GetSint32(stream, s32); t.GetUint32(stream, u32);
+        t.GetSint8(stream, L.scanState);                          // ScanningIterator: state, cell, step, rectangle
+        t.GetSint32(stream, L.scanX); t.GetSint32(stream, L.scanZ); t.GetUint32(stream, u32);
         for (int i = 0; i < 4; ++i) t.GetSint32(stream, s32);
     }
     t.GetBool(stream, flag);
@@ -761,6 +761,7 @@ void cSC4TrafficSimulator::GetTravelStrategyPercentages(unsigned wealth, std::ve
 void cSC4TrafficSimulator::InitGrid(int cellsX, int cellsZ) {
     lastX_ = cellsX - 1;
     lastZ_ = cellsZ - 1;
+    ResetScan();   // the scanning iterator as Init makes it: state 0, cell (0, 0), step 1, the city rectangle
     grid_.assign(std::size_t(cellsX), std::vector<std::vector<NetworkInfo>>(std::size_t(cellsZ)));
     // Init (0x100077ac8) sizes the neighbour tables from the city: west/east by depth, north/south by width,
     // the flag table (width + 2) x (depth + 2) and the fixed 0x10000-cell connection table.
@@ -1211,12 +1212,25 @@ void cSC4TrafficSimulator::FloodSubnetwork(int startX, int startZ, int startEntr
 }
 
 // §4.12: each lot once (at its anchor cell); the ring just outside it without its corners, walked row by row.
+// The pass run whole (the city's post-init): the working table emptied, the walk from the first cell.
 void cSC4TrafficSimulator::UpdateSubnetworkInfo() {
+    workingSubnetworks_.assign(nextSubnetworkId_, SubnetworkInfo{});
+    ResetScan();
+    UpdateSubnetworkInfo(cSC4LimitTimer::Unlimited());
+}
+
+// State 13 (Windows 0x00716180 with the scanning iterator, called from 0x0071dc50, which publishes at the end): one cell
+// per turn, in slices of the daily step's time; entering the state emptied the working table and reset the walk.
+bool cSC4TrafficSimulator::UpdateSubnetworkInfo(const cSC4LimitTimer& timer) {
+    static LimitCheckSite site;
+    cSC4LimitCheck check(timer, site);
     std::vector<SubnetworkInfo>& work = workingSubnetworks_;
-    work.assign(nextSubnetworkId_, SubnetworkInfo{});
     std::vector<std::map<std::uint32_t, std::uint16_t>> populations;
-    for (int z = 0; z < cellsZ_; ++z)
-        for (int x = 0; x < cellsX_; ++x) {
+    {
+        int x = 0, z = 0;
+        for (;;) {
+            if (check.Expired()) return false;
+            if (!NextScanCell(x, z)) break;
             ITrafficLot* lot = host_->LotAt(x, z, 1);
             if (!lot) continue;
             cISCPropertyHolder* holder = lot->Properties();
@@ -1254,6 +1268,7 @@ void cSC4TrafficSimulator::UpdateSubnetworkInfo() {
                 for (int k = 0; k < 4; ++k) work[id].destinations[std::size_t(k)] += GetMaxTripCapacity(holder, std::uint32_t(k));
             }
         }
+    }
     // the neighbour connections: each labelled entry side of the in-city cell gets the pool's capacities (not deduplicated, quirk)
     std::vector<void*> connections;
     host_->NeighborGetAllConnections(connections);
@@ -1279,6 +1294,7 @@ void cSC4TrafficSimulator::UpdateSubnetworkInfo() {
         for (std::size_t i = 1; i < subnetworks_.size(); ++i) withJobs += subnetworks_[i].destinations[0] + subnetworks_[i].destinations[1] > 0;
         std::fprintf(stderr, "traffic: %zu subnetworks, %u with jobs\n", subnetworks_.size() > 0 ? subnetworks_.size() - 1 : 0, withJobs);
     }
+    return true;
 }
 
 void cSC4TrafficSimulator::GetSubnetworksForLot(const cISCPropertyHolder* lot, std::vector<std::uint32_t>& out) const {
@@ -1594,8 +1610,19 @@ void cSC4TrafficSimulator::ApplyTrafficToDestination(std::uint32_t count, int x,
 // Quirks kept: the byte keeps bit 3 (only 0xf8 is masked off) and the lane counters go up even when the bit
 // was already set. The lot-manager lookups pass 1 first and fall back to 0, the second one does not count.
 void cSC4TrafficSimulator::WorkOnRefreshCommuteMap() {
-    for (int z = 0; z <= lastZ_; ++z) {
-        for (int x = 0; x <= lastX_; ++x) {
+    ResetScan();
+    WorkOnRefreshCommuteMap(cSC4LimitTimer::Unlimited());
+}
+
+// State 10 (Windows 0x0070f6e0): one cell per turn of the scanning iterator, in slices of the daily step's time.
+bool cSC4TrafficSimulator::WorkOnRefreshCommuteMap(const cSC4LimitTimer& timer) {
+    static LimitCheckSite site;
+    cSC4LimitCheck check(timer, site);
+    {
+        int x = 0, z = 0;
+        for (;;) {
+            if (check.Expired()) return false;
+            if (!NextScanCell(x, z)) break;
             std::uint8_t& flags = cellTripFlags_[std::size_t(x) + 1][std::size_t(z) + 1];
             flags = std::uint8_t(flags & 0xf8);
             ITrafficLot* lot = host_->LotAt(x, z, 1);
@@ -1611,13 +1638,25 @@ void cSC4TrafficSimulator::WorkOnRefreshCommuteMap() {
             }
         }
     }
+    return true;
 }
 
-// 0x100083508: move every active lot's used trip capacities into the "arrived" counters and total the lots'
-// maximum capacities per lane group (4 lane groups: indices 4..7 -> 8..11 of the lot's capacity array).
 void cSC4TrafficSimulator::WorkOnClearTripDestinations() {
-    for (int z = 0; z <= lastZ_; ++z) {
-        for (int x = 0; x <= lastX_; ++x) {
+    ResetScan();
+    WorkOnClearTripDestinations(cSC4LimitTimer::Unlimited());
+}
+
+// State 5 (Windows 0x0070e4f0), one cell per turn of the scanning iterator, in slices of the daily step's time: every
+// active lot's used trip capacities move into the "arrived" counters (4 lane groups: indices 4..7 -> 8..11 of the lot's
+// capacity array), and the lots' maximum capacities of the three commuter groups are totalled (0x0070e6b2).
+bool cSC4TrafficSimulator::WorkOnClearTripDestinations(const cSC4LimitTimer& timer) {
+    static LimitCheckSite site;
+    cSC4LimitCheck check(timer, site);
+    {
+        int x = 0, z = 0;
+        for (;;) {
+            if (check.Expired()) return false;
+            if (!NextScanCell(x, z)) break;
             ITrafficLot* lot = host_->LotAt(x, z, 1);
             if (!lot) continue;
             cISCPropertyHolder* properties = lot->Properties();
@@ -1626,10 +1665,11 @@ void cSC4TrafficSimulator::WorkOnClearTripDestinations() {
                 SetTripCapacity(properties, lane + 8u, GetTripCapacity(properties, lane + 4u));
                 SetTripCapacity(properties, lane + 4u, 0);
             }
-            for (std::uint32_t lane = 0; lane < 4; ++lane)
+            for (std::uint32_t lane = 0; lane < 3; ++lane)
                 tripCapacityTotals_[std::size_t(lane)] += int(GetMaxTripCapacitySlot(properties, lane));
         }
     }
+    return true;
 }
 
 // 0x100086086: roll each neighbour connection's traffic volumes over (0xaa9ea81a + k -> 0xaa9ea81d + k) and

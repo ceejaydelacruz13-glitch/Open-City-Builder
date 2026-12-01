@@ -1,4 +1,5 @@
 #include "sc4/LotDeveloper.h"
+#include "sc4/LimitTimer.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -461,7 +462,12 @@ bool cSC4LotDeveloper::DoDailySimulation() {
     if (nextLot_) { nextLot_->Release(); nextLot_ = nullptr; }
     if (lots->empty()) { dailyState_ = 3; return true; }
     const std::uint32_t perDay = std::uint32_t(lots->size()) / 28 + 1;
+    // Windows 0x006cd80c: the day's share of the lots within 5 ms; what is left waits for the next call of the same day.
+    static LimitCheckSite site;
+    const cSC4LimitTimer timer(5);
+    cSC4LimitCheck check(timer, site);
     while (visited_ < perDay) {
+        if (check.Expired()) break;
         if (position == lots->end()) { dailyState_ = 3; break; }
         cSC4Lot* lot = *position++;
         if (lot) UpdateLot(lot);

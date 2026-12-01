@@ -31,9 +31,11 @@
 #include "rz/cRZRandom.h"
 #include "rz/cRZTimer.h"
 #include "sc4/CommonIIDs.h"
+#include "sc4/LimitTimer.h"
 #include "sc4/MiscTypes.h"
 #include "sc4/RecordTape.h"
 #include "sc4/SCPropertyHelp.h"
+#include "sc4/SimStreamOps.h"
 #include "sc4/cSC4ResponseCurve.h"
 
 namespace sc4 {
@@ -514,8 +516,12 @@ public:
     bool CapacityStillAvailable(const cSC4TripData& trip);                       // 0x100087c06
     void ApplyTrafficToDestination(std::uint32_t count, int x, int z, std::uint8_t networkType,
                                    std::uint8_t tripType);                       // 0x1000895c6
-    void WorkOnClearTripDestinations();                                          // 0x100083508
-    void WorkOnRefreshCommuteMap();                                              // 0x1000836ba
+    // States 5 and 10 of the work cycle, in slices of the daily step's time (false: the time ran out, the next call goes
+    // on from the scanning iterator's cell), and each run whole from the first cell.
+    bool WorkOnClearTripDestinations(const cSC4LimitTimer& timer);               // 0x0070E4F0
+    bool WorkOnRefreshCommuteMap(const cSC4LimitTimer& timer);                   // 0x0070F6E0
+    void WorkOnClearTripDestinations();
+    void WorkOnRefreshCommuteMap();
     void WorkOnUpdateNeighborConnections();                                      // 0x100086086
     // 0x100087cc4: hand one trip to the two path finders (the source rect comes from the host seam).
     void SetupTrip(StandardTripParams& params, cSC4TripData& trip);
@@ -530,8 +536,9 @@ public:
     void DoPostCityInit();                                         // 0x00720430
     bool DoDailySimulation();                                      // 0x007215C0 (false: not done for today)
     void DoMonthlySimulation();                                    // 0x00718AC0
-    // 0x00720F00 with a budget of work units instead of the 4 ms deadline (§3.4 [choice]); true when a phase finished.
-    bool WorkOnSimCycle();
+    // 0x00720F00: one call of the current state with the daily step's limit timer; true when the state finished. The
+    // trip states (16 - 19) count work units per call, the others stop when the timer runs out.
+    bool WorkOnSimCycle(const cSC4LimitTimer& timer);
     void DoConnectionsChanged(int x1, int z1, int x2, int z2);     // 0x0071A860
     void DoNetworkOccupantChanged(cSC4NetworkOccupant* occupant, bool inserted);   // DoMessage 0x99ef1142 / 0x99ef1143
     // 0x007140E0 (i386 0x0005dcd6): a tunnel portal's record, keyed by its cell: the other portal's cell, the travel types it
@@ -622,6 +629,10 @@ public:
     // One statistics row (§4.9): average volume/capacity, congested cells, the busiest cell and its ratio, records counted.
     struct TrafficStatsRow { float average = 0; std::uint32_t congested = 0; int maxX = 0, maxZ = 0; float max = 0; std::uint16_t records = 0; };
     const std::array<TrafficStatsRow, 14>& PublishedStats() const { return statsPublished_; }
+    // The statistics of the transit switches by kind (bit k of the switch's flags: 0 bus, 1 train, 2 subway, 3 elevated,
+    // 4 monorail, ...): the switch cells counted, their average share of capacity in use and the cell using the least.
+    struct TransitSwitchStatsRow { std::uint16_t count = 0; float average = 0; int x = 0, z = 0; float lowest = 1.01f; };
+    const std::array<TransitSwitchStatsRow, 12>& PublishedSwitchStats() const { return switchStatsPublished_; }
     float AverageCarCommute() const { return avgCarCommute_; }
     std::uint32_t PassTotal() const { return passTotal_; }
     const std::array<std::uint32_t, 3>& CommutersAttempted() const { return attempted_; }
@@ -635,9 +646,11 @@ public:
     void ClearSubnetworks();                                        // 0x100082bf4: next id back to 1, every cell id to 0
     // traffic-network.md §4.11 (UpdateSubnetworks 0x007183B0, work state 12): label the car network's (cell, entry side) states by
     // flood fill from the seeds; §4.12 (UpdateSubnetworkInfo 0x00716180, state 13): each lot's subnetworks (property 0x2a4f9c74),
-    // their populations and trip capacities, plus the neighbour connections, published at the end. Both run whole in one call.
+    // their populations and trip capacities, plus the neighbour connections, published at the end. UpdateSubnetworks runs
+    // whole; UpdateSubnetworkInfo walks the cells in slices of the daily step's time (false: not finished), or whole.
     void UpdateSubnetworks();
     void FloodSubnetwork(int x, int z, int entry);
+    bool UpdateSubnetworkInfo(const cSC4LimitTimer& timer);
     void UpdateSubnetworkInfo();
     // Output order is first-found; the original's hash-set order is unspecified.
     void GetSubnetworksForLot(const cISCPropertyHolder* lot, std::vector<std::uint32_t>& out) const;
@@ -796,6 +809,12 @@ private:
     bool continueSearch_ = false;
     std::array<TrafficStatsRow, 14> statsWork_{}, statsPublished_{};
     std::array<float, 14> statsCompare_{};
+    std::array<std::uint32_t, 14> statsCount_{};            // the records behind each working row's sum (+0x6b4, +0x6e8)
+    std::array<TransitSwitchStatsRow, 12> switchStatsWork_{}, switchStatsPublished_{};   // +0x578 / +0x31c
+    // The cell walk the sliced states share (+0x818): entering states 2, 4, 5, 6, 10 and 13 puts it back at cell (0, 0).
+    ScanningIterator scan_;
+    void ResetScan();                                // 0x0060C860 (0, 0)
+    bool NextScanCell(int& x, int& z);               // the next cell, row by row; false at the end
     // Car accidents (i386 +0x140 / +0x14c / +0x158 / +0x16c): the intersections CreateMaps finds accident-prone this cycle, the
     // list the last finished cycle published, and the real-time clock (seconds) that spaces the monthly checks.
     std::vector<PotentialAccident> accidentProne_, accidentProneFinished_;
@@ -812,13 +831,13 @@ private:
     int PerformPathSearch(ITrafficLot& source, cSC4TripData& trip);   // 0x0071C6C0: 1 found, 0 not found
     void SetupTripFor(ITrafficLot& source, cSC4TripData& trip);       // 0x0070EC40
     void CompleteTripSourceCalculations(ITrafficLot& source);         // 0x0070F0A0
-    void FinishTripMap();                            // state 15
-    void CreateMaps();                               // state 2
-    void CreateFinalMap();                           // state 4
+    bool FinishTripMap(const cSC4LimitTimer& timer);   // state 15 (0x0070FEF0)
+    bool CreateMaps(const cSC4LimitTimer& timer);      // state 2 (0x0071A0C0)
+    bool CreateFinalMap(const cSC4LimitTimer& timer);  // state 4 (0x0070F460)
     void StartRecalc();                              // state 0
     void FinalCalculations();                        // state 8
     void DumpEdgeDensities();                        // state 7
-    void ReduceEdgeDensities();                      // state 6
+    bool ReduceEdgeDensities(const cSC4LimitTimer& timer);   // state 6 (0x007110B0)
     void ReduceTransitSwitches();                    // state 3
     void BumpCellCount(int type, bool inserted);
     void NetworkBookkeeping(cSC4NetworkOccupant* occupant, bool inserted, bool budgets);   // §3.6
@@ -830,6 +849,8 @@ private:
         bool valid = false;
         std::uint32_t state = 0;
         std::int16_t phaseX = 0, phaseZ = 0;
+        std::int8_t scanState = 0;                   // the scanning iterator of the sliced states
+        std::int32_t scanX = 0, scanZ = 0;
         std::uint32_t strategyBucketCounter = 0, strategyBucket = 0;
         std::uint32_t processed = 0, dayIndex = 0, total = 0, days = 0, passTotal = 0, toReRoute = 0, toSearch = 0;
         std::array<std::uint32_t, 10> passCounters{};

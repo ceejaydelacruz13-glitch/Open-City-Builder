@@ -50,12 +50,40 @@ struct BoundaryIterator {
     }
 };
 
-// Walks every cell of a rectangle in rows. Layout: +0 state, +4 / +8 position, +0xc count, +0x10 the rectangle.
+// Walks every cell of a rectangle in rows. Layout: +0 state (0 not started, 1 walking, 2 done), +4 / +8 position,
+// +0xc the step (named `remaining` here), +0x10 the rectangle.
 struct ScanningIterator {
     std::int8_t state = 0;
     std::int32_t x = 0, z = 0;
     std::uint32_t remaining = 0;
     cRZRect rect;
+
+    // Windows 0x0060c860: the walk starts again at a cell (done at once when the cell lies outside the rectangle).
+    void Set(std::int32_t cellX, std::int32_t cellZ) {
+        x = cellX;
+        z = cellZ;
+        state = cellX < rect.left || cellZ < rect.top || rect.right < cellX || rect.bottom < cellZ ? 2 : 0;
+    }
+    // Windows 0x0060c8d0: the next cell (a walk that has not started hands out its own cell first); false at the end.
+    bool Next(int& cellX, int& cellZ) {
+        if (state == 2) return false;
+        if (state == 0) {
+            state = 1;
+        } else {
+            x += static_cast<std::int32_t>(remaining);
+            if (rect.right < x) {
+                x = rect.left;
+                z += static_cast<std::int32_t>(remaining);
+                if (rect.bottom < z) {
+                    state = 2;
+                    return false;
+                }
+            }
+        }
+        cellX = x;
+        cellZ = z;
+        return true;
+    }
 };
 
 // One dispatched vehicle of the dispatch manager (cISC4DispatchManager::DispatchInfo).

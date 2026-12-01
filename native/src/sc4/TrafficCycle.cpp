@@ -1092,6 +1092,13 @@ void cSC4TrafficSimulator::ResumeLoadedCycle() {
     if (state == 12 || state == 13) state = 8;
     if (state == 1 || state == 14 || state > 19) state = 0;
     cycleState_ = state;
+    // the sliced states go on from the cell the file's scanning iterator stood at
+    ResetScan();
+    if (L.scanState >= 0 && L.scanState <= 2 && L.scanX >= 0 && L.scanX <= lastX_ && L.scanZ >= 0 && L.scanZ <= lastZ_) {
+        scan_.state = L.scanState;
+        scan_.x = L.scanX;
+        scan_.z = L.scanZ;
+    }
     if (state == 19) RestartFerryPass();   // traffic-network.md §4.9.3: re-route every pair after load, no counter rotation
     std::size_t held = 0;
     bool found = false;
@@ -1127,17 +1134,44 @@ void cSC4TrafficSimulator::EnterState(std::uint32_t state) {
         case 15: case 1: ResetSources(); break;
         case 19: EnterFerryState(); break;
         case 2:
+            ResetScan();
             for (auto& row : statsWork_) row = TrafficStatsRow{};
             statsCompare_.fill(-1.0f);
+            statsCount_.fill(0);
+            for (auto& row : switchStatsWork_) row = TransitSwitchStatsRow{};
             commercialWork_->SetTractValues(0);
             break;
-        case 4: commercialMap_->GetGridData() = commercialWork_->GetGridData(); break;
-        case 10: std::fill(connectionCounts_.begin(), connectionCounts_.end(), 0); break;
+        case 4:
+            ResetScan();
+            commercialMap_->GetGridData() = commercialWork_->GetGridData();
+            break;
+        case 10:
+            std::fill(connectionCounts_.begin(), connectionCounts_.end(), 0);
+            ResetScan();
+            break;
+        case 5: case 6: ResetScan(); break;
+        case 13:
+            workingSubnetworks_.assign(nextSubnetworkId_, SubnetworkInfo{});
+            ResetScan();
+            break;
         default: break;
     }
 }
 
-bool cSC4TrafficSimulator::WorkOnSimCycle() {
+// The scanning iterator the sliced states share (Windows +0x818; 0x0060c860 puts it at a cell): the city's cells row by
+// row. A walk that has not started hands out its own cell first.
+void cSC4TrafficSimulator::ResetScan() {
+    scan_.rect.left = 0;
+    scan_.rect.top = 0;
+    scan_.rect.right = lastX_;
+    scan_.rect.bottom = lastZ_;
+    scan_.remaining = 1;   // the step
+    scan_.Set(0, 0);
+}
+
+bool cSC4TrafficSimulator::NextScanCell(int& x, int& z) { return scan_.Next(x, z); }
+
+bool cSC4TrafficSimulator::WorkOnSimCycle(const cSC4LimitTimer& timer) {
     UpdateIntersectionData();
     int units = unitsPerSlice_;
     bool finished = true;
@@ -1148,23 +1182,23 @@ bool cSC4TrafficSimulator::WorkOnSimCycle() {
         case 16: finished = ConfirmTripsPhase(units); break;
         case 17: finished = SearchPhase(true, units); break;
         case 18: finished = SearchPhase(false, units); break;
-        case 15: FinishTripMap(); break;
-        case 2: CreateMaps(); break;
-        case 4: CreateFinalMap(); break;
+        case 15: finished = FinishTripMap(timer); break;
+        case 2: finished = CreateMaps(timer); break;
+        case 4: finished = CreateFinalMap(timer); break;
         case 5:
-            WorkOnClearTripDestinations();
-            if (Debug())
-                std::fprintf(stderr, "traffic: job capacity $%d $$%d $$$%d freight %d; commuters $%u $$%u $$$%u\n", tripCapacityTotals_[0],
-                             tripCapacityTotals_[1], tripCapacityTotals_[2], tripCapacityTotals_[3], attempted_[0], attempted_[1], attempted_[2]);
+            finished = WorkOnClearTripDestinations(timer);
+            if (finished && Debug())
+                std::fprintf(stderr, "traffic: job capacity $%d $$%d $$$%d; commuters $%u $$%u $$$%u\n", tripCapacityTotals_[0],
+                             tripCapacityTotals_[1], tripCapacityTotals_[2], attempted_[0], attempted_[1], attempted_[2]);
             break;
         case 11: WorkOnUpdateNeighborConnections(); break;
         case 3: ReduceTransitSwitches(); break;
         case 7: DumpEdgeDensities(); break;
-        case 6: ReduceEdgeDensities(); break;
-        case 10: WorkOnRefreshCommuteMap(); break;
+        case 6: finished = ReduceEdgeDensities(timer); break;
+        case 10: finished = WorkOnRefreshCommuteMap(timer); break;
         case 8: FinalCalculations(); break;
         case 12: UpdateSubnetworks(); break;
-        case 13: UpdateSubnetworkInfo(); break;
+        case 13: finished = UpdateSubnetworkInfo(timer); break;
         case 19: finished = WorkOnFerryRoutes(units); break;
         default: break;
     }
@@ -1177,8 +1211,7 @@ bool cSC4TrafficSimulator::WorkOnSimCycle() {
 
 // §3.3: one call per simulator delivery; false = not done for today (the simulator calls again within the day).
 bool cSC4TrafficSimulator::DoDailySimulation() {
-    using Clock = std::chrono::steady_clock;
-    const Clock::time_point deadline = platform::ClockNow() + std::chrono::milliseconds(4);
+    const cSC4LimitTimer timer(4);   // 0x0068bf50(4): the states take it and stop when it runs out
     const int day = host_->DayOfMonth();
     if (day != lastDayOfMonth_) {
         lastDayOfMonth_ = day;
@@ -1199,8 +1232,8 @@ bool cSC4TrafficSimulator::DoDailySimulation() {
     }
     bool result = false;
     for (;;) {
-        if (platform::ClockNow() >= deadline) break;
-        const bool finished = WorkOnSimCycle();
+        if (timer.Expired()) break;
+        const bool finished = WorkOnSimCycle(timer);
         if (finished) {
             const std::uint32_t s = cycleState_;
             if (s == 16) {
@@ -1568,9 +1601,13 @@ void cSC4TrafficSimulator::CompleteTripSourceCalculations(ITrafficLot& source) {
 // ---- states 15, 2, 4, 3, 7, 6, 8 ----------------------------------------------------------------------------------------------
 
 // §4.7: residential lots that are not traffic sources of their own (zones 8, 9 without road access) borrow a neighbour's value.
-void cSC4TrafficSimulator::FinishTripMap() {
-    for (auto& lotPtr : sources_) {
-        ITrafficLot& lot = *lotPtr;
+// State 15 (Windows 0x0070fef0): one source per turn, in slices of the daily step's time.
+bool cSC4TrafficSimulator::FinishTripMap(const cSC4LimitTimer& timer) {
+    static LimitCheckSite site;
+    cSC4LimitCheck check(timer, site);
+    while (sourceIndex_ < sources_.size()) {
+        if (check.Expired()) return false;
+        ITrafficLot& lot = *sources_[sourceIndex_++];
         lot.ClearTripFlag();
         const int zone = lot.ZoneType();
         if (!(zone == 8 || zone == 9) || lot.HasRoadAccess()) continue;
@@ -1602,17 +1639,19 @@ void cSC4TrafficSimulator::FinishTripMap() {
             for (int z = rect.z0; z <= rect.z1 && z < cellsZ_; ++z)
                 if (x >= 0 && z >= 0) tripLengthMap_->SetTractValue(x, z, value);
     }
+    return true;
 }
 
-// §4.9
-void cSC4TrafficSimulator::CreateMaps() {
-    // §4.9 step 4: each switch's published usage and how full it is
-    for (auto& [id, sw] : transitSwitches_) {
-        sw.usage = sw.traffic;
-        const float ratio = sw.traffic / sw.capacity;
-        sw.percent = ratio < 1.0f ? ratio : 1.0f;
-    }
-    if (Debug()) {
+// §4.9, state 2 (Windows 0x0071a0c0): one cell per turn of the scanning iterator, in slices of the daily step's time.
+// Entering the state put the walk at cell (0, 0) and cleared the working statistics; the end of the walk publishes them.
+// Per cell: every fourth cell in both directions writes its block of the commercial map; the first piece of each network
+// type 0 - 5, the types in order, gives the cell's peak volume and peak volume / capacity, the accident-prone
+// intersections and the statistics, and has its volume decayed; a transit switch on the cell publishes its usage, adds its
+// share of capacity in use to the cell's peak ratio and to the statistics of its kinds.
+bool cSC4TrafficSimulator::CreateMaps(const cSC4LimitTimer& timer) {
+    static LimitCheckSite site;
+    cSC4LimitCheck check(timer, site);
+    if (scan_.state == 0 && Debug()) {
         double sums[6] = {};
         for (int n = 0; n < 6; ++n)
             if (volume_[std::size_t(n)])
@@ -1627,72 +1666,99 @@ void cSC4TrafficSimulator::CreateMaps() {
         const std::uint16_t road = std::uint16_t(usage(x, z, 1, evening) + usage(x, z, 2, evening) + usage(x, z, 4, evening));
         return std::max({road, usage(x, z, 7, evening), usage(x, z, 8, evening)});
     };
-    const float commercialScale = tunables_.commercialTrafficScale;   // Windows 0x0071a0c0: +0xd0c, property 0x0caaaeb8
-    std::array<float, 14> sum{};
-    std::array<std::uint32_t, 14> count{}, congested{};
-    std::array<std::uint16_t, 14> records{};
-    for (int z = 0; z < cellsZ_; ++z)
-        for (int x = 0; x < cellsX_; ++x) {
-            float b = 0, d = 0;
-            if ((x & 3) == 0 && (z & 3) == 0) {
-                const int x0 = x, z0 = z;
-                std::uint16_t maxM = 0, maxE = 0;
-                for (int wz = std::max(0, z0 - 2); wz < std::min(cellsZ_, z0 + 6); ++wz) {
-                    const bool blockRow = z0 <= wz && wz < z0 + 4;
-                    const int fromX = blockRow ? std::max(0, x0 - 2) : x0, toX = blockRow ? x0 + 5 : x0 + 3;
-                    for (int wx = fromX; wx <= toX; ++wx) {
-                        maxM = std::max(maxM, cellValue(wx, wz, false));
-                        maxE = std::max(maxE, cellValue(wx, wz, true));
-                    }
+    const float commercialScale = tunables_.commercialTrafficScale;   // +0xd0c, property 0x0caaaeb8
+    int x = 0, z = 0;
+    for (;;) {
+        if (check.Expired()) return false;
+        if (!NextScanCell(x, z)) break;
+        float b = 0, d = 0;   // the cell's peak volume and peak volume / capacity
+        if ((x & 3) == 0 && (z & 3) == 0) {
+            const int x0 = x, z0 = z;
+            std::uint16_t maxM = 0, maxE = 0;
+            for (int wz = std::max(0, z0 - 2); wz < std::min(cellsZ_, z0 + 6); ++wz) {
+                const bool blockRow = z0 <= wz && wz < z0 + 4;
+                const int fromX = blockRow ? std::max(0, x0 - 2) : x0, toX = blockRow ? x0 + 5 : x0 + 3;
+                for (int wx = fromX; wx <= toX; ++wx) {
+                    maxM = std::max(maxM, cellValue(wx, wz, false));
+                    maxE = std::max(maxE, cellValue(wx, wz, true));
                 }
-                const std::uint16_t v = std::uint16_t(maxM + maxE);
-                commercialWork_->SetTractValue(x >> 2, z >> 2, std::uint8_t(std::min<std::uint32_t>(255, RoundHalfEven(float(v) * commercialScale))));
             }
-            bool any = false;
-            for (const NetworkInfo& info : grid_[std::size_t(x)][std::size_t(z)]) {
-                const int n = info.networkType;
-                if (n > 5) continue;
-                any = true;
-                float& vol = volume_[std::size_t(n)]->GetGridData()[std::size_t(x)][std::size_t(z)];
-                if (n != 2 && n != 3) b = std::max(b, vol);
-                const float r = vol * info.inverseCapacity;
-                d = std::max(d, r);
-                // i386 WorkOnCreateMaps: a road or street cell joining more than three pieces is accident prone with the chance
-                // accidentByCongestion(volume / capacity) x accidentByCapacity(capacity)
-                if (std::uint32_t(n - 1) < 2u && info.connectionCount > 3) {
-                    const float byCongestion = accidentByCongestion_.GetOutputValue(r);
-                    if (0.0f < byCongestion) {
-                        const float chance = accidentByCapacity_.GetOutputValue(1.0f / info.inverseCapacity) * byCongestion;
-                        if (0.0f < chance) AddIntersectionToAccidentProneList(x, z, chance);
-                    }
-                }
-                const std::size_t slot = (info.flag7 & 1) ? 13 : std::size_t(std::min<int>(info.pieceType, 12));
-                TrafficStatsRow& row = statsWork_[slot];
-                sum[slot] += r;
-                ++count[slot];
-                ++records[slot];
-                if (r > statsCompare_[slot]) {
-                    statsCompare_[slot] = r;
-                    row.max = r;
-                    row.maxX = x;
-                    row.maxZ = z;
-                }
-                if (r > 1.0f) ++congested[slot];
-                vol = vol * tunables_.value_bd4;
-                if (n == 1) vol += GetBackgroundTraffic(x, z);
-            }
-            if (any) b = std::max(b, 1.0f);
-            peakVolume_->SetTractValue(x, z, b);
-            peakRatio_->SetTractValue(x, z, d);
+            const std::uint16_t v = std::uint16_t(maxM + maxE);
+            commercialWork_->SetTractValue(x >> 2, z >> 2, std::uint8_t(std::min<std::uint32_t>(255, RoundHalfEven(float(v) * commercialScale))));
         }
-    // publish the statistics and replace the cell counts
+        bool any = false;
+        const std::vector<NetworkInfo>& infos = grid_[std::size_t(x)][std::size_t(z)];
+        for (int n = 0; n < 6; ++n) {
+            const auto found = std::find_if(infos.begin(), infos.end(), [n](const NetworkInfo& info) { return info.networkType == n; });
+            if (found == infos.end()) continue;
+            const NetworkInfo& info = *found;
+            any = true;
+            float& vol = volume_[std::size_t(n)]->GetGridData()[std::size_t(x)][std::size_t(z)];
+            if (n != 2 && n != 3) b = std::max(b, vol);
+            const float r = vol * info.inverseCapacity;
+            d = std::max(d, r);
+            // a road or street cell joining more than three pieces is accident prone with the chance
+            // accidentByCongestion(volume / capacity) x accidentByCapacity(capacity)
+            if (std::uint32_t(n - 1) < 2u && info.connectionCount > 3) {
+                const float byCongestion = accidentByCongestion_.GetOutputValue(r);
+                if (0.0f < byCongestion) {
+                    const float chance = accidentByCapacity_.GetOutputValue(1.0f / info.inverseCapacity) * byCongestion;
+                    if (0.0f < chance) AddIntersectionToAccidentProneList(x, z, chance);
+                }
+            }
+            // the working row holds the sum until the walk's end divides it by the count
+            const std::size_t slot = (info.flag7 & 1) ? 13 : std::size_t(std::min<int>(info.pieceType, 12));
+            TrafficStatsRow& row = statsWork_[slot];
+            ++statsCount_[slot];
+            row.average += r;
+            if (r > statsCompare_[slot]) {
+                statsCompare_[slot] = r;
+                row.max = r;
+                row.maxX = x;
+                row.maxZ = z;
+            }
+            if (r > 1.0f) ++row.congested;
+            ++row.records;
+            vol = vol * tunables_.value_bd4;
+            if (n == 1) vol += GetBackgroundTraffic(x, z);
+        }
+        bool switchHere = false;
+        if (const std::uint32_t id = SwitchIdAt(x, z)) {
+            if (const auto entry = transitSwitches_.find(id); entry != transitSwitches_.end()) {
+                TransitSwitch& sw = entry->second;
+                switchHere = true;
+                sw.usage = sw.traffic;
+                const float ratio = sw.traffic / sw.capacity;
+                d = std::max(d, ratio);
+                sw.percent = ratio <= 1.0f ? ratio : 1.0f;
+                for (std::size_t k = 0; k < switchStatsWork_.size(); ++k) {
+                    if (k >= 8 || !(sw.flags & (1u << k))) continue;   // the kinds are the bits of the flags byte
+                    TransitSwitchStatsRow& row = switchStatsWork_[k];
+                    row.average += sw.percent;
+                    ++row.count;
+                    if (sw.percent < row.lowest) {
+                        row.lowest = sw.percent;
+                        row.x = x;
+                        row.z = z;
+                    }
+                }
+            }
+        }
+        if ((any || switchHere) && b < 1.0f) b = 1.0f;
+        peakVolume_->SetTractValue(x, z, b);
+        peakRatio_->SetTractValue(x, z, d);
+    }
+    // the walk is done: the sums become averages, the working rows are published and the cell counts replaced
     for (std::size_t s = 0; s < statsWork_.size(); ++s) {
         TrafficStatsRow& row = statsWork_[s];
-        row.average = count[s] != 0 ? sum[s] / float(count[s]) : sum[s];
-        row.congested = congested[s];
-        row.records = records[s];
+        if (statsCount_[s] != 0) row.average /= float(statsCount_[s]);
         statsPublished_[s] = row;
-        if (s < 13) cellCounts_[s] = records[s];
+        if (s < 13) cellCounts_[s] = row.records;
+    }
+    for (std::size_t k = 0; k < switchStatsWork_.size(); ++k) {
+        TransitSwitchStatsRow& row = switchStatsWork_[k];
+        if (row.count != 0) row.average /= float(row.count);
+        switchStatsPublished_[k] = row;
     }
     counters_.c908 = cellCounts_[0]; counters_.c90c = cellCounts_[1]; counters_.c910 = cellCounts_[2]; counters_.c914 = cellCounts_[3];
     counters_.c920 = cellCounts_[6]; counters_.c924 = cellCounts_[7]; counters_.c928 = cellCounts_[8]; counters_.c92c = cellCounts_[9];
@@ -1700,6 +1766,7 @@ void cSC4TrafficSimulator::CreateMaps() {
     UpdateRoadsBudget();
     UpdateMassTransitBudget();
     FinishedAccidentProneList();
+    return true;
 }
 
 void cSC4TrafficSimulator::AddIntersectionToAccidentProneList(int x, int z, float chance) { accidentProne_.push_back({x, z, chance}); }
@@ -1740,38 +1807,45 @@ void cSC4TrafficSimulator::CheckForAccident() {
     }
 }
 
-// §4.10
-void cSC4TrafficSimulator::CreateFinalMap() {
+// §4.10, state 4 (Windows 0x0070f460): one cell per turn of the scanning iterator, in slices of the daily step's time; the
+// end of the walk tells the city the traffic maps changed.
+bool cSC4TrafficSimulator::CreateFinalMap(const cSC4LimitTimer& timer) {
+    static LimitCheckSite site;
+    cSC4LimitCheck check(timer, site);
     const float scale = tunables_.value_eb0;
-    std::uint32_t congestedCells = 0;
-    for (int x = 0; x < cellsX_; ++x)
-        for (int z = 0; z < cellsZ_; ++z) {
-            const float b = peakVolume_->GetTractValue(x, z);
-            if (b == 0.0f) {
-                airMap_->SetTractValue(x, z, 0);
-                congestionMap_->SetTractValue(x, z, 0);
-                continue;
-            }
-            airMap_->SetTractValue(x, z, std::uint8_t(std::min<std::uint32_t>(255, RoundHalfEven(b * 0.1f))));
-            const float c = congestionToInverseSpeed_.GetOutputValue(peakRatio_->GetTractValue(x, z));
-            std::uint8_t value = 1;
-            if (c > 1.0f) {
-                const std::uint32_t g = RoundHalfEven((c - 1.0f) * scale);
-                value = g > 255 ? 255 : (g == 0 ? 1 : std::uint8_t(g));
-                ++congestedCells;
-            }
-            congestionMap_->SetTractValue(x, z, value);
+    int x = 0, z = 0;
+    for (;;) {
+        if (check.Expired()) return false;
+        if (!NextScanCell(x, z)) break;
+        const float b = peakVolume_->GetTractValue(x, z);
+        if (b == 0.0f) {
+            airMap_->SetTractValue(x, z, 0);
+            congestionMap_->SetTractValue(x, z, 0);
+            continue;
         }
+        airMap_->SetTractValue(x, z, std::uint8_t(std::min<std::uint32_t>(255, RoundHalfEven(b * 0.1f))));
+        const float c = congestionToInverseSpeed_.GetOutputValue(peakRatio_->GetTractValue(x, z));
+        std::uint8_t value = 1;
+        if (c > 1.0f) {
+            const std::uint32_t g = RoundHalfEven((c - 1.0f) * scale);
+            value = g > 255 ? 255 : (g == 0 ? 1 : std::uint8_t(g));
+        }
+        congestionMap_->SetTractValue(x, z, value);
+    }
     host_->PostTrafficMapChanged();
-    if (Debug())
+    if (Debug()) {
+        std::uint32_t congestedCells = 0;
+        for (int cx = 0; cx < cellsX_; ++cx)
+            for (int cz = 0; cz < cellsZ_; ++cz)
+                if (peakVolume_->GetTractValue(cx, cz) != 0.0f && congestionToInverseSpeed_.GetOutputValue(peakRatio_->GetTractValue(cx, cz)) > 1.0f) ++congestedCells;
         std::fprintf(stderr, "traffic: maps published: road avg %.3f max %.3f at (%d,%d), %u congested cells; routed $%u/$$%u/$$$%u of %u/%u/%u, "
                      "car commute %.2f\n", statsPublished_[0].average, statsPublished_[0].max, statsPublished_[0].maxX, statsPublished_[0].maxZ,
                      congestedCells, routed_[0], routed_[1], routed_[2], attempted_[0], attempted_[1], attempted_[2],
                      carLenCount_ ? carLenSum_ / float(carLenCount_) : 0.0f);
-    if (Debug()) {
         ScoreAgainstSaved();
         std::fprintf(stderr, "traffic: failed searches %u of %u\n", passCounters_[8], toSearch_);
     }
+    return true;
 }
 
 // SC4_TRAFFICDEBUG: our published congestion and trip-length maps against the ones the city file carried (the original's last cycle).
@@ -1967,16 +2041,27 @@ void cSC4TrafficSimulator::DumpEdgeDensities() {
     }
 }
 
-void cSC4TrafficSimulator::ReduceEdgeDensities() {
-    for (int x = 0; x < cellsX_; ++x)
-        for (int z = 0; z < cellsZ_; ++z) {
-            if (grid_[std::size_t(x)][std::size_t(z)].empty()) continue;
-            for (int t = 0; t < 9; ++t)
-                for (bool evening : {false, true}) {
-                    const auto it = edgeDensities_.find(EdgeDensityKey(x, z, t, evening));
-                    if (it != edgeDensities_.end()) it->second.current.fill(0);
-                }
-        }
+// State 6 (Windows 0x007110b0): the edge densities' working counts are cleared on every cell that holds a network piece
+// or a transit switch, one cell per turn of the scanning iterator (the time is tested after a cell that had work), and at
+// the walk's end on every ferry terminal's arrival cell.
+bool cSC4TrafficSimulator::ReduceEdgeDensities(const cSC4LimitTimer& timer) {
+    static LimitCheckSite site;
+    cSC4LimitCheck check(timer, site);
+    const auto clear = [this](int cx, int cz) {
+        for (int t = 0; t < 9; ++t)
+            for (bool evening : {false, true}) {
+                const auto it = edgeDensities_.find(EdgeDensityKey(cx, cz, t, evening));
+                if (it != edgeDensities_.end()) it->second.current.fill(0);
+            }
+    };
+    int x = 0, z = 0;
+    while (NextScanCell(x, z)) {
+        if (grid_[std::size_t(x)][std::size_t(z)].empty() && SwitchIdAt(x, z) == 0) continue;
+        clear(x, z);
+        if (check.Expired()) return false;
+    }
+    for (const FerryTerminal& terminal : ferryTerminals_) clear(terminal.arrivalX, terminal.arrivalZ);
+    return true;
 }
 
 // §4.12

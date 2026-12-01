@@ -476,8 +476,9 @@ void cSC4PlumbingSimulator::ServeNetwork() {
 // seed (an import deal's live connection, else a producer not reached yet) and walks its pipes, 4 serves that network (back to 3),
 // 5 tells the pipes and connections whether they carry water, 6 marks the buildings and producers on the working grid and publishes
 // it, 7 finds the changed cells, 8 books costs, ages the producers once a month and records the statistics, 9 waits for a refresh.
-//   The original slices states 6 and 7 by time (rdtsc); the port runs each whole.
-bool cSC4PlumbingSimulator::DoIdle(std::uint32_t) {
+//   States 6 and 7 walk the cells with the scanning iterator at +0x144 in slices of the call's milliseconds (Windows
+//   0x006de732 / 0x006de9e0): false = the time ran out, the next call goes on from the iterator's cell.
+bool cSC4PlumbingSimulator::DoIdle(std::uint32_t milliseconds) {
     if (!enabled_ || !working_ || !published_) return true;
     if (captureLoaded_) {   // SC4_WATERDEBUG scores the first pass against the grid the city file brought
         captureLoaded_ = false;
@@ -589,12 +590,15 @@ bool cSC4PlumbingSimulator::DoIdle(std::uint32_t) {
         [[fallthrough]];
     }
     case 6: {
+        static LimitCheckSite site;
+        const cSC4LimitTimer timer(milliseconds);
+        cSC4LimitCheck check(timer, site);
         auto& grid = working_->GetGridData();
         std::vector<cISC4Occupant*> buildings;
-        for (int z = 0; z < cellsZ_; ++z)
-            for (int x = 0; x < cellsX_; ++x) {
-                const std::uint8_t flags = CellFlag(x, z);
-                if (!(flags & (kFlagProducer | kFlagBuilding))) continue;
+        int x = 0, z = 0;
+        while (scan_.Next(x, z)) {
+            const std::uint8_t flags = CellFlag(x, z);
+            if (flags & (kFlagProducer | kFlagBuilding)) {
                 const std::uint8_t watered = grid[std::size_t(x)][std::size_t(z)] & 1;
                 std::uint8_t value = watered | 6;
                 if (flags & kFlagBuilding) {
@@ -606,13 +610,15 @@ bool cSC4PlumbingSimulator::DoIdle(std::uint32_t) {
                 host_->OccupantsAtCell(x, z, kPlumbingOccupantBuilding, buildings);
                 for (cISC4Occupant* building : buildings) FillGridAtOccupant(*working_, building, value);
             }
+            if (check.Expired()) return false;
+        }
         ResetScan();
         std::swap(working_, published_);
         state_ = 7;
         return true;
     }
     case 7: {
-        if (static const bool trace = std::getenv("SC4_WATERDEBUG") != nullptr; trace) {
+        if (static const bool trace = std::getenv("SC4_WATERDEBUG") != nullptr; trace && scan_.state == 0) {
             static int passes = 0;
             if (passes == 0 && !loadedWatered_.empty()) {
                 int both = 0, onlyFile = 0, onlyOurs = 0;
@@ -640,22 +646,31 @@ bool cSC4PlumbingSimulator::DoIdle(std::uint32_t) {
             }
         }
         // The cells whose watered value changed since the last pass (the grid at +0x30, now the previous one, against
-        // +0x34) span a rectangle the terrain shows again (i386 0x00073e80; the original walks it in time slices with the
-        // scanning iterator at +0x144 and redisplays what it covered at each slice's end, the port in one pass).
+        // +0x34) span a rectangle the terrain shows again: walked in time slices with the scanning iterator at +0x144,
+        // and what a slice covered is redisplayed at its end.
         {
+            static LimitCheckSite site;
+            const cSC4LimitTimer timer(milliseconds);
+            cSC4LimitCheck check(timer, site);
             const auto& previous = working_->GetGridData();
             const auto& now = published_->GetGridData();
             int lowX = cellsX_, lowZ = cellsZ_, highX = 0, highZ = 0;
-            for (int z = scan_.rect.top; z <= scan_.rect.bottom; ++z)
-                for (int x = scan_.rect.left; x <= scan_.rect.right; ++x) {
-                    if (previous[std::size_t(x)][std::size_t(z)] == now[std::size_t(x)][std::size_t(z)]) continue;
+            bool expired = false;
+            int x = 0, z = 0;
+            while (scan_.Next(x, z)) {
+                if (previous[std::size_t(x)][std::size_t(z)] != now[std::size_t(x)][std::size_t(z)]) {
                     lowX = std::min(lowX, x);
                     lowZ = std::min(lowZ, z);
                     highX = std::max(highX, x);
                     highZ = std::max(highZ, z);
                 }
-            scan_.state = 2;
+                if (check.Expired()) {
+                    expired = true;
+                    break;
+                }
+            }
             if (lowX <= highX) host_->RedisplayTerrain(lowX, lowZ, highX, highZ);
+            if (expired) return false;
         }
         state_ = 8;
         return true;

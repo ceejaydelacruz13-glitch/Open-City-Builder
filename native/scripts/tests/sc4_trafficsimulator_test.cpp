@@ -897,8 +897,59 @@ int main() {
         CHECK(cSC4TrafficSimulator::GetTrafficArrived(&lotA.props, 3) == 4);
         CHECK(cSC4TrafficSimulator::GetUsedTripCapacity(&lotA.props, 0) == 0);
         CHECK(cSC4TrafficSimulator::GetUsedTripCapacity(&lotA.props, 3) == 0);
-        CHECK(commute.TripCapacityTotals() == (std::array<int, 4>{4, 5, 6, 7}));
+        CHECK(commute.TripCapacityTotals() == (std::array<int, 4>{4, 5, 6, 0}));   // the three commuter groups (Windows 0x0070e6b2)
         CHECK(cSC4TrafficSimulator::GetMaxTripCapacity(&lotB.props, 2) == 7);   // untouched: not filter 1
+
+        {   // The sliced states. With the counted clock (20 microseconds per read) a 1 ms limit timer runs out at the 51st
+            // read: the 64 cells of the grid take two slices, and the walk goes on where it stood, so each lot is
+            // totalled once.
+            platform::FixedStepClock& clock = platform::FixedStepState();
+            const bool wasOn = clock.on;
+            clock.on = true;
+            clock.owner = std::this_thread::get_id();
+            cSC4TrafficSimulator sliced(&host, &random);
+            sliced.InitGrid(8, 8);
+            FakeLot lotC, lotD;
+            lotC.rect = {1, 0, 1, 0};
+            lotD.rect = {6, 7, 6, 7};
+            const auto savedLots = host.lots[1];
+            host.lots[1].clear();
+            host.lots[1][{1, 0}] = &lotC;
+            host.lots[1][{6, 7}] = &lotD;
+            for (std::uint32_t lane = 0; lane < 4; ++lane) {
+                cSC4TrafficSimulator::SetMaxTripCapacity(&lotC.props, lane, 1 + lane);
+                cSC4TrafficSimulator::SetMaxTripCapacity(&lotD.props, lane, 10 + lane);
+                cSC4TrafficSimulator::SetTripCapacity(&lotD.props, lane + 4, 3);
+            }
+            int slices = 0;
+            bool done = false;
+            while (!done && slices < 100) {
+                ++slices;
+                done = sliced.WorkOnClearTripDestinations(cSC4LimitTimer(1));
+            }
+            CHECK(done && slices == 2);
+            CHECK(sliced.TripCapacityTotals() == (std::array<int, 4>{11, 13, 15, 0}));
+            CHECK(cSC4TrafficSimulator::GetTrafficArrived(&lotD.props, 2) == 3 && cSC4TrafficSimulator::GetUsedTripCapacity(&lotD.props, 2) == 0);
+            CHECK(sliced.WorkOnClearTripDestinations(cSC4LimitTimer(1)));        // the walk is at its end: nothing more is added
+            CHECK(sliced.TripCapacityTotals() == (std::array<int, 4>{11, 13, 15, 0}));
+            host.lots[1] = savedLots;
+            // The limit test's step: sixteen slices of more than 20 clock reads halve it (the clock is then read every second
+            // turn), four slices of fewer than 5 reads double it again.
+            LimitCheckSite site;
+            for (int i = 0; i < 16; ++i) {
+                const cSC4LimitTimer timer(1);
+                cSC4LimitCheck check(timer, site);
+                while (!check.Expired()) {}
+            }
+            CHECK(site.step == 0x200 && site.trend == 0);
+            for (int i = 0; i < 4; ++i) {
+                const cSC4LimitTimer timer(1);
+                cSC4LimitCheck check(timer, site);
+                for (int turn = 0; turn < 4; ++turn) check.Expired();          // two clock reads
+            }
+            CHECK(site.step == 0x400 && site.trend == 0);
+            clock.on = wasOn;
+        }
 
         // WorkOnUpdateNeighborConnections: volumes roll over, used capacities become arrived counters
         cSC4TrafficSimulator roll(&host, &random);
