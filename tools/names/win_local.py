@@ -8,6 +8,7 @@
 #   ret       the bytes W pops at return (`ret N`) equal the stack bytes of y's parameter list (+1); they differ (excluded)
 #   owner     the structure pass's owner of W is y's class (+2); another known class (-2)
 #   offers    each further paired caller offering y (+1)
+#   position  a gap with as many open Windows callees as unpaired port callees puts y at W's place in it (+2)
 #   vslots    the virtual calls' slot offsets in order (winport.VSlots), a quarter of that score as a bonus, capped at +6
 #   content   the IDs / floats / strings both hold, by rarity (winport.Content), a third of that weight, capped at +4
 #   size      a Windows body over 40 bytes against a port body of 1-2 lines, or under 24 bytes against 30+ lines (excluded)
@@ -218,6 +219,7 @@ def gapsets(ws, ps, hidden_w=None, hidden_p=None):
 
 def solve(pairs, hidden_w=None, hidden_p=None, only=None):
     offers = collections.defaultdict(collections.Counter)    # W -> y -> callers offering
+    rank_hits = collections.defaultdict(collections.Counter)  # W -> y -> gaps of equal counts with y at W's position
     for w, p in pairs:
         ws, ps = wseq.get(w, []), pseq.get(p, [])
         if not ws or not ps:
@@ -228,13 +230,15 @@ def solve(pairs, hidden_w=None, hidden_p=None, only=None):
                     continue
                 for y in po:
                     offers[x][y] += 1
+                if len(wo) == len(po) > 1:
+                    rank_hits[x][po[wo.index(x)]] += 1
     scored = {}
     for x, cnt in offers.items():
         lst = []
         for y, n in cnt.items():
             s = score(x, y, n, hidden_w)
             if s is not None:
-                lst.append((s, y))
+                lst.append((s + (2 if rank_hits[x][y] else 0), y))
         lst.sort(reverse=True)
         scored[x] = lst
     best_w_of = {}
