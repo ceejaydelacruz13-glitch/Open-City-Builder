@@ -75,9 +75,22 @@ for dirpath, _, files in os.walk(SRC):
                 m = FREE.match(text)
                 if not m or m.group(1) not in by_name:
                     continue
-            # a definition: the body opens on this line or within the next three, before any ';'
+            # a definition: the body opens after the parameter list closes (it may span many lines), before any ';'
             tail = ' '.join(lines[i:i + 4])
-            brace, semi = tail.find('{'), tail.find(';')
+            depth, close = 0, -1
+            joined = ' '.join(lines[i:i + 24])
+            for k in range(m.end() - 1, len(joined)):
+                ch = joined[k]
+                if ch == '(':
+                    depth += 1
+                elif ch == ')':
+                    depth -= 1
+                    if depth == 0:
+                        close = k
+                        break
+            if close >= 0:
+                tail = joined[:close] + ' '.join([joined[close:]])[:400]
+            brace, semi = tail.find('{', close if close >= 0 else 0), tail.find(';', close if close >= 0 else 0)
             if brace < 0 or (0 <= semi < brace):
                 continue
             name = plain(m.group(1))
