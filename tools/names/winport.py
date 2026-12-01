@@ -128,3 +128,112 @@ class State:
         c = self.ledger.get(w)
         o = c[2] if c and len(c) > 2 else ''
         return '' if o.startswith(('fn ', 'table_')) else o
+
+
+def def_body_lines(S, f, line):
+    text, i = S.text(f), line - 1
+    depth, n = 0, 0
+    for k in range(i, min(len(text), i + 400)):
+        depth += text[k].count('{') - text[k].count('}')
+        n += 1
+        if depth <= 0 and '{' in ''.join(text[i:k + 1]):
+            break
+    return n
+
+
+def def_arg_bytes(S, f, line, name):
+    blob = ' '.join(S.text(f)[line - 1:line + 11])
+    meth = name.rsplit('::', 1)[-1]
+    m = re.search(re.escape(meth) + r'\s*\(', blob)
+    if not m:
+        return None
+    k, depth = m.end() - 1, 0
+    for e in range(k, len(blob)):
+        if blob[e] == '(':
+            depth += 1
+        elif blob[e] == ')':
+            depth -= 1
+            if depth == 0:
+                args = re.sub(r'=\s*[^,)]+', '', blob[k:e + 1])
+                args = re.sub(r'\b(?!const\b|unsigned\b|signed\b|long\b|std::)[A-Za-z_]\w*\s*([,)])', r'\1', args)
+                return W.arg_bytes(args)
+    return None
+
+
+def paired_definitions(S):
+    """(file, line) of every port definition the map or a wired answer pairs with a Windows function"""
+    out = {(f, line) for f, line, _, win in W.port_defs() if win}
+    for c in S.ledger.values():
+        if len(c) > 5 and c[4] == 'wired' and ' ' in c[5]:
+            f, line = c[5].split(' ', 1)[0].rsplit(':', 1)
+            out.add((f, int(line)))
+    return out
+
+
+class VSlots:
+    """virtual-call slot offsets in call order: Windows from the decompile, port from its vcalls and its class layouts"""
+    VC = re.compile(r'\(\*\*\(code \*\*\)\((?:[^()]|\([^()]*\))*?\+ (0x[0-9a-f]+)\)\)\s*\(')
+
+    def __init__(self, S):
+        import math
+        self.S, self._wo = S, {}
+        slot_of = collections.defaultdict(set)
+        for c in W.rows(os.path.join(W.N, 'port-vtables.tsv')):
+            if len(c) > 4 and c[1] == '0' and c[3].isdigit():
+                slot_of[(c[0], c[4])].add(int(c[3]) * 4)
+        self.pcalls = collections.defaultdict(list)
+        for c in W.rows(os.path.join(W.N, 'port-calls.tsv')):
+            if len(c) > 5 and c[4] == 'vcall' and '::' in c[5]:
+                k, m = c[5].rsplit('::', 1)
+                offs = slot_of.get((k, m)) or slot_of.get((k.split('::')[-1], m))
+                if offs and len(offs) == 1:
+                    self.pcalls[c[2]].append(next(iter(offs)))
+        df, n = collections.Counter(), 0
+        for w in S.sizes:
+            if int(w, 16) < LIBRARY_START:
+                o = self.woffs(w)
+                if o:
+                    n += 1
+                    df.update(set(o))
+        self.wt = {k: math.log((n + 1) / (1 + v)) for k, v in df.items()}
+        self.wt_default = math.log(n + 1)
+
+    def woffs(self, w):
+        if w not in self._wo:
+            self._wo[w] = [int(x, 16) for x in self.VC.findall(W.decompile(w))][:60]
+        return self._wo[w]
+
+    def weight(self, off):
+        return self.wt.get(off, self.wt_default)
+
+    def score(self, w, y):
+        """weighted common run of offsets minus half the weight only one side has; None when either side has under 2"""
+        a, b = self.woffs(w), self.pcalls.get(y, [])[:60]
+        if len(a) < 2 or len(b) < 2:
+            return None
+        common = lcs(a, b)
+        ca = collections.Counter(common)
+        s = sum(self.weight(x) for x in common)
+        s -= 0.5 * sum(self.weight(x) * max(0, k - ca[x]) for x, k in collections.Counter(a).items())
+        s -= 0.5 * sum(self.weight(x) * max(0, k - ca[x]) for x, k in collections.Counter(b).items())
+        return s
+
+
+def lcs(a, b):
+    if not a or not b:
+        return []
+    m = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) - 1, -1, -1):
+        for j in range(len(b) - 1, -1, -1):
+            m[i][j] = m[i + 1][j + 1] + 1 if a[i] == b[j] else max(m[i + 1][j], m[i][j + 1])
+    out, i, j = [], 0, 0
+    while i < len(a) and j < len(b):
+        if a[i] == b[j]:
+            out.append(a[i])
+            i += 1
+            j += 1
+        elif m[i + 1][j] >= m[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    return out

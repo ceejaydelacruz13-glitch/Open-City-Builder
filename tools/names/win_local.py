@@ -8,6 +8,7 @@
 #   ret       the bytes W pops at return (`ret N`) equal the stack bytes of y's parameter list (+1); they differ (excluded)
 #   owner     the structure pass's owner of W is y's class (+2); another known class (-2)
 #   offers    each further paired caller offering y (+1)
+#   vslots    the virtual calls' slot offsets in order (winport.VSlots), a quarter of that score as a bonus, capped at +6
 #   size      a Windows body over 40 bytes against a port body of 1-2 lines, or under 24 bytes against 30+ lines (excluded)
 # W takes its best y when the score is >= MIN_SCORE, beats the second by >= MARGIN, and W is also y's best Windows function.
 # Windows data and the port's source only.
@@ -21,6 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import winlib as W  # noqa: E402
+import winport  # noqa: E402
 
 DRY = '--dry' in sys.argv
 TOOL = 'win_local.py'
@@ -93,6 +95,7 @@ for c in W.rows(os.path.join(W.N, 'port-calls.tsv')):
             pseq[c[2]].append(c[5])
 
 sizes = W.functions()
+VS = winport.VSlots(type('Sizes', (), {'sizes': sizes})())
 pops = W.pops()
 src_lines = {}
 
@@ -181,6 +184,9 @@ def score(w, y, offers, hidden_w=None):
     if own and ycls and not own.startswith(('fn ', 'table_')):
         s += 2 if own == ycls else -2
     s += offers - 1
+    v = VS.score(w, y)
+    if v is not None:
+        s += max(0.0, min(6.0, v / 4))    # the virtual calls in order (winport.VSlots): a bonus, capped
     return s
 
 
