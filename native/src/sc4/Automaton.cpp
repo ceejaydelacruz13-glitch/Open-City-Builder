@@ -327,7 +327,7 @@ void cSC4Automaton::InitEffectsList() {
 bool cSC4Automaton::Shutdown() {
     UnregisterInGameDataRegistry();
     if (effects_) {
-        effects_->StopAll(false);
+        effects_->StopAll(true);   // Windows 0x0050ba50: effect list slot 0x1c with 1
         effects_->SetModel(nullptr);
     }
     if (IsInitialized()) {
