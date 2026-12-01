@@ -394,6 +394,40 @@ def main():
 
     if '--tables' in args or '--tables-holdout' in args:
         return tables(mname, mcalls, mcallers, wcalls, wcallers, m2w, w2m, lib, starts, score, args)
+    if '--recheck' in args:
+        # every pair this pass added, scored again on the map as it is now (after pairs were withdrawn): one that no
+        # longer has two kinds of evidence beside the argument bytes is withdrawn too, until nothing changes
+        gone = {}
+        while True:
+            drop = []
+            for line in open(ADDITIONS, encoding='utf-8'):
+                c = line.rstrip('\n').split('\t')
+                if len(c) < 5 or c[2] != 'P' or c[0].zfill(8) in gone:
+                    continue
+                w, m = int(c[0], 16), int(c[3], 16)
+                if m2w.get(m) != w:
+                    continue
+                del m2w[m], w2m[w]
+                r = score(m, w)
+                if r is None or r[0] < MIN or len(r[1] - {'args'}) < 2:
+                    drop.append((c[0].zfill(8), c[1]))
+                else:
+                    m2w[m], w2m[w] = w, m
+            if not drop:
+                break
+            gone.update(drop)
+        print('recheck: %d pairs no longer hold' % len(gone))
+        if gone and '--dry' not in args:
+            rows = [l for l in open(ADDITIONS, encoding='utf-8')]
+            open(ADDITIONS, 'w', encoding='utf-8').writelines(l for l in rows if l.split('\t')[0].zfill(8) not in gone)
+            for fn in ('locked.tsv', 'functions.tsv'):
+                keep = [l for l in open(os.path.join(N, fn), encoding='latin-1')
+                        if not (l.split('\t')[0].zfill(8) in gone and l.split('\t')[2:3] == ['P'])]
+                open(os.path.join(N, fn), 'w', encoding='latin-1').writelines(keep)
+            with open(os.path.join(N, 'pairs-withdrawn.tsv'), 'a', encoding='utf-8') as f:
+                for w, n in sorted(gone.items()):
+                    f.write('%s\t%s\tits evidence rested on a withdrawn pair (graph_pairs.py --recheck)\n' % (w, n))
+        return 0
     if '--inlined' in args:
         return inlined(mname, mcalls, mcallers, msize, wcalls, w2m, m2w, lib, starts, score, '--dry' in args)
     found = {}
@@ -423,7 +457,9 @@ def main():
             w, (s, kinds) = order[0]
             back = sorted(cand_w[w].items(), key=lambda kv: -kv[1][0])
             # the only candidate each way, with the argument bytes agreeing: one kind of evidence is enough
-            sole = SOLE and len(order) == 1 and len(back) == 1 and 'args' in kinds and len(kinds) >= 2 and s >= SOLE
+            # (the argument bytes plus ONE other kind was not enough: 0x00491230 passed that as OnMouseDownL and is
+            # not; where Windows inlined the real partner, the only candidate left is some other callee)
+            sole = SOLE and len(order) == 1 and len(back) == 1 and 'args' in kinds and len(kinds - {'args'}) >= 2 and s >= SOLE
             if not sole:
                 if s < MIN or len(kinds - {'args'}) < 2 and not ('keys' in kinds and 'args' in kinds and s >= MIN + 1):
                     continue

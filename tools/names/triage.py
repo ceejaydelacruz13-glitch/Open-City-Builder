@@ -20,6 +20,7 @@
 #     reciprocal    Windows has 1 / value (the port multiplies where Windows divides, or the reverse)
 #     idiom         the x87 rounding constants (1.5 * 2^23 = 12582912, 0x4b400000) and the debug fill 0xdeadbeef
 import collections
+import struct
 import importlib.util
 import os
 import re
@@ -190,6 +191,51 @@ def parse(token):
     return ('i', int(token, 16) if token.startswith('0x') else int(token))
 
 
+def float_bits(token):
+    """the float a 32-bit integer constant spells (Windows stores a float literal through an integer move), or None"""
+    if not token.startswith('0x'):
+        return None
+    v = int(token, 16)
+    if v < 0x33000000 or 0x50000000 <= v < 0xb3000000 or v >= 0xd0000000:
+        return None  # outside 2^-25 .. 2^33 in either sign: not a float anyone writes
+    f = struct.unpack('<f', struct.pack('<I', v))[0]
+    return f  # judged by whether the port holds the same float, not by how round it is
+
+
+def artifacts(tokens, body, path, idents, others=()):
+    """Windows-only values that are no IDs: {token: reason}.
+    float-bits  the integer is the bit pattern of a float the port function (or a constant it names) holds
+    byte-flag   two or more values equal but for a low byte of 0..3: one byte written into a stale stack slot
+    bool-over-id  another constant of the Windows function with its low byte replaced by 00 / 01"""
+    out = {}
+    FL = r'(?<![\w.])(-?\d+\.\d*(?:[eE][-+]?\d+)?)f?\b'
+    floats = {round(float(x), 5) for x in re.findall(FL, body)}
+    for name, text in definitions(path):  # the constants and tables the function names
+        if name in idents:
+            floats |= {round(float(x), 5) for x in re.findall(FL, text)}
+    groups = collections.defaultdict(list)
+    for t in tokens:
+        f = float_bits(t)
+        if f is not None and (round(f, 5) in floats or defs_with_value(path, ('f', round(f, 6))) & idents):
+            out[t] = '%s float-bits %g' % (t, f)
+        elif t.startswith('0x'):
+            v = int(t, 16)
+            if v >> 8 and (v & 0xff) <= 3:
+                groups[v >> 8].append(t)
+    for g in groups.values():
+        if len(g) >= 2:
+            for t in g:
+                out[t] = '%s byte-flag' % t
+    # a bool returned in AL over a register that still holds an ID: the ID with its low byte 00 or 01
+    ids = {v[1] >> 8 for v in others if v[0] == 'i' and v[1] > 0xffff and (v[1] & 0xff) > 1}
+    for t in tokens:
+        if t not in out and t.startswith('0x'):
+            v = int(t, 16)
+            if (v & 0xff) <= 1 and v >> 8 in ids:
+                out[t] = '%s bool-over-id' % t
+    return out
+
+
 def explain(row):
     """(reasons per value, unexplained values) for one report row"""
     path, line = row['port'].rsplit(':', 1)
@@ -198,7 +244,11 @@ def explain(row):
     w_here = win_values(row['windows'])
     w_callee = None
     reasons, left = [], []
+    art = artifacts(row['winonly'], body, path, idents, w_here)
     for token in row['winonly']:
+        if token in art:
+            reasons.append(art[token])
+            continue
         v = parse(token)
         own = row['name'].split('::')[-1]
         names = (defs_with_value(path, v) & idents) - {own}
@@ -257,9 +307,13 @@ open_rows = [r for r in rows if checked.get(r['windows']) not in SETTLED]
 counts, rule_counts, out = collections.Counter(), collections.Counter(), []
 for r in open_rows:
     if r['nowhere']:
-        counts['residue (Windows value nowhere in the port)'] += 1
-        out.append((r, [], r['nowhere']))
-        continue
+        path, line = r['port'].rsplit(':', 1)
+        body = cmp.body_at(os.path.join(ROOT, path), int(line))
+        art = artifacts(r['nowhere'], body, path, set(re.findall(r'\b[A-Za-z_]\w*\b', body)), win_values(r['windows']))
+        if not all(t in art for t in r['nowhere']):
+            counts['residue (Windows value nowhere in the port)'] += 1
+            out.append((r, [], [t for t in r['nowhere'] if t not in art]))
+            continue
     reasons, left = explain(r)
     for x in reasons:
         rule_counts[x.split()[1]] += 1
