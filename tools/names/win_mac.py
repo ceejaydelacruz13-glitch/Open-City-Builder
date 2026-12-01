@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Phase 6l: open Windows functions named with the Mac build's symbols as SUGGESTIONS, each one verified on the GOG build.
 # (USER 2026-12-01: "if it's just names we're talking about it wouldn't hurt to use them and verify that")
-# Suggestion: the Mac binary keeps its symbols (re/names/mac/funcs.tsv, its calls in order in feat.tsv, kind c). For every
+# Suggestion: the Mac binaries keep their symbols (the Intel build's tables; the PowerPC build, macppc/ppc.tsv) (re/names/mac/funcs.tsv, its calls in order in feat.tsv, kind c). For every
 # Windows function paired with a port function, the Mac function of the same name is lined up with it on the callees
 # already paired; a gap holding as many open Windows callees as Mac callees whose names nothing is paired with (1..3,
 # paired in order) suggests those names. Every caller suggesting something for a Windows function must agree. Also: the
@@ -11,7 +11,8 @@
 # `ret N` must agree; an owner the structure pass knows must be the name's class; and the GOG code must show positive
 # evidence for that port function of its own: shared paired callees, the virtual calls in order, values, globals or code
 # shape (winport). A suggestion without it stays unverified (listed, not answered).
-#   python3 -I tools/names/win_mac.py [--dry]   suggestions -> re/names/win-mac.tsv; verified ones through write_answers
+#   python3 -I tools/names/win_mac.py [--dry]   suggestions -> re/names/win-mac.tsv; verified ones through write_answers;
+#                                               unverified ones only as a role (a hint for reading, never an answer)
 # Controls: (1) suggestions: each paired callee hidden in turn, the suggestion must name its own port function;
 # (2) verification: for each right control suggestion, a wrong port function of the same class with the same `ret N` is
 # planted in its place and must be refused. Written only when (wrong suggestion rate) x (rate verification lets a wrong
@@ -106,6 +107,24 @@ def suggest_values(pw):
     return out
 
 
+# a second named build: the 2004 PowerPC Mac Deluxe (re/names/macppc/ppc.tsv: F address name / C caller callee, from
+# llvm-objdump of its __text and __coalesced_text). Its compiler inlined other things, so it keeps some helpers separate.
+ppc_name, ppc_by_name, ppc_seq = {}, collections.defaultdict(list), collections.defaultdict(list)
+PPC = os.path.join(W.N, 'macppc', 'ppc.tsv')
+if os.path.exists(PPC):
+    for c in W.rows(PPC, skip=0):
+        if c[0] == 'F' and len(c) >= 3:
+            ppc_name[c[1]] = plain(c[2])
+    for c in W.rows(PPC, skip=0):
+        if c[0] == 'C' and c[2] in ppc_name:
+            n = ppc_name[c[2]]
+            if n not in ppc_seq[c[1]]:
+                ppc_seq[c[1]].append(n)
+    for a, n in ppc_name.items():
+        ppc_by_name[n].append(a)
+SOURCES = [(by_name, mseq), (ppc_by_name, ppc_seq)]
+
+
 def evidence(w, y, pw):
     s, kinds = 0.0, []
     wc = {pw[x] for x in S.wseq.get(w, ()) if x in pw}
@@ -140,6 +159,14 @@ def verify(w, y, pw, taken):
 
 
 def suggest(pw, hidden_w=None, hidden_n=None, only=None):
+    out = collections.defaultdict(set)
+    for src_by_name, src_seq in SOURCES:
+        for x, s in suggest_one(pw, src_by_name, src_seq, hidden_w, hidden_n, only).items():
+            out[x] |= s
+    return {x: next(iter(s)) for x, s in out.items() if len(s) == 1}
+
+
+def suggest_one(pw, by_name, mseq, hidden_w=None, hidden_n=None, only=None):
     taken_names = set(pw.values())
     out = collections.defaultdict(set)
     for w, p in pw.items():
@@ -166,7 +193,7 @@ def suggest(pw, hidden_w=None, hidden_n=None, only=None):
             if 1 <= len(wo) == len(mo) <= 3:
                 for x, n in zip(wo, mo):
                     out[x].add(n)
-    return {x: next(iter(s)) for x, s in out.items() if len(s) == 1}
+    return out
 
 
 pw0 = dict(S.port_of_win)
@@ -210,6 +237,8 @@ for w, n in sorted(props.items()):
                             evidence='Mac symbol suggested (aligned callees); GOG evidence: %s' % why))
 claims = collections.Counter(a['port'] for a in answers)
 answers = [a for a in answers if claims[a['port']] == 1]
+hints = [dict(address=w, answer='', role='Mac builds suggest %s (unverified: %s)' % (n, why))
+         for w, n, state, why in rows if state != 'verified']
 with open(os.path.join(W.N, 'win-mac.tsv'), 'w', encoding='utf-8') as fh:
     fh.write('windows\tsuggested name\tstate\tGOG evidence or reason\n')
     for r in rows:
@@ -226,5 +255,5 @@ print('estimated precision of verified answers: %.1f%%' % (100 * (1 - wrong_rate
 good = ok + bad >= 50 and vtried >= 50 and (1 - wrong_rate * accept_rate) >= 0.95
 if DRY:
     sys.exit(0)
-W.write_answers(TOOL, answers if good else [])
+W.write_answers(TOOL, (answers if good else []) + hints)
 print('written' if good else 'a control is under its bar: nothing written')
