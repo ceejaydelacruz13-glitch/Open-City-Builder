@@ -44,7 +44,7 @@ reads that copy's data folder and never changes it. Nothing from that copy may e
 
 ## Building and running (Linux)
 
-Needs clang with libc++, SDL3, libepoxy, FreeType, libpng and libmpg123. FFmpeg is optional (the intro movies play
+Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo and libmpg123. FFmpeg is optional (the intro movies play
 when it is installed).
 
 ```bash

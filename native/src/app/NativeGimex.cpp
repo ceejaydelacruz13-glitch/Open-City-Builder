@@ -1,18 +1,25 @@
 // The image codecs behind cGZGimexReader / cGZGimexWriter. The original links EA's Gimex library; that library is
 // third-party code outside the specs (gimex.md: "FreeCity4 uses its own decoders and encoders for the formats it
-// needs"), so the port answers the IGimexLibrary calls with libpng for PNG and a small reader / writer for BMP.
+// needs"), so the port answers the IGimexLibrary calls with libpng for PNG, the system's libjpeg(-turbo) for JPEG and a
+// small reader / writer for BMP.
 //
 // Pixels cross the seam as Gimex frames, rows top down, the row pitch given by the caller: 32-bit little-endian A8R8G8B8
-// dwords (bytes B, G, R, A), or, for an 8-bit picture (a gray or palette PNG, an 8-bit BMP), one palette index a pixel with
+// dwords (bytes B, G, R, A), or, for an 8-bit picture (a gray or palette PNG, a gray JPEG, an 8-bit BMP), one palette index a pixel with
 // the palette (bytes B, G, R, 0) in the frame description, as the factory's 8-bit translations expect (a gray picture's
-// palette is the identity, so an 8-bit gray buffer gets the gray values: the region height picture). The save description's alpha bits (+0x438) decide whether a PNG keeps its alpha.
+// palette is the identity, so an 8-bit gray buffer gets the gray values: the region height picture). The save description's alpha bits (+0x438) decide whether a PNG keeps its alpha;
+// its quality (+0x430: the animation recorder and the picture view ask 100, the snapshot 10-100) is the JPEG quality.
 #include "app/NativeGimex.h"
 
 #include <png.h>
 
+#include <csetjmp>
+#include <cstdio>   // jpeglib.h needs FILE first
+#include <jpeglib.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -26,7 +33,7 @@
 namespace native {
 namespace {
 
-enum Module : int { kNone = 0, kPng = kGimexModulePng, kBmp = kGimexModuleBmp };
+enum Module : int { kNone = 0, kPng = kGimexModulePng, kBmp = kGimexModuleBmp, kJpg = kGimexModuleJpg };
 
 bool ReadAll(cIGZFile* file, std::vector<std::uint8_t>& out) {
     if (!file || !file->IsOpen()) return false;
@@ -145,6 +152,98 @@ bool DecodeBmp(const std::vector<std::uint8_t>& data, Stream& s) {
     return true;
 }
 
+// libjpeg reports errors through a callback that must not return: it jumps back to the call.
+struct JpegError {
+    jpeg_error_mgr manager;
+    std::jmp_buf jump;
+};
+void JpegFail(j_common_ptr info) { std::longjmp(reinterpret_cast<JpegError*>(info->err)->jump, 1); }
+void JpegQuiet(j_common_ptr, int) {}   // warnings (a damaged but readable file) are not printed
+
+// JPEG: a gray picture becomes an indexed frame with the identity palette (as a gray PNG), the rest 32-bit BGRA.
+bool DecodeJpeg(const std::vector<std::uint8_t>& data, Stream& s) {
+    struct State {
+        jpeg_decompress_struct info;
+        JpegError error;
+    };
+    const auto state = std::make_unique<State>();
+    jpeg_decompress_struct& info = state->info;
+    info.err = jpeg_std_error(&state->error.manager);
+    state->error.manager.error_exit = JpegFail;
+    state->error.manager.emit_message = JpegQuiet;
+    if (setjmp(state->error.jump)) {
+        jpeg_destroy_decompress(&info);
+        return false;
+    }
+    jpeg_create_decompress(&info);
+    jpeg_mem_src(&info, data.data(), static_cast<unsigned long>(data.size()));
+    if (jpeg_read_header(&info, TRUE) != JPEG_HEADER_OK) {
+        jpeg_destroy_decompress(&info);
+        return false;
+    }
+    if (info.jpeg_color_space != JCS_GRAYSCALE && info.jpeg_color_space != JCS_YCbCr && info.jpeg_color_space != JCS_RGB) {
+        jpeg_destroy_decompress(&info);   // CMYK / YCCK: not a picture the game writes
+        return false;
+    }
+    s.bits = info.jpeg_color_space == JCS_GRAYSCALE ? 8 : 32;
+    info.out_color_space = s.bits == 8 ? JCS_GRAYSCALE : JCS_EXT_BGRA;
+    jpeg_start_decompress(&info);
+    s.width = static_cast<int>(info.output_width);
+    s.height = static_cast<int>(info.output_height);
+    if (s.bits == 8)
+        for (int i = 0; i < 256; ++i) std::memset(&s.palette[i * 4], i, 3);
+    const std::size_t row = static_cast<std::size_t>(s.width) * static_cast<std::size_t>(s.bits / 8);
+    s.bgra.assign(row * static_cast<std::size_t>(s.height), 0);
+    while (info.output_scanline < info.output_height) {
+        JSAMPROW line = s.bgra.data() + row * info.output_scanline;
+        jpeg_read_scanlines(&info, &line, 1);
+    }
+    if (s.bits == 32)
+        for (std::size_t i = 3; i < s.bgra.size(); i += 4) s.bgra[i] = 0xff;
+    jpeg_finish_decompress(&info);
+    jpeg_destroy_decompress(&info);
+    return true;
+}
+
+// A baseline color JPEG from the 32-bit frame; quality 1-100 (0 = libjpeg's default, 75), 4:4:4 from 90 up, else 4:2:0.
+bool EncodeJpeg(const Stream& s, const std::uint8_t* pixels, std::size_t pitch, std::uint32_t quality, std::vector<std::uint8_t>& out) {
+    struct State {   // on the heap: what changes after setjmp must not be an automatic variable
+        jpeg_compress_struct info;
+        JpegError error;
+        unsigned char* buffer = nullptr;
+        unsigned long size = 0;
+        ~State() { std::free(buffer); }
+    };
+    const auto state = std::make_unique<State>();
+    jpeg_compress_struct& info = state->info;
+    info.err = jpeg_std_error(&state->error.manager);
+    state->error.manager.error_exit = JpegFail;
+    state->error.manager.emit_message = JpegQuiet;
+    if (setjmp(state->error.jump)) {
+        jpeg_destroy_compress(&info);
+        return false;
+    }
+    jpeg_create_compress(&info);
+    jpeg_mem_dest(&info, &state->buffer, &state->size);
+    info.image_width = static_cast<JDIMENSION>(s.width);
+    info.image_height = static_cast<JDIMENSION>(s.height);
+    info.input_components = 4;
+    info.in_color_space = JCS_EXT_BGRA;
+    jpeg_set_defaults(&info);
+    if (quality != 0) jpeg_set_quality(&info, static_cast<int>(std::min<std::uint32_t>(quality, 100)), TRUE);
+    if (quality >= 90)   // full-resolution color at the high settings (the recorder and the picture view ask 100), as common encoders do
+        for (int c = 0; c < info.num_components; ++c) info.comp_info[c].h_samp_factor = info.comp_info[c].v_samp_factor = 1;
+    jpeg_start_compress(&info, TRUE);
+    while (info.next_scanline < info.image_height) {
+        JSAMPROW line = const_cast<JSAMPROW>(pixels + pitch * info.next_scanline);
+        jpeg_write_scanlines(&info, &line, 1);
+    }
+    jpeg_finish_compress(&info);
+    out.assign(state->buffer, state->buffer + state->size);
+    jpeg_destroy_compress(&info);
+    return true;
+}
+
 bool EncodePng(const Stream& s, const std::uint8_t* pixels, std::size_t pitch, bool alpha, std::vector<std::uint8_t>& out) {
     png_image image;
     std::memset(&image, 0, sizeof image);
@@ -210,7 +309,7 @@ public:
         std::string e = extension ? extension : "";
         if (!e.empty() && e[0] == '.') e.erase(0, 1);
         std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        const int module = e == "png" ? kPng : e == "bmp" ? kBmp : kNone;
+        const int module = e == "png" ? kPng : e == "bmp" ? kBmp : e == "jpg" || e == "jpeg" ? kJpg : kNone;
         if (module != kNone) current_ = module;
         return module;
     }
@@ -226,6 +325,7 @@ public:
         if (!read) return 0;
         if (current_ == kPng && png_sig_cmp(head, 0, 8) == 0) return 100;
         if (current_ == kBmp && head[0] == 'B' && head[1] == 'M') return 100;
+        if (current_ == kJpg && head[0] == 0xff && head[1] == 0xd8 && head[2] == 0xff) return 100;
         return 0;
     }
     std::uint32_t Open(void** stream, cIGZFile* file) override {
@@ -234,7 +334,7 @@ public:
         if (!ReadAll(file, data)) return 0;
         auto s = std::make_unique<Stream>();
         s->module = current_;
-        const bool ok = current_ == kPng ? DecodePng(data, *s) : current_ == kBmp ? DecodeBmp(data, *s) : false;
+        const bool ok = current_ == kPng ? DecodePng(data, *s) : current_ == kBmp ? DecodeBmp(data, *s) : current_ == kJpg ? DecodeJpeg(data, *s) : false;
         if (!ok) return 0;
         *stream = s.release();
         return 1;
@@ -265,7 +365,7 @@ public:
     }
     bool WriteOpen(void** stream, cIGZFile* file, std::uint32_t) override {
         *stream = nullptr;
-        if (!file || !file->IsOpen() || (current_ != kPng && current_ != kBmp)) return false;
+        if (!file || !file->IsOpen() || (current_ != kPng && current_ != kBmp && current_ != kJpg)) return false;
         auto* s = new Stream;
         s->module = current_;
         s->output = file;
@@ -283,6 +383,10 @@ public:
         const auto* source = static_cast<const std::uint8_t*>(pixels);
         if (s->module == kPng) {
             if (!EncodePng(*s, source, pitch, alphaBits != 0, bytes)) return 0;
+        } else if (s->module == kJpg) {
+            std::uint32_t quality = 0;
+            std::memcpy(&quality, reinterpret_cast<const std::uint8_t*>(info) + kGimexInfoQuality, 4);
+            if (!EncodeJpeg(*s, source, pitch, quality, bytes)) return 0;
         } else {
             EncodeBmp(*s, source, pitch, bytes);
         }

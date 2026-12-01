@@ -10,7 +10,7 @@ No game data is included: the game reads your own copy's data folder and never c
 
 ## Building and running
 
-Needs clang with libc++, SDL3, libepoxy, FreeType, libpng and libmpg123; FFmpeg is optional (intro movies).
+Needs clang with libc++, SDL3, libepoxy, FreeType, libpng, libjpeg-turbo and libmpg123; FFmpeg is optional (intro movies).
 
 ```bash
 scripts/build_linux_game.sh                  # incremental; installs ../bin/open-city-builder

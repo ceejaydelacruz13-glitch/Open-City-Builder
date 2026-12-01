@@ -5,14 +5,14 @@
 #   JOBS=N scripts/build_linux_game.sh      N parallel compiles (default: a quarter of the cores, so the desktop stays usable)
 #   SC4_GAME_CONTENTS=<folder with GameData/> build/sc4_game_linux [--shot out.png [--frames N] | --script scenario.txt]
 # A header edit rebuilds only the objects that include it (each object keeps the list of what it included in <object>.d).
-# Needs clang, ar, xxd, libc++, SDL3, libepoxy, FreeType, libpng and libmpg123 (the Mac-derived classes assert libc++'s layouts).
+# Needs clang, ar, xxd, libc++, SDL3, libepoxy, FreeType, libpng, libjpeg(-turbo) and libmpg123 (the Mac-derived classes assert libc++'s layouts).
 set -e
 cd "$(dirname "$0")/.."
 MODE=${1:-fast}
 if [ "$MODE" = debug ]; then OBJ=build/linux_obj_debug; OUT=build/sc4_game_linux_debug; OPT="-O0 -g -fno-omit-frame-pointer -fsanitize=address -DOCB_THREADCHECK"; LD="-fsanitize=address"
 else OBJ=build/linux_obj; OUT=build/sc4_game_linux; OPT="-O1 -g"; LD=""; fi
 mkdir -p $OBJ
-PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libmpg123)"
+PKG="$(pkg-config --cflags sdl3 epoxy freetype2 libpng libjpeg libmpg123)"
 # The intro movies decode through FFmpeg when it is installed (libavformat, libavcodec, libavutil, libswscale, libswresample);
 # without it the game builds the same and skips the intro.
 FFMPEG_PKGS="libavformat libavcodec libavutil libswscale libswresample"
@@ -57,7 +57,7 @@ if [ -s "$FAILED" ]; then
   rm -f "$FAILED"; exit 1
 fi
 rm -f "$FAILED"
-clang++ -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a $(pkg-config --libs sdl3 epoxy freetype2 libpng libmpg123) $FFMPEG_LIBS -o $OUT
+clang++ -stdlib=libc++ $LD $OBJS $OBJ/lua50/liblua50.a $(pkg-config --libs sdl3 epoxy freetype2 libpng libjpeg libmpg123) $FFMPEG_LIBS -o $OUT
 echo "built $OUT"
 # The runnable dev build in the project's bin/ folder (gitignored): the executable and its launcher, bin/open-city-builder.
 if [ "$MODE" != debug ]; then

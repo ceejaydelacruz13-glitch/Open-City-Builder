@@ -1,5 +1,5 @@
 // The port's image codecs through cGZGimexFactory: a 32-bit buffer saved as PNG (alpha kept for A8R8G8B8, dropped for
-// X8R8G8B8) and as BMP, then loaded back; the 16-bit conversions both ways (gimex.md sections 5 and 6); 8-bit gray PNGs
+// X8R8G8B8), as BMP and as JPEG, then loaded back; the 16-bit conversions both ways (gimex.md sections 5 and 6); 8-bit gray PNGs
 // and 8-bit BMPs arrive as indexed frames, so an 8-bit gray buffer gets the values themselves (the region height picture).
 #include <cstdio>
 #include <cstdlib>
@@ -7,7 +7,11 @@
 #include <string>
 #include <vector>
 
+#include <algorithm>
 #include <png.h>
+
+#include <cstdio>
+#include <jpeglib.h>
 
 #include "app/NativeGimex.h"
 #include "gz/Buffer.h"
@@ -167,6 +171,82 @@ int main() {
         CHECK(gray->Width() == 2 && bits[0] == 100 && bits[1] == 101 && bits[stride] == 200 && bits[stride + 1] == 201);
     }
 
+    // JPEG (6d). A smooth 16 x 16 picture saved as .jpg at quality 100 comes back within a few steps a channel, opaque; the
+    // file is a JPEG; at quality 10 the file is smaller (the description's quality reaches the encoder).
+    cGZBuffer* smooth = Make(16, 16, 8, 32);
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) Set32(smooth, x, y, static_cast<std::uint32_t>(x * 15) << 16 | static_cast<std::uint32_t>(y * 15) << 8 | static_cast<std::uint32_t>(120 + x + y));
+    const auto fileSize = [](const std::string& path) {
+        std::FILE* f = std::fopen(path.c_str(), "rb");
+        if (!f) return -1L;
+        std::fseek(f, 0, SEEK_END);
+        const long n = std::ftell(f);
+        std::fclose(f);
+        return n;
+    };
+    {
+        CHECK(factory.SaveToFile(cRZString((base + "_h.jpg").c_str()), smooth, 100));
+        std::uint8_t head[3] = {};
+        if (std::FILE* f = std::fopen((base + "_h.jpg").c_str(), "rb")) { CHECK(std::fread(head, 1, 3, f) == 3); std::fclose(f); }
+        CHECK(head[0] == 0xff && head[1] == 0xd8 && head[2] == 0xff);
+        CHECK(factory.LoadFromFile(cRZString((base + "_h.jpg").c_str()), back, 9));
+        CHECK(back->Width() == 16 && back->Height() == 16);
+        int worst = 0;
+        bool opaqueAll = true;
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) {
+                const std::uint32_t a = Pixel32(smooth, x, y), b = Pixel32(back, x, y);
+                opaqueAll = opaqueAll && (b >> 24) == 0xff;
+                for (int shift : {0, 8, 16}) worst = std::max(worst, std::abs(static_cast<int>((a >> shift) & 0xff) - static_cast<int>((b >> shift) & 0xff)));
+            }
+        CHECK(opaqueAll && worst <= 3);
+        CHECK(factory.SaveToFile(cRZString((base + "_i.jpeg").c_str()), smooth, 10));
+        CHECK(fileSize(base + "_i.jpeg") > 0 && fileSize(base + "_i.jpeg") < fileSize(base + "_h.jpg"));
+    }
+    // An 8-bit gray JPEG into an 8-bit gray buffer: the values (nearly: JPEG is lossy at any quality), and into a 32-bit
+    // buffer as gray colors.
+    {
+        std::uint8_t values[8 * 8];
+        for (int i = 0; i < 64; ++i) values[i] = static_cast<std::uint8_t>(60 + (i % 8) * 4 + (i / 8) * 3);
+        jpeg_compress_struct info;
+        jpeg_error_mgr error;
+        info.err = jpeg_std_error(&error);
+        jpeg_create_compress(&info);
+        std::FILE* f = std::fopen((base + "_j.jpg").c_str(), "wb");
+        jpeg_stdio_dest(&info, f);
+        info.image_width = 8;
+        info.image_height = 8;
+        info.input_components = 1;
+        info.in_color_space = JCS_GRAYSCALE;
+        jpeg_set_defaults(&info);
+        jpeg_set_quality(&info, 100, TRUE);
+        jpeg_start_compress(&info, TRUE);
+        while (info.next_scanline < 8) {
+            JSAMPROW row = values + info.next_scanline * 8;
+            jpeg_write_scanlines(&info, &row, 1);
+        }
+        jpeg_finish_compress(&info);
+        jpeg_destroy_compress(&info);
+        std::fclose(f);
+        CHECK(factory.LoadFromFile(cRZString((base + "_j.jpg").c_str()), gray, 2));
+        CHECK(gray->Width() == 8 && gray->Height() == 8);
+        int worst = 0;
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+                worst = std::max(worst, std::abs(static_cast<int>(static_cast<std::uint8_t*>(gray->GetColorSurfaceBits())[y * gray->GetColorSurfaceStride() + x]) - values[y * 8 + x]));
+        CHECK(worst <= 2);
+        CHECK(factory.LoadFromFile(cRZString((base + "_j.jpg").c_str()), back, 9));
+        const std::uint32_t c = Pixel32(back, 3, 0);
+        CHECK(((c >> 16) & 0xff) == ((c >> 8) & 0xff) && ((c >> 8) & 0xff) == (c & 0xff) && std::abs(static_cast<int>(c & 0xff) - values[3]) <= 2);
+    }
+    // A file named .jpg that is no JPEG: the load fails.
+    {
+        std::FILE* f = std::fopen((base + "_k.jpg").c_str(), "wb");
+        std::fputs("\xff\xd8\xffnot a picture", f);
+        std::fclose(f);
+        CHECK(!factory.LoadFromFile(cRZString((base + "_k.jpg").c_str()), back, 9));
+    }
+
     // Not an image: the load fails.
     {
         std::FILE* f = std::fopen((base + "_e.png").c_str(), "wb");
@@ -175,8 +255,8 @@ int main() {
         CHECK(!factory.LoadFromFile(cRZString((base + "_e.png").c_str()), back, 9));
     }
 
-    for (cGZBuffer* b : {source, back, opaque, rgb565, load565, load1555, load555, gray}) b->Release();
-    for (const char* s : {"_a.png", "_b.png", "_c.bmp", "_d.png", "_e.png", "_f.png", "_g.bmp"}) std::remove((base + s).c_str());
+    for (cGZBuffer* b : {source, back, opaque, rgb565, load565, load1555, load555, gray, smooth}) b->Release();
+    for (const char* s : {"_a.png", "_b.png", "_c.bmp", "_d.png", "_e.png", "_f.png", "_g.bmp", "_h.jpg", "_i.jpeg", "_j.jpg", "_k.jpg"}) std::remove((base + s).c_str());
     if (failures) std::printf("%d failure(s)\n", failures);
     else std::printf("app_nativegimex: all checks passed\n");
     return failures ? 1 : 0;
