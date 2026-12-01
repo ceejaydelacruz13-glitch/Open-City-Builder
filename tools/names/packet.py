@@ -56,8 +56,10 @@ def hand_rows():
 
 
 class World:
-    def __init__(self):
-        self.S = S = winport.State('packet')
+    def __init__(self, tool='packet'):
+        # checking and ingesting look at the ledger without this tool's own answers (a row's own answer must not
+        # make its definition look taken); building looks at the ledger as it is
+        self.S = S = winport.State(tool)
         self.named = W.names()
         self.sizes = W.functions()
         self.strs = W.strings()
@@ -404,11 +406,13 @@ def check(pid, w, CT, quiet=False):
         if ans in ('missing', 'unclear'):
             left.append((a, ans, port, conf, ev, pid))
             continue
-        auto = 0
+        auto, argbad = 0, ''
         if ans in ('wired', 'covered'):
             loc, name = port.split(' ', 1)
             f = loc.rsplit(':', 1)[0]
             name = name.strip()
+            if name not in S.defs and '(' in name and not name.startswith('operator()'):
+                name = name.split('(')[0].strip()         # a reader wrote the argument list too
             ln = loc.rsplit(':', 1)[1]
             if (f, name) not in defs:
                 # a definition the index does not hold (= default, a method written inside its class): the port carries
@@ -418,7 +422,7 @@ def check(pid, w, CT, quiet=False):
                     near = ' '.join(text[max(0, int(ln) - 2):int(ln) + 2])
                 except (OSError, ValueError):
                     near = ''
-                short = name.rsplit('::', 1)[-1].replace('operator', '').strip() or 'operator'
+                short = name.split('(')[0].rsplit('::', 1)[-1].strip() or name
                 if short not in near:
                     left.append((a, 'refused', port, conf, 'the port has no such definition at that line | ' + ev, pid))
                     continue
@@ -433,8 +437,7 @@ def check(pid, w, CT, quiet=False):
                     continue
                 pa = S.port_arg_bytes(name) if S.def_count[name] == 1 else None
                 if a in S.pops and pa is not None and S.pops[a] not in (pa, 0):
-                    left.append((a, 'refused', port, conf, 'argument bytes disagree (Windows pops %s, the port takes %s) | %s' % (S.pops[a], pa, ev), pid))
-                    continue
+                    argbad = 'argument bytes disagree (Windows pops %s, the port takes %s)' % (S.pops[a], pa)
             try:
                 body = '\n'.join(S.text(f)[line[0] - 1:line[0] - 1 + winport.def_body_lines(S, f, line[0])])
             except (OSError, IndexError):
@@ -445,6 +448,11 @@ def check(pid, w, CT, quiet=False):
                     auto += 1
             if S.def_count[name] == 1:
                 auto += sum(1 for x in CT.wvals(a) if x in CT.holds.get(name, ()))
+        if argbad and not (conf == 'high' and auto >= 2):
+            # a struct passed by value on Windows and by reference in the port differs too: taken only when the reader
+            # is sure and the check itself finds two things both sides share
+            left.append((a, 'refused', port, conf, argbad + ' | ' + ev, pid))
+            continue
         if conf == 'low' or (conf == 'medium' and not auto and not MEDIUM):
             left.append((a, 'weak ' + ans, port, conf, ev, pid))
             continue
@@ -469,7 +477,7 @@ def check(pid, w, CT, quiet=False):
 
 
 def ingest():
-    w = World()
+    w = World(TOOL)
     CT = winport.Content(w.S)
     allacc, allleft, under = [], [], []
     tot_r = tot_n = 0
@@ -542,7 +550,7 @@ if __name__ == '__main__':
     elif a[0] == '--rebuild':
         rebuild(a[1:])
     elif a[0] == '--check':
-        w = World()
+        w = World(TOOL)
         CT = winport.Content(w.S)
         for pid in a[1:]:
             check(pid, w, CT)
