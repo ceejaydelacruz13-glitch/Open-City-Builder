@@ -53,6 +53,9 @@ for dirpath, _, files in os.walk(SRC):
         text = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
         for m in re.finditer(r'(&\s*[\w:]+::|::)(\w+)\b(?!\s*\()', text):
             bare[m.group(2)] += 1
+        # calls the parsed graph can miss: member calls inside templates (T::Name(, obj.Name(, p->Name()
+        for m in re.finditer(r'(?:\.|->|(?<![\w:])[A-Z]\w{0,2}::)(\w+)\s*\(', text):
+            bare[m.group(1)] += 1
 
 # Windows side: callers and table slots
 callers, _ = W.calls()
