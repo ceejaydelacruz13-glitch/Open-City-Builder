@@ -111,8 +111,8 @@ def body_lines(name):
 
 
 def size_fits(w, p):
-    """a Windows function of more than 150 bytes is not a port body of one or two lines (an accessor)"""
-    return sizes.get(w, 0) <= 150 or body_lines(p) > 2
+    """a Windows function of more than 40 bytes is not a port body of one or two lines (an accessor)"""
+    return sizes.get(w, 0) <= 40 or body_lines(p) > 2
 
 
 def gaps(ws, ps, hidden_w=None, hidden_p=None):

@@ -66,8 +66,9 @@ def build(answers, rules, quiet=False, owner_rules=None):
     for a in sorted(base):
         rs = by.get(a, [])
         ai = int(a, 16)
-        best = None
-        for kind in W.ANSWER_KINDS:
+        # a verdict read by hand (win_hand.py) overrides every pass; otherwise the strongest answer
+        best = next((r for r in rs if r['tool'] == 'win_hand.py' and r['answer']), None)
+        for kind in (() if best else W.ANSWER_KINDS):
             best = next((r for r in rs if r['answer'] == kind), None)
             if best:
                 break
