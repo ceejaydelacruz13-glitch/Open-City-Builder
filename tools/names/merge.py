@@ -16,6 +16,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 N = os.path.join(ROOT, 're', 'names')
 LOCK, RUN = os.path.join(N, 'locked.tsv'), os.path.join(N, 'run', 'functions.tsv')
+ADD = os.path.join(N, 'additions.tsv')  # phase 6k passes (windows, name, method, mac i386, why): joined like a run
 OUT, CONF, CORR = os.path.join(N, 'functions.tsv'), os.path.join(N, 'conflicts.tsv'), os.path.join(N, 'corrections.tsv')
 
 if sys.argv[1:] == ['--lock']:
@@ -66,6 +67,8 @@ def key_pairs():
 
 
 lock, run, corr = load(LOCK), load(RUN), load(CORR)
+for a, row in load(ADD).items():  # after the run's own pairs: a pass of 6k never outvotes obname
+    run.setdefault(a, row)
 if not lock:
     sys.exit('merge.py: no lock (%s); make one with --lock from a reviewed functions.tsv' % LOCK)
 removed = set()

@@ -6,7 +6,7 @@
 # not kept). Read-only.
 R="$(cd "$(dirname "$0")/../.." && pwd)"; N="$R/re/names"
 awk -F'\t' '
-  FILENAME ~ /confirmed/ { if ($0 !~ /^#/ && NF >= 2) { want[$1] = $2; order[++n] = $1 } next }
+  FILENAME ~ /confirmed/ { if ($0 !~ /^#/ && NF >= 2) { w = $2; sub(/\(.*/, "", w); want[$1] = w; order[++n] = $1 } next }
   FILENAME ~ /port-windows/ { if (FNR > 1 && $4 != "") { a = sprintf("%08x", strtonum("0x" $4)); got[a] = (a in got) ? got[a] "|" $3 : $3 } next }
   { a = sprintf("%08x", strtonum("0x" $1)); nm = $2; sub(/\(.*/, "", nm); map[a] = nm }
   END {
