@@ -8,11 +8,13 @@
 #pragma once
 #include <string>
 
+#include "app/NativeBoot.h"
 #include "app/NativeCheats.h"
 #include "app/NativeIntro.h"
 #include "app/NativeKeyboard.h"
 #include "gz/WinKeyAcceleratorRes.h"
 #include "sc4/TimeDisplayMiniWindowWinProc.h"
+#include "sc4/App.h"
 #include "sc4/WinSC4App.h"
 
 namespace native {
@@ -45,7 +47,11 @@ public:
     }
     void DoModelessClockWindow() override { sc4::cSC4TimeDisplayMiniWindowWinProc::DoModelessWin(); }
     cIGZWin* CreateCheatCodeEntryDialog() override { return native::CreateCheatCodeEntryDialog(); }
-    void AppFocus(bool) override {}
+    // cWinSC4App::DoMessage on the focus change 0x4348b111 calls the app's GainLoseFocus (Windows 0x00449340): a full game
+    // pause on focus loss when the preference (-g p, byte 0x4a4) asks for it.
+    void AppFocus(bool gained) override {
+        if (cSC4App* app = native::BootApplication()) app->GainLoseFocus(gained);
+    }
 
     // _sReadyToHearMusic = 1 at the end of CreateRegionScreen. The host records it so a caller can see the region screen
     // got far enough to ask for its music, which is the signal the audio path keys off.

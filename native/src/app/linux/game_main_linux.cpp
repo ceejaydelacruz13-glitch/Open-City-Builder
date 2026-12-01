@@ -1101,6 +1101,16 @@ double gWheel = 0;
 void HandleEvent(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: gQuit = true; break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
+        // The Windows canvas sends the main window 0x4348b111 (data1 = has focus) on activation; cWinSC4App passes it to
+        // the app (pause on focus loss) and rebroadcasts it (the sound manager pauses its voices).
+        if (gAppWindow) {
+            cGZMessage focus;
+            focus.type = 0x4348b111;
+            focus.param1 = e.type == SDL_EVENT_WINDOW_FOCUS_GAINED ? 1 : 0;
+            gAppWindow->DoMessage(focus);
+        }
+        break;
     case SDL_EVENT_MOUSE_MOTION: gButtons = e.motion.state; PostMouse(kGZMsgMouseMove, e.motion.x, e.motion.y); break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: {
         const bool down = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
