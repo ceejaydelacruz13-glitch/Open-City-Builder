@@ -67,6 +67,9 @@ fits and something is unverified; `low` when it is a best guess.
 - When the port has two identical copies of a function, name the one the row's caller reaches and mention the other.
 - The class printed on a row comes from its callers and can be wrong. The decompile decides.
 - Comments in the port that carry hexadecimal addresses belong to another build. They say nothing about a row.
+- A virtual call in the decompile shows the Windows slot offset. Find the method by counting the virtual methods of
+  the port's interface header in order, 4 bytes per slot. Offsets written in port comments are another build's and
+  are larger; do not shift by a constant and trust the result without a second sign.
 
 ## Rules
 

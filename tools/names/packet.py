@@ -324,7 +324,13 @@ def same_def(a, b):
     if not a or not b or ' ' not in a or ' ' not in b:
         return False
     (la, na), (lb, nb) = a.split(' ', 1), b.split(' ', 1)
-    return na.strip() == nb.strip() and la.rsplit(':', 1)[0] == lb.rsplit(':', 1)[0]
+    na, nb = na.split('(')[0].strip(), nb.split('(')[0].strip()
+    if la.rsplit(':', 1)[0] != lb.rsplit(':', 1)[0]:
+        return False
+    if na == nb:
+        return True
+    # the same line with the class left off the name is the same definition
+    return la == lb and (na.endswith('::' + nb) or nb.endswith('::' + na))
 
 
 def read_verdicts(pid):
@@ -361,7 +367,7 @@ def check(pid, w, CT, quiet=False):
     for f, line, name, win in W.port_defs():
         defs.setdefault((f, name), []).append((line, win))
     notes = list(bad)
-    right = tried = unclear = 0
+    right = tried = unclear = falsemiss = 0
     conf_right, conf_n = collections.Counter(), collections.Counter()
     for rid, k in key.items():
         if k[2] != 'control':
@@ -382,6 +388,12 @@ def check(pid, w, CT, quiet=False):
                 notes.append('control %s (%s) WRONG: said %s %s [%s], truth replaced' % (rid, k[1], v[1], v[2], v[3]))
             continue
         ok = same_def(v[2], k[4]) and (v[1] == k[3] or k[3] == 'covered' and v[1] == 'wired')
+        if not ok and v[1] == 'missing':
+            # a control called missing: it never reaches the ledger (missing rows are read in the main session), so it
+            # is counted apart from the wrong answers the bar is about
+            falsemiss += 1
+            notes.append('control %s (%s) called missing [%s], truth %s %s' % (rid, k[1], v[3], k[3], k[4]))
+            continue
         if not ok and k[3] == 'covered' and v[1] in ('covered', 'replaced', 'compiler'):
             notes.append('control %s (%s) not scored: said %s %s, a hand verdict has covered %s' % (rid, k[1], v[1], v[2], k[4]))
             continue          # covered somewhere else can be as right as the hand verdict
@@ -465,22 +477,22 @@ def check(pid, w, CT, quiet=False):
         left.append((r[0], 'refused', r[2], '', 'two rows of the packet claim this definition | ' + r[3], pid))
     if not quiet:
         kinds = collections.Counter(r[1] for r in accepted)
-        print('%s: controls %d right of %d (%.0f%%; %d not answered)%s; rows %d: accepted %d (%s), left %d (%s)' % (
-            pid, right, tried, 100 * score, unclear, '' if score >= BAR else '  UNDER THE BAR',
+        print('%s: controls %d right of %d (%.0f%%; %d not answered, %d called missing)%s; rows %d: accepted %d (%s), left %d (%s)' % (
+            pid, right, tried, 100 * score, unclear, falsemiss, '' if score >= BAR else '  UNDER THE BAR',
             len(rows), len(accepted), ', '.join('%s %d' % x for x in kinds.most_common()),
             len(left), ', '.join('%s %d' % x for x in collections.Counter(r[1] for r in left).most_common())))
         print('   controls by confidence: ' + ', '.join('%s %d/%d' % (c, conf_right[c], conf_n[c]) for c in ('high', 'medium', 'low') if conf_n[c]))
         for n in notes:
             print('   ' + n)
     return dict(score=score, tried=tried, right=right, accepted=accepted, left=left, notes=notes,
-                conf_right=conf_right, conf_n=conf_n)
+                conf_right=conf_right, conf_n=conf_n, falsemiss=falsemiss)
 
 
 def ingest():
     w = World(TOOL)
     CT = winport.Content(w.S)
     allacc, allleft, under = [], [], []
-    tot_r = tot_n = 0
+    tot_r = tot_n = tot_m = 0
     cr, cn = collections.Counter(), collections.Counter()
     for pid in sorted(os.listdir(PK)):
         if not os.path.exists(os.path.join(PK, pid, 'verdicts.tsv')):
@@ -488,6 +500,7 @@ def ingest():
         r = check(pid, w, CT, quiet=True)
         tot_r += r['right']
         tot_n += r['tried']
+        tot_m += r['falsemiss']
         for c in ('high', 'medium', 'low'):
             cr[c] += r['conf_right'][c]
             cn[c] += r['conf_n'][c]
@@ -513,8 +526,8 @@ def ingest():
     print('ingest: %d answers written (%s); %d rows left to read (%s); %d definitions claimed across packets set aside' % (
         len(new), ', '.join('%s %d' % x for x in collections.Counter(r['answer'] for r in new).most_common()),
         len(allleft), ', '.join('%s %d' % x for x in collections.Counter(r[1] for r in allleft).most_common()), len(dups)))
-    print('controls over all packets: %d right of %d answered (%.1f%%); %s' % (
-        tot_r, tot_n, 100.0 * tot_r / max(1, tot_n), ', '.join('%s %d/%d' % (c, cr[c], cn[c]) for c in ('high', 'medium', 'low') if cn[c])))
+    print('controls over all packets: %d right of %d answered (%.1f%%), %d more called missing; %s' % (
+        tot_r, tot_n, 100.0 * tot_r / max(1, tot_n), tot_m, ', '.join('%s %d/%d' % (c, cr[c], cn[c]) for c in ('high', 'medium', 'low') if cn[c])))
     if under:
         print('packets under the bar, nothing taken: ' + '; '.join(under))
 
