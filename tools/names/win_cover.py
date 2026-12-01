@@ -44,6 +44,19 @@ def main():
         print('%d open functions to watch (%d open, %d already reached in earlier runs) -> %s' % (
             len(keep), sum(1 for a in base if led[a][4] == 'open'), len(seen), out))
         return
+    if '--rename' in sys.argv:
+        # --rename OLD NEW: relabel a stage (a run whose stages were named wrongly)
+        i = sys.argv.index('--rename')
+        old, new = sys.argv[i + 1], sys.argv[i + 2]
+        seen = seen_so_far()
+        n = sum(1 for a in seen if seen[a] == old)
+        with open(COVER, 'w', encoding='utf-8') as f:
+            f.write('address\tfirst reached in\n')
+            for a in sorted(seen):
+                f.write('%s\t%s\n' % (a, new if seen[a] == old else seen[a]))
+        W.write_answers('win_cover.py', [dict(address=a, evidence='retail runs it: first reached in ' + (new if s == old else s)) for a, s in seen.items()])
+        print('%d functions relabeled %s -> %s' % (n, old, new))
+        return
     if '--import' in sys.argv:
         # --import HITS NAME [HITS NAME ...]: stages in order; a function belongs to the first stage that reached it
         args = sys.argv[sys.argv.index('--import') + 1:]

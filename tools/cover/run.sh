@@ -12,8 +12,21 @@
 # COVER_DRY=1 stops before step 3 (checks everything but the game).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+# A run takes many minutes and bash reads its script as it goes: an edit to this file during a run would shift what it
+# executes next (it once started the game twice). So the run executes from a private copy of the script.
+if [[ -z "${COVER_FROM_COPY:-}" ]]; then
+  mkdir -p "$root/scratch/cover"
+  copy="$root/scratch/cover/run.sh.$$"
+  cp "$0" "$copy"
+  COVER_FROM_COPY=1 COVER_ROOT="$root" bash "$copy" "$@"; rc=$?
+  rm -f "$copy"
+  exit $rc
+fi
+root="${COVER_ROOT:-$root}"
 name="${1:?usage: tools/cover/run.sh NAME [ACTIONS_FILE] [MAX_SECONDS]}"
 actions="${2:-}"
+# the session runs in the game's folder: the action file must be named by its full path
+[[ -n "$actions" ]] && { [[ -f "$actions" ]] || { echo "no action file $actions" >&2; exit 2; }; actions="$(cd "$(dirname "$actions")" && pwd)/$(basename "$actions")"; }
 max="${3:-240}"
 work="$root/scratch/cover"
 logs="$root/scratch/testbed/logs"
