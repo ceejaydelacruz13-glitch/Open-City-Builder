@@ -2,7 +2,8 @@
 # Phase 6l: open Windows (GOG 1.1.641) functions answered by what they are a copy of.
 #  1. creators   a function the class-ID pass names "creator of X" (operator new + X's constructor) is wired to the port's
 #                GZCOM_CreateX, the definition that builds the object (not the weak SC4_UNWIRED fallback in GZCOM.cpp,
-#                which made every creator a two-definition name the other passes skip). Checked: the constructor the
+#                which made every creator a two-definition name the other passes skip); `covered` when the port builds
+#                X directly (new / make_unique outside the creator files: its own city-class factory). Checked: the constructor the
 #                Windows creator calls (win_small.py) must belong to X too when it is named. A class whose only port
 #                creator is the fallback goes to re/names/family-creators-missing.tsv (the port cannot create it by ID).
 #  2. families   structural copies (the decompile with addresses, numbers and variable names blanked, >= MIN_LINES lines,
@@ -43,14 +44,36 @@ for r in W.load_answers():
 def creator_defs():
     out = collections.defaultdict(list)
     for f, line, name, _ in W.port_defs():
-        if name.startswith('GZCOM_Create'):
+        short = name.rsplit('::', 1)[-1]               # some creators sit in namespace gzcom
+        if short.startswith('GZCOM_Create'):
             body = winport.def_body_lines(S, f, line)
             text = '\n'.join(S.text(f)[line - 1:line - 1 + body])
-            out[name[len('GZCOM_Create'):]].append((f, line, name, 'SC4_UNWIRED' in text or 'weak' in text))
+            stub = 'SC4_UNWIRED' in text or '__attribute__((weak))' in S.text(f)[line - 1]
+            out[short[len('GZCOM_Create'):]].append((f, line, name, stub))
+    return out
+
+
+def direct_constructions():
+    """class -> the first place the port builds it with new / make_unique outside the GZCOM creator files"""
+    rx = re.compile(r'\bnew\s+(?:\w+::)*(\w+)\s*[({]|make_(?:unique|shared)<(?:\w+::)*(\w+)>')
+    out = {}
+    src = os.path.join(W.ROOT, 'native', 'src')
+    for d, _, files in sorted(os.walk(src)):
+        if os.sep + 'gzcom_creators' in d:
+            continue
+        for fn in sorted(files):
+            if not fn.endswith(('.cpp', '.h')) or fn.startswith('GZCOM'):
+                continue
+            path = os.path.join(d, fn)
+            rel = os.path.relpath(path, W.ROOT)
+            for i, l in enumerate(open(path, encoding='utf-8', errors='replace'), 1):
+                for m in rx.finditer(l.split('//')[0]):
+                    out.setdefault(m.group(1) or m.group(2), '%s:%d' % (rel, i))
     return out
 
 
 cdefs = creator_defs()
+built = direct_constructions()
 creator_answers, missing, creator_bad, creator_suspects, checked = [], [], [], [], 0
 for w, c in S.ledger.items():
     if len(c) < 4 or not c[3].startswith('creator of '):
@@ -75,6 +98,14 @@ for w, c in S.ledger.items():
         creator_answers.append(dict(address=w, answer='wired', port='%s:%d %s' % (f, line, name),
                                     evidence='creator of %s (class ID registration%s) = the port\'s GZCOM creator'
                                              % (k, ', constructor ' + ctor if ctor else '')))
+    elif k in built and 'GZCOM_Create' + k in S.text(built[k].rsplit(':', 1)[0])[int(built[k].rsplit(':', 1)[1]) - 1]:
+        creator_answers.append(dict(address=w, answer='wired', port='%s GZCOM_Create%s' % (built[k], k),
+                                    evidence='creator of %s (class ID registration%s) = the port\'s GZCOM creator (in a '
+                                             'namespace the definition index misses)' % (k, ', constructor ' + ctor if ctor else '')))
+    elif k in built:
+        creator_answers.append(dict(address=w, answer='covered',
+                                    evidence='creator of %s (class ID registration%s); the port builds it directly at %s'
+                                             % (k, ', constructor ' + ctor if ctor else '', built[k])))
     else:
         missing.append((w, S.sizes.get(w, 0), k, 'fallback only' if cdefs.get(k) else 'no creator', ctor))
 with open(os.path.join(W.N, 'family-creators-missing.tsv'), 'w', encoding='utf-8') as fh:
@@ -174,9 +205,9 @@ with open(os.path.join(W.N, 'family-suspects.tsv'), 'w', encoding='utf-8') as fh
     for row in sorted(suspects):
         fh.write('%s\t%s\t%s\t%s\t%d\t%s\n' % row)
 
-print('creators: %d wired (%d checked against their constructor), %d missing in the port (family-creators-missing.tsv), '
+print('creators: %d answered (%d covered by a direct construction; %d checked against their constructor), %d missing in the port (family-creators-missing.tsv), '
       '%d with a constructor of another class, %d wired elsewhere by a pass (suspects)'
-      % (len(creator_answers), checked, len(missing), len(creator_bad), len(creator_suspects)))
+      % (len(creator_answers), sum(r['answer'] == 'covered' for r in creator_answers), checked, len(missing), len(creator_bad), len(creator_suspects)))
 for row in creator_bad[:5]:
     print('  creator check failed: %s class %s constructor %s' % row)
 print('families: %d answers by kind %s; %d suspects (family-suspects.tsv)'

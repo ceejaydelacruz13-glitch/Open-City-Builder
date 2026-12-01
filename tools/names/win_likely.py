@@ -18,7 +18,8 @@
 #             answers when the control passes
 #   likely    W is y's best too, below that: read these first (review.py on the queue below; ~50-90% top-1 right).
 #             Each row carries its chance: the share right in the control among rows of the same evidence kinds, score
-#             band and margin band; the queue is sorted by it
+#             band and margin band; the queue is sorted by it. It is measured on functions already paired: the open
+#             ones are the harder cases, so read it as an order, not a promise (s120: a 96% band read 1 right of 3)
 #   taken     W's best y prefers another Windows function: W's own port function is probably unpaired elsewhere or absent
 #   none      no port function offers any evidence. NOT "not ported": 44% of hidden paired functions land here too
 #             (no values, globals or paired neighbours to search by)
