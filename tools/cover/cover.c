@@ -9,6 +9,9 @@
 //     city load with breakpoints planted ended the process silently (s117), so the lists use lengths.
 // Every second in which something new was reached, the hits so far go to ob-cover-hits.txt (address, order of first
 // reach); the file not changing means the program is running nothing new.
+// Call sites: every call into a jump-patched function passes its return address to record(), which keeps up to
+// kSites distinct ones per function; a function stops recording after kCalls calls or kSites sites (the stub then goes
+// straight to the moved bytes). They go to ob-cover-edges.txt ("ADDRESS SITE SITE ..."), virtual calls included.
 // Only confirmed entry points belong in the list (a called address or a class table slot): a byte planted in data that
 // the program reads would change what it reads.
 // Build: tools/cover/build.sh (32-bit MinGW; no C runtime).
@@ -21,6 +24,13 @@ static volatile unsigned char g_flag[MAX_ADDR];   // set by the stub on the firs
 static volatile unsigned long g_caller[MAX_ADDR];  // the return address on the stack at the first reach (the caller)
 static unsigned char g_orig[MAX_ADDR];
 static volatile long g_hit[MAX_ADDR];       // 0 = not reached, else the order of first reach
+#define kSites 8
+#define kCalls 20000
+static volatile unsigned char g_seen[MAX_ADDR];            // reached (jump-patched functions)
+static volatile unsigned long g_sites[MAX_ADDR][kSites];   // distinct return addresses
+static volatile unsigned char g_nsite[MAX_ADDR];
+static volatile long g_calls[MAX_ADDR];
+static volatile long g_edges_changed;
 static unsigned g_count;
 static volatile long g_order;
 void* g_real[17];
@@ -159,28 +169,48 @@ static void load_list(void)
 
 static unsigned char* g_stubs;
 
+// called by the stubs (cdecl; the stub saves EAX, ECX and EDX around it)
+__attribute__((used)) static void __cdecl record(unsigned i, unsigned long ret)
+{
+    if (!g_caller[i]) g_caller[i] = ret;
+    g_seen[i] = 1;
+    unsigned n = g_nsite[i];
+    for (unsigned k = 0; k < n; ++k)
+        if (g_sites[i][k] == ret) goto counted;
+    if (n < kSites) {
+        g_sites[i][n] = ret;
+        g_nsite[i] = (unsigned char)(n + 1);
+        g_edges_changed = 1;
+    }
+counted:
+    if (++g_calls[i] >= kCalls || g_nsite[i] >= kSites) g_flag[i] = 1;   // enough: the stub skips record() from now on
+}
+
 static void plant(void)
 {
-    // a stub per jump-patched function (64 bytes each):
-    //   cmp byte [flag], 0 / jne moved / push eax / mov eax, [esp + 4] / mov [caller], eax / pop eax / mov byte [flag], 1
+    // a stub per jump-patched function (96 bytes each):
+    //   cmp byte [flag], 0 / jne moved / push eax, ecx, edx / record(i, return address) / pop edx, ecx, eax
     //   moved: the moved bytes / jmp back
     // The flags register is free at a function's entry (no calling convention passes anything in it).
-    g_stubs = (unsigned char*)VirtualAlloc(0, g_count * 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    g_stubs = (unsigned char*)VirtualAlloc(0, g_count * 96, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     for (unsigned i = 0; i < g_count; ++i) {
         unsigned char* p = (unsigned char*)g_addr[i];
         DWORD old;
         if (i > 0 && g_addr[i] == g_addr[i - 1]) continue;
         unsigned n = g_len[i];
         if (n && g_stubs) {
-            unsigned char* st = g_stubs + i * 64;
+            unsigned char* st = g_stubs + i * 96;
             unsigned char* q = st;
             *q++ = 0x80; *q++ = 0x3D; *(unsigned long*)q = (unsigned long)&g_flag[i]; q += 4; *q++ = 0x00;   // cmp byte [flag], 0
-            *q++ = 0x75; *q++ = 18;                                                                         // jne +18 (to the moved bytes)
+            *q++ = 0x75; *q++ = 26;                                                                         // jne +26 (to the moved bytes)
+            *q++ = 0x50; *q++ = 0x51; *q++ = 0x52;                                                          // push eax / ecx / edx
+            *q++ = 0x8B; *q++ = 0x44; *q++ = 0x24; *q++ = 0x0C;                                             // mov eax, [esp + 12] (return address)
             *q++ = 0x50;                                                                                    // push eax
-            *q++ = 0x8B; *q++ = 0x44; *q++ = 0x24; *q++ = 0x04;                                             // mov eax, [esp + 4]
-            *q++ = 0xA3; *(unsigned long*)q = (unsigned long)&g_caller[i]; q += 4;                          // mov [caller], eax
-            *q++ = 0x58;                                                                                    // pop eax
-            *q++ = 0xC6; *q++ = 0x05; *(unsigned long*)q = (unsigned long)&g_flag[i]; q += 4; *q++ = 1;     // mov byte [flag], 1
+            *q++ = 0x68; *(unsigned long*)q = (unsigned long)i; q += 4;                                     // push i
+            *q++ = 0xB8; *(unsigned long*)q = (unsigned long)&record; q += 4;                               // mov eax, record
+            *q++ = 0xFF; *q++ = 0xD0;                                                                       // call eax
+            *q++ = 0x83; *q++ = 0xC4; *q++ = 0x08;                                                          // add esp, 8
+            *q++ = 0x5A; *q++ = 0x59; *q++ = 0x58;                                                          // pop edx / ecx / eax
             for (unsigned k = 0; k < n; ++k) *q++ = p[k];
             *q++ = 0xE9;
             *(long*)q = (long)((p + n) - (q + 4));   // jmp back: relative to the end of this instruction
@@ -209,15 +239,32 @@ static char* put_hex(char* out, unsigned long v, int width)
 static DWORD WINAPI report(LPVOID unused)
 {
     (void)unused;
-    char* text = (char*)VirtualAlloc(0, MAX_ADDR * 30 + 64, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    char* text = (char*)VirtualAlloc(0, MAX_ADDR * (10 + 9 * kSites) + 64, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!text) return 0;
     long written = -1;
     for (;;) {
         Sleep(1000);
         long reached = 0;
         for (unsigned i = 0; i < g_count; ++i) {
-            if (g_flag[i] && !g_hit[i]) g_hit[i] = InterlockedIncrement(&g_order);   // the order the report first saw it
+            if (g_seen[i] && !g_hit[i]) g_hit[i] = InterlockedIncrement(&g_order);   // the order the report first saw it
             if (g_hit[i]) ++reached;
+        }
+        if (InterlockedExchange(&g_edges_changed, 0)) {
+            char* out = text;
+            for (unsigned i = 0; i < g_count; ++i) {
+                unsigned n = g_nsite[i];
+                if (!n) continue;
+                out = put_hex(out, g_addr[i], 8);
+                for (unsigned k = 0; k < n && k < kSites; ++k) { *out++ = ' '; out = put_hex(out, g_sites[i][k], 8); }
+                *out++ = '\r';
+                *out++ = '\n';
+            }
+            HANDLE f = CreateFileA("ob-cover-edges.txt", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+            if (f != INVALID_HANDLE_VALUE) {
+                DWORD w;
+                WriteFile(f, text, (DWORD)(out - text), &w, 0);
+                CloseHandle(f);
+            }
         }
         if (reached == written) continue;     // nothing new: the file stays as it is (a quiet file = a settled stage)
         written = reached;

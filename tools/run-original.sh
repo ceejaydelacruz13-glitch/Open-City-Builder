@@ -63,7 +63,7 @@ fi
 # it the folder must hold no version.dll, so a plain run is the untouched original.
 apps="$bed/game/Apps"
 rm -f "$apps/version.dll" "$apps/ob-hooks.txt"
-rm -f "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt" "$apps/ob-cover-exceptions.txt" "$bed/logs/ob-cover-exceptions.txt"
+rm -f "$apps/ob-cover.txt" "$apps/ob-cover-hits.txt" "$apps/ob-cover-edges.txt" "$bed/logs/ob-cover-edges.txt" "$apps/ob-cover-exceptions.txt" "$bed/logs/ob-cover-exceptions.txt"
 if [[ -n "$hook" ]]; then
   # OB_HOOK_DLL=path runs another DLL in VERSION.dll's place (tools/cover: coverage); OB_COVER_LIST=file is the
   # address list the coverage DLL reads, and its hits come back as logs/ob-cover-hits.txt.
@@ -85,6 +85,10 @@ if [[ -n "$hook" ]]; then
     tr -d '\r' <"$apps/ob-hooks.txt" | tee "$bed/logs/ob-hooks.txt" | sed 's/^/hook: /'
   elif [[ -z "${OB_COVER_LIST:-}" ]]; then
     echo "hook: no ob-hooks.txt written (the hook DLL did not load or did not report)"
+  fi
+  if [[ -f "$apps/ob-cover-edges.txt" ]]; then
+    tr -d '\r' <"$apps/ob-cover-edges.txt" >"$bed/logs/ob-cover-edges.txt"
+    echo "cover: call sites of $(wc -l <"$bed/logs/ob-cover-edges.txt") functions (logs/ob-cover-edges.txt)"
   fi
   if [[ -f "$apps/ob-cover-hits.txt" ]]; then
     tr -d '\r' <"$apps/ob-cover-hits.txt" >"$bed/logs/ob-cover-hits.txt"

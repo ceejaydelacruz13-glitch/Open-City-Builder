@@ -16,7 +16,9 @@
 #   size      a Windows body over 40 bytes against a port body of 1-2 lines, or under 24 bytes against 30+ lines (excluded)
 # W takes its best y when the score is >= MIN_SCORE, beats the second by >= MARGIN, and W is also y's best Windows function.
 # Windows data and the port's source only.
-#   python3 -I tools/names/win_local.py [--dry]   proposals -> re/names/win-local.tsv; answers through write_answers
+#   python3 -I tools/names/win_local.py [--dry] [--dyn]   proposals -> re/names/win-local.tsv; answers through write_answers
+#   --dyn: the run-time call sequences of both builds (tools/names/run_edges.py: virtual calls included, call-site order,
+#          only callers both runs recorded); answers as win_dyn.py, proposals in re/names/win-dyn.tsv
 # Control: each paired callee (Windows wc / port pc, inside a paired caller) is hidden in turn and scored again; answers are
 # written only at >= 95% right with >= 50 tried.
 import collections
@@ -29,7 +31,8 @@ import winlib as W  # noqa: E402
 import winport  # noqa: E402
 
 DRY = '--dry' in sys.argv
-TOOL = 'win_local.py'
+DYN = '--dyn' in sys.argv       # the run-time call sequences (tools/names/run_edges.py) instead of the static ones
+TOOL = 'win_dyn.py' if DYN else 'win_local.py'
 MAX_GAP = int(os.environ.get('WIN_LOCAL_GAP', '8'))
 MIN_SCORE = int(os.environ.get('WIN_LOCAL_MIN', '2'))
 MARGIN = int(os.environ.get('WIN_LOCAL_MARGIN', '2'))
@@ -97,6 +100,29 @@ for c in W.rows(os.path.join(W.N, 'port-calls.tsv')):
         pcallees[c[2]].add(c[5])
         if c[5] not in pseq[c[2]]:
             pseq[c[2]].append(c[5])
+
+
+def ordered(pairs):
+    seq = collections.defaultdict(list)
+    for caller, site, callee in sorted(pairs):
+        if callee not in seq[caller]:
+            seq[caller].append(callee)
+    return seq
+
+
+if DYN:
+    # both sides as the programs ran them, in call-site order, virtual calls included: Windows return addresses from
+    # tools/cover, the port's from its coverage build. Only callers both runs recorded take part.
+    dw = []
+    for c in W.rows(os.path.join(W.N, 'run-edges-win.tsv')):
+        dw.append((c[0], int(c[1], 16), c[2]))
+        callers_of[c[2]].add(c[0])
+    dp = []
+    for c in W.rows(os.path.join(W.N, 'run-edges-port.tsv')):
+        if c[2] in defs and not c[2].startswith('std::'):
+            dp.append((c[0], int(c[1], 16), c[2]))
+            pcallees[c[0]].add(c[2])
+    wseq, pseq = ordered(dw), ordered(dp)
 
 sizes = W.functions()
 VS = winport.VSlots(type('Sizes', (), {'sizes': sizes})())
@@ -305,7 +331,7 @@ while True:
         break
 
 answers = []
-with open(os.path.join(W.N, 'win-local.tsv'), 'w', encoding='utf-8') as fh:
+with open(os.path.join(W.N, 'win-dyn.tsv' if DYN else 'win-local.tsv'), 'w', encoding='utf-8') as fh:
     fh.write('windows\tbytes\tport function\tscore\tsecond\n')
     for x, (y, s, s2) in sorted(props.items()):
         fh.write('%s\t%d\t%s\t%d\t%s\n' % (x, sizes.get(x, 0), y, s, '' if s2 is None else s2))
