@@ -674,8 +674,8 @@ struct StubView3DWin final : IView3DWinHost {
     void PostCityInit() override {
         native::FinishCityRenderStack(native::BootApplication() ? native::BootApplication()->GetCity() : nullptr);
         native::ApplyDayNightPreference();
-        native::ShowTipOfTheDayOnce();   // DoPostCityInit's end: the tip of the day, once per run
     }
+    void ShowTipOfTheDay() override { native::ShowTipOfTheDayOnce(); }   // after the view took the focus (Windows 0x007ed0f0)
     cSC4ViewInputControl* CreateSignTool() override { return new cSC4ViewInputControlSignTool(); }
     cSC4ViewInputControl* CreatePlaceLotTool(std::uint32_t lot) override { return new cSC4ViewInputControlPlaceLot(0, lot, 0, false); }
     cSC4ViewInputControl* CreatePlopTool(int toolKind) override { return new cSC4ViewInputControlPlaceLot(toolKind, 0, 0, false); }

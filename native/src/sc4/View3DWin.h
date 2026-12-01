@@ -708,6 +708,7 @@ public:
     // --- DoMessage(cIGZMessage2*)'s unrecovered helpers (each one the view's member of the same name runs)
     virtual void PreCityInit() {}                                       // DoPreCityInit (the camera, the renderer: the native view builds them)
     virtual void PostCityInit() {}                                      // DoPostCityInit
+    virtual void ShowTipOfTheDay() {}                                   // cSC4TipOfTheDayWinProc::DoModelessWin, unless shown already
     // DoLoad / DoSave: the view's camera control, 3D render, model maker and simulator (+0xfc / +0x100 / +0x104 / +0x16c in the
     // original, which reads the saved references straight into those pointers). Loaded: each as its QueryInterface answered
     // its id (0xc9c628ec / 0xe9c622d8 / 0xa9c741b3 / 0x8695664e) or null; the host owns the references. To save: the live

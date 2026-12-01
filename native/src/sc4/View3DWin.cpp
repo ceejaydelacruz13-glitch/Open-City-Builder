@@ -3781,6 +3781,9 @@ void cSC4View3DWin::DoPostCityInit() {
     auto* situations = new cSC4ViewInputControlCitySituations();
     situations->AddRef();
     AddPersistentViewInputControl(situations);
+    // Windows 0x007ed0f0: the city view takes the keyboard focus here, then the tip of the day opens (once per run).
+    cGZWin::SetFocus();
+    if (host_) host_->ShowTipOfTheDay();
     UpdateProgressMessage();
     DeleteProgressScreen();
     situations->Release();

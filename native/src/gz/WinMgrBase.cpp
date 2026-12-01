@@ -403,11 +403,16 @@ bool cGZWinMgrBase::SetCurrentMouseWinEx(cIGZWin* window) {
 }
 
 cIGZWin* cGZWinMgrBase::GZSetFocusEx(cIGZWin* window) {
+    static const bool keyDebug = std::getenv("SC4_KEYDEBUG") != nullptr;   // dev: who takes the keyboard focus
+    if (keyDebug && focus_.get() != window)
+        std::printf("keys: focus %08x -> %p%s\n", focus_ ? focus_->GetID() : 0u, static_cast<void*>(window),
+                    !IsWindowValid(window) ? " (not a valid window: kept)" : "");
     if (focus_.get() == window || !IsWindowValid(window)) return focus_.get();
     bool apply = true;
     if (window) {
         window->AddRef();
         apply = window->GetFlag(kWinFlagCanFocus);   // vslot 0x218
+        if (keyDebug) std::printf("keys: focus asked for window %08x: %s\n", window->GetID(), apply ? "taken" : "it cannot take the focus");
     }
     if (apply) {
         cIGZWin* old = focus_.get();

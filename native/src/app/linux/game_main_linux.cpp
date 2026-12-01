@@ -1487,6 +1487,11 @@ int RunScenario(const std::string& path) {
             native::NativeSituationsCommand(rest);
         } else if (command == "ticker") {   // ticker: the news ticker's queue, flipper ring and scroll
             native::NativeTickerReport();
+        } else if (command == "advisorpopups") {   // advisorpopups 0|1: the Game Preferences' advisor popups checkbox (0x4a7f19f5, preference byte 0xf0b)
+            int on = 1; words >> on;
+            std::uint8_t* preferences = native::BootApplication() ? native::BootApplication()->GetPreferences() : nullptr;
+            if (preferences) preferences[0xf0b] = on ? 1 : 0;
+            std::printf("advisorpopups: %s\n", !preferences ? "no preferences" : on ? "on" : "off");
         } else if (command == "terrainflags") {   // terrainflags: hidden-terrain cell flags against the city file's (SC4_TERRAINHIDEDEBUG=1)
             native::NativeTerrainHidingReport();
         } else if (command == "redraw") {   // redraw: the renderer redraws the whole view (static view and backing store included)
