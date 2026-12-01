@@ -111,7 +111,7 @@ def load_rules(path=RULES):
             if line.startswith('#') or not line.strip():
                 continue
             c = line.rstrip('\n').split('\t')
-            if len(c) < 3 or c[0] not in ('file', 'class', 'name', 'win') or not c[2].strip():
+            if len(c) < 3 or c[0] not in ('file', 'class', 'name', 'win', 'win-replaced', 'win-notneeded', 'win-unreached') or not c[2].strip():
                 sys.exit('%s:%d: a rule is kind, pattern, reason, date (kind file / class / name / win; the reason is required)' % (path, n))
             rules.append((c[0], c[1], c[2], re.compile(c[1]) if c[0] == 'name' else None))
     return rules
