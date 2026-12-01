@@ -16,7 +16,9 @@
 # pairs: y prefers W too = 93-100% right at margin >= 3; y prefers another function = 0-15% right):
 #   match     W is y's best too, margin >= MARGIN, and >= 2 kinds at score >= MIN2 or 1 kind at >= MIN1: written as
 #             answers when the control passes
-#   likely    W is y's best too, below that: read these first (review.py on the queue below; ~50-90% top-1 right)
+#   likely    W is y's best too, below that: read these first (review.py on the queue below; ~50-90% top-1 right).
+#             Each row carries its chance: the share right in the control among rows of the same evidence kinds, score
+#             band and margin band; the queue is sorted by it
 #   taken     W's best y prefers another Windows function: W's own port function is probably unpaired elsewhere or absent
 #   none      no port function offers any evidence. NOT "not ported": 44% of hidden paired functions land here too
 #             (no values, globals or paired neighbours to search by)
@@ -195,6 +197,15 @@ random.Random(6).shuffle(pairs)
 pairs = pairs[:CONTROL_N]
 ok = bad = tried = 0
 tally = collections.Counter()
+bins = collections.defaultdict(lambda: [0, 0])     # (kinds, score band, margin band) -> [right, tried], mutual rows
+
+
+def band(lst):
+    s = lst[0][0]
+    m = s - lst[1][0] if len(lst) > 1 else 99.0
+    return (min(lst[0][2], 3), 0 if s < 2 else 1 if s < 4 else 2 if s < 6 else 3, 0 if m < 1 else 1 if m < 3 else 2)
+
+
 CALIB = open(os.environ['WIN_LIKELY_CALIB'], 'w') if os.environ.get('WIN_LIKELY_CALIB') else None
 for i in range(0, len(pairs), BATCH):
     hid = dict(pairs[i:i + BATCH])
@@ -215,6 +226,10 @@ for i in range(0, len(pairs), BATCH):
             CALIB.write('%s\t%.2f\t%.2f\t%d\t%d\t%d\t%s\n' % (w, l[0][0], l[0][0] - l[1][0] if len(l) > 1 else 99,
                         l[0][2], merged[l[0][1]][1] == w, l[0][1] == y, l[0][3]))
         tally[t] += 1
+        if t in ('match', 'likely'):
+            b = bins[band(sc[w])]
+            b[0] += sc[w][0][1] == y
+            b[1] += 1
         if t == 'match':
             tried += 1
             if sc[w][0][1] == y:
@@ -228,37 +243,47 @@ for i in range(0, len(pairs), BATCH):
             tally[t + ' top3'] += any(c[1] == y for c in sc[w][:3])
             tally[t + ' listed'] += any(c[1] == y for c in sc[w])
 
+def chance(t, lst):
+    """the control's share right among mutual rows of the same band (smoothed), '' outside match / likely"""
+    if t not in ('match', 'likely'):
+        return None
+    r, n = bins[band(lst)]
+    return (r + 1) / (n + 2)
+
+
 rows = []
 for w in targets:
     lst = scored[w]
-    rows.append((w, tier(w, lst, best_of_y), lst))
+    t = tier(w, lst, best_of_y)
+    rows.append((w, t, lst, chance(t, lst)))
 order = {'match': 0, 'likely': 1, 'taken': 2, 'none': 3}
-rows.sort(key=lambda r: (order[r[1]], -(r[2][0][0] if r[2] else -99), -S.sizes.get(r[0], 0)))
+rows.sort(key=lambda r: (order[r[1]], -(r[3] or 0), -(r[2][0][0] if r[2] else -99), -S.sizes.get(r[0], 0)))
 with open(os.path.join(W.N, 'win-likely.tsv'), 'w', encoding='utf-8') as fh:
-    fh.write('windows\tbytes\towner\ttier\tscore\tmargin\tcandidate 1\tevidence 1\tcandidate 2\tcandidate 3\n')
-    for w, t, lst in rows:
+    fh.write('windows\tbytes\towner\ttier\tchance\tscore\tmargin\tcandidate 1\tevidence 1\tcandidate 2\tcandidate 3\n')
+    for w, t, lst, p in rows:
         s = lst[0][0] if lst else 0
         m = s - lst[1][0] if len(lst) > 1 else s
         c = [S.defs[x[1]] for x in lst[:3]] + [''] * 3
-        fh.write('%s\t%d\t%s\t%s\t%.1f\t%.1f\t%s\t%s\t%s\t%s\n' % (w, S.sizes.get(w, 0), S.owner(w), t, s, m, c[0],
-                                                                    lst[0][3] if lst else '', c[1], c[2]))
+        fh.write('%s\t%d\t%s\t%s\t%s\t%.1f\t%.1f\t%s\t%s\t%s\t%s\n'
+                 % (w, S.sizes.get(w, 0), S.owner(w), t, '' if p is None else '%.0f%%' % (100 * p), s, m, c[0],
+                    lst[0][3] if lst else '', c[1], c[2]))
 if QUEUE:
     with open(os.path.join(W.N, 'likely-queue.tsv'), 'w', encoding='utf-8') as fh:
         fh.write('address\tbytes\towner\tbest\tmargin\tcandidate 1\tevidence 1\tcandidate 2\tevidence 2\tcandidate 3\tevidence 3\n')
-        for w, t, lst in rows:
+        for w, t, lst, p in rows:
             if t not in ('match', 'likely'):
                 continue
             s = lst[0][0]
             m = s - lst[1][0] if len(lst) > 1 else s
             cells = []
             for x in lst[:3]:
-                cells += [S.defs[x[1]], '%.1f: %s [%s]' % (x[0], x[3], t)]
+                cells += [S.defs[x[1]], '%.1f: %s [%s, %.0f%% right in the control]' % (x[0], x[3], t, 100 * p)]
             cells += [''] * (6 - len(cells))
             fh.write('%s\t%d\t%s\t%.1f\t%.1f\t%s\n' % (w, S.sizes.get(w, 0), S.owner(w), s, m, '\t'.join(cells)))
 
-count = collections.Counter(t for _, t, _ in rows)
+count = collections.Counter(r[1] for r in rows)
 nbytes = collections.Counter()
-for w, t, _ in rows:
+for w, t, _, _ in rows:
     nbytes[t] += S.sizes.get(w, 0)
 print('open non-library Windows functions: %d' % len(rows))
 for t in ('match', 'likely', 'taken', 'none'):
@@ -268,7 +293,7 @@ print('control (%d paired functions hidden %d at a time): tiers %s; match %d tri
 answers = [dict(address=w, answer='wired', port=S.defs[lst[0][1]],
                 evidence='found in the whole port on %s (score %.1f, next %s)'
                          % (lst[0][3], lst[0][0], '%.1f' % lst[1][0] if len(lst) > 1 else '-'))
-           for w, t, lst in rows if t == 'match']
+           for w, t, lst, _ in rows if t == 'match']
 good = ok >= 50 and ok * 100 >= 95 * (ok + bad)
 if DRY:
     sys.exit(0)
