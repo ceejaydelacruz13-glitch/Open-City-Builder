@@ -50,7 +50,7 @@ def build(answers, rules, quiet=False, owner_rules=None):
     claimed = collections.defaultdict(set)
     for a, rs in by.items():
         for r in rs:
-            if r['answer'] in ('wired', 'ported'):
+            if r['answer'] in ('wired', 'ported') and (r['answer'] == 'wired' or r['port']):
                 where, _, name = r['port'].partition(' ')
                 key = (where.rsplit(':', 1)[0], name)
                 if key not in defs:

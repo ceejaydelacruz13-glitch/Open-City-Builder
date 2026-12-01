@@ -64,5 +64,7 @@ done <"$logs/actions.txt" 2>/dev/null || true
 if (( ${#args[@]} == 0 )); then echo "no function was reached: see $work/runs/$name.log and $logs/game.out" >&2; exit 1; fi
 for (( i = 0; i < ${#args[@]}; i += 2 )); do cp -f "${args[i]}" "$work/runs/${args[i+1]//:/-}.hits"; done
 python3 -I "$root/tools/names/win_cover.py" --import "${args[@]}"
+hitfiles=(); for (( i = 0; i < ${#args[@]}; i += 2 )); do hitfiles+=("${args[i]}"); done
+python3 -I "$root/tools/names/win_callers.py" --import "${hitfiles[@]}" && python3 -I "$root/tools/names/win_callers.py"
 python3 -I "$root/tools/names/win_ledger.py" >/dev/null
 python3 -I "$root/tools/names/win_cover.py" --top 25

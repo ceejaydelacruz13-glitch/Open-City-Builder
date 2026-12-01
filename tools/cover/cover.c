@@ -18,6 +18,7 @@
 static unsigned long g_addr[MAX_ADDR];      // sorted
 static unsigned char g_len[MAX_ADDR];       // bytes moved to the stub (0: a breakpoint)
 static volatile unsigned char g_flag[MAX_ADDR];   // set by the stub on the first reach
+static volatile unsigned long g_caller[MAX_ADDR];  // the return address on the stack at the first reach (the caller)
 static unsigned char g_orig[MAX_ADDR];
 static volatile long g_hit[MAX_ADDR];       // 0 = not reached, else the order of first reach
 static unsigned g_count;
@@ -160,21 +161,30 @@ static unsigned char* g_stubs;
 
 static void plant(void)
 {
-    // a stub per jump-patched function: mov byte [flag], 1 (7 bytes) + the moved bytes + jmp back (5 bytes)
-    g_stubs = (unsigned char*)VirtualAlloc(0, g_count * 48, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    // a stub per jump-patched function (64 bytes each):
+    //   cmp byte [flag], 0 / jne moved / push eax / mov eax, [esp + 4] / mov [caller], eax / pop eax / mov byte [flag], 1
+    //   moved: the moved bytes / jmp back
+    // The flags register is free at a function's entry (no calling convention passes anything in it).
+    g_stubs = (unsigned char*)VirtualAlloc(0, g_count * 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     for (unsigned i = 0; i < g_count; ++i) {
         unsigned char* p = (unsigned char*)g_addr[i];
         DWORD old;
         if (i > 0 && g_addr[i] == g_addr[i - 1]) continue;
         unsigned n = g_len[i];
         if (n && g_stubs) {
-            unsigned char* st = g_stubs + i * 48;
-            st[0] = 0xC6; st[1] = 0x05;
-            *(unsigned long*)(st + 2) = (unsigned long)&g_flag[i];
-            st[6] = 1;
-            for (unsigned k = 0; k < n; ++k) st[7 + k] = p[k];
-            st[7 + n] = 0xE9;
-            *(long*)(st + 8 + n) = (long)((p + n) - (st + 12 + n));   // the jmp opcode at 7 + n, its displacement at 8 + n: the next instruction is at 12 + n
+            unsigned char* st = g_stubs + i * 64;
+            unsigned char* q = st;
+            *q++ = 0x80; *q++ = 0x3D; *(unsigned long*)q = (unsigned long)&g_flag[i]; q += 4; *q++ = 0x00;   // cmp byte [flag], 0
+            *q++ = 0x75; *q++ = 18;                                                                         // jne +18 (to the moved bytes)
+            *q++ = 0x50;                                                                                    // push eax
+            *q++ = 0x8B; *q++ = 0x44; *q++ = 0x24; *q++ = 0x04;                                             // mov eax, [esp + 4]
+            *q++ = 0xA3; *(unsigned long*)q = (unsigned long)&g_caller[i]; q += 4;                          // mov [caller], eax
+            *q++ = 0x58;                                                                                    // pop eax
+            *q++ = 0xC6; *q++ = 0x05; *(unsigned long*)q = (unsigned long)&g_flag[i]; q += 4; *q++ = 1;     // mov byte [flag], 1
+            for (unsigned k = 0; k < n; ++k) *q++ = p[k];
+            *q++ = 0xE9;
+            *(long*)q = (long)((p + n) - (q + 4));   // jmp back: relative to the end of this instruction
+            q += 4;
             if (!VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &old)) continue;
             p[0] = 0xE9;
             *(long*)(p + 1) = (long)(st - (p + 5));
@@ -199,7 +209,7 @@ static char* put_hex(char* out, unsigned long v, int width)
 static DWORD WINAPI report(LPVOID unused)
 {
     (void)unused;
-    char* text = (char*)VirtualAlloc(0, MAX_ADDR * 20 + 64, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    char* text = (char*)VirtualAlloc(0, MAX_ADDR * 30 + 64, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!text) return 0;
     long written = -1;
     for (;;) {
@@ -217,6 +227,8 @@ static DWORD WINAPI report(LPVOID unused)
             out = put_hex(out, g_addr[i], 8);
             *out++ = ' ';
             out = put_hex(out, (unsigned long)g_hit[i], 5);
+            *out++ = ' ';
+            out = put_hex(out, g_caller[i], 8);
             *out++ = '\r';
             *out++ = '\n';
         }
