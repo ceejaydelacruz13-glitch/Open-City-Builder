@@ -131,7 +131,7 @@ def gaps(ws, ps, hidden_w=None, hidden_p=None):
         wo = [w for w in ws[i0 + 1:i1] if w == hidden_w or (candidate(w) and w not in port_of_win)]
         po = [p for p in ps[j0 + 1:j1] if p == hidden_p or (not win_of_port.get(p) and port_candidate(p))]
         # every Windows callee in the gap must be open (a paired one out of order means the sequences disagree here)
-        if 1 <= len(wo) == len(po) <= MAX_GAP and all(w == hidden_w or is_open(w) for w in ws[i0 + 1:i1]):
+        if 1 <= len(wo) == len(po) <= MAX_GAP and not any(w != hidden_w and w in port_of_win for w in ws[i0 + 1:i1]):
             pairs = list(zip(wo, po))       # more than one: paired in order
             if not all(size_fits(x, y) for x, y in pairs):
                 continue
