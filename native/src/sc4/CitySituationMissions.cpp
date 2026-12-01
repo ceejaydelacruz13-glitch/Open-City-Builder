@@ -237,7 +237,7 @@ bool cSC4CitySituationManager::InitiateSituationByAutomataGroup(std::uint32_t gr
     cRZAutoRefCount<ISituationAutomaton> automaton;
     std::unordered_set<ISituationAutomaton*> instances;
     if (GetInstancesOfGroup(groups, instances)) {
-        for (ISituationAutomaton* candidate : instances) {
+        for (ISituationAutomaton* candidate : InWalkOrder(instances)) {
             if (candidate && CanPlayerDrive(candidate)) {
                 automaton = candidate;
                 break;
@@ -275,7 +275,7 @@ bool cSC4CitySituationManager::InitiateSituationByGuid(std::uint32_t guid, bool 
     std::unordered_set<ISituationAutomaton*> instances;
     bool started = false;
     if (GetInstancesOfGroup(groups, instances)) {
-        for (ISituationAutomaton* automaton : instances) {
+        for (ISituationAutomaton* automaton : InWalkOrder(instances)) {
             if (!CanPlayerDrive(automaton)) continue;
             if (start(automaton)) {
                 started = true;
@@ -740,7 +740,7 @@ ISituationOccupant* cSC4CitySituationManager::FindTarget(bool setTarget) {
         } else if (condition == 1 || condition == 3) {
             std::unordered_set<ISituationAutomaton*> instances;
             GetInstancesOfGroup(groups, instances);
-            for (ISituationAutomaton* automaton : instances) {
+            for (ISituationAutomaton* automaton : InWalkOrder(instances)) {
                 if (found) break;
                 if (!CanPlayerDrive(automaton)) continue;
                 float position[3] = {0, 0, 0};

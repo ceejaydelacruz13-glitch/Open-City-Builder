@@ -8,6 +8,7 @@
 //    (0xea57da59) of that dialog goes on.
 //  * Quit and the "go to region" request flush the graphics system twice before the city is closed.
 //  * PartialCloseCity pauses the game (all but graphics) and never resumes it itself.
+#include "platform/PerfLog.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -338,6 +339,11 @@ bool cSC4App::NewCity() {
 // Opens the city file as a database segment, registers it with the resource manager, reads the application record (which
 // creates the city) and brings the city up; the "city loading" / "city loaded" messages carry the segment and the path.
 bool cSC4App::LoadCity(const cRZString& path, cRZAutoRefCount<cISC4RegionalCity>* holder) {
+    struct Lap {   // SC4_PERFLOG: the whole load, start to end
+        double start = platform::PerfNowMs();
+        ~Lap() { platform::PerfNote("city: LoadCity took %.1f ms", platform::PerfNowMs() - start); }
+    } lap;
+    platform::PerfNote("city: LoadCity begins");
     if (city_) CloseCity();
     regionalCity_ = holder;
     BusyScope busy(cityHooks_);
@@ -384,9 +390,17 @@ bool cSC4App::LoadCity(const cRZString& path, cRZAutoRefCount<cISC4RegionalCity>
                     stream->SetUserData(versionValue.get());
                     return reader(*stream);
                 };
-                const bool classesLoaded = loadClassObjects();
+                bool classesLoaded;
+                {
+                    platform::PerfScope lapObjects("city: load: class objects");
+                    classesLoaded = loadClassObjects();
+                }
                 if (std::getenv("SC4_DEBUG")) std::fprintf(stderr, "LoadCity: class objects %s\n", classesLoaded ? "loaded" : "FAILED");
-                const bool appRecordRead = classesLoaded && readAppRecord();
+                bool appRecordRead;
+                {
+                    platform::PerfScope lapApp("city: load: app record");
+                    appRecordRead = classesLoaded && readAppRecord();
+                }
                 if (std::getenv("SC4_DEBUG") && classesLoaded) std::fprintf(stderr, "LoadCity: app record %s\n", appRecordRead ? "read" : "FAILED");
                 if (classesLoaded && appRecordRead) {
                     // The original dereferences the caller's regional city unconditionally; tools that load a bare city file (the
@@ -394,8 +408,11 @@ bool cSC4App::LoadCity(const cRZString& path, cRZAutoRefCount<cISC4RegionalCity>
                     city_->SetCitySerialNumber(regionalCity_ && regionalCity_->get() ? regionalCity_->get()->GetCitySerialNumber() : 0);
                     city_->SetCitySaveFilePath(path);
                     city_->SetCityNameChanged(false);
-                    if (cityHooks_.destroyCurrentScreen) cityHooks_.destroyCurrentScreen();
-                    if (cityHooks_.createCityScreen) cityHooks_.createCityScreen();
+                    {
+                        platform::PerfScope lapScreen("city: load: city screen");
+                        if (cityHooks_.destroyCurrentScreen) cityHooks_.destroyCurrentScreen();
+                        if (cityHooks_.createCityScreen) cityHooks_.createCityScreen();
+                    }
                     cRZVariant versionValue(static_cast<std::uint32_t>(version));
                     {
                         cRZAutoRefCount<cRZMessage2Standard> loaded(new cRZMessage2Standard());
@@ -552,6 +569,11 @@ constexpr std::uint32_t kSaveStartedMessage = 0x26c63343, kSaveDataWrittenMessag
 // (connectedCities = SL::spNeighborsSim vslot 0xa0, writeRegionalCityFile = SC4WriteRegionalCity(path, city) @ 0x1001e9799)
 // that nothing sets yet.
 bool cSC4App::SaveCity(const cRZString& path, bool alternate) {
+    struct Lap {   // SC4_PERFLOG: the whole save, start to end
+        double start = platform::PerfNowMs();
+        ~Lap() { platform::PerfNote("city: SaveCity took %.1f ms", platform::PerfNowMs() - start); }
+    } lap;
+    platform::PerfNote("city: SaveCity begins");
     sc4::cSC4AutoGamePause pause(false, true, true, true);
     sc4::cSC4AutoFlushInputMessageQueue flush(1000);
     sc4::cSC4AutoDisableAppSwitching switchBlock;
@@ -606,7 +628,12 @@ bool cSC4App::SaveCity(const cRZString& path, bool alternate) {
             {
                 sc4::cSC4AutoSaveStream appRecord(segment, kAppRecordStream[0], kAppRecordStream[1], kAppRecordStream[2], 1);
                 if (sc4::cISC4DBSegmentOStream* stream = appRecord.GetStream()) {
-                    if (Write(*stream, segment)) {
+                    bool written;
+                    {
+                        platform::PerfScope lapApp("city: save: app record");
+                        written = Write(*stream, segment);
+                    }
+                    if (written) {
                         sendProgress(kSaveAppRecordMessage);
                         sendProgress(kSaveFinishedMessage);
                         success = true;
@@ -614,8 +641,12 @@ bool cSC4App::SaveCity(const cRZString& path, bool alternate) {
                 }
             }
             if (debug) std::printf("save: app record %s\n", success ? "written" : "FAILED");
-            if (success) success = rawSegment->SaveClassObjects();
+            if (success) {
+                platform::PerfScope lapObjects("city: save: class objects");
+                success = rawSegment->SaveClassObjects();
+            }
             if (debug) std::printf("save: class objects %s\n", success ? "written" : "FAILED");
+            platform::PerfScope lapClose("city: save: segment close");
             segment->Close();
             segment->Shutdown();
         } else {

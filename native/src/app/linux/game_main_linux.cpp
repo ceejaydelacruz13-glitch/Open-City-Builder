@@ -76,6 +76,7 @@
 #include "app/NativeIntro.h"
 #include "platform/PerfLog.h"
 #include "platform/DetTrace.h"
+#include "platform/MainThread.h"
 #include "platform/SimClock.h"
 #include "platform/SimProfile.h"
 #include "sc4/CameraControl.h"
@@ -692,12 +693,16 @@ void Frame() {
     cSC4App* app = native::BootApplication();
     if (app) {
         app->RunMessageServerPump(0, 64, 4);
+        gLaps.Lap("ms");
         app->RunMessageServer2Pump(0, 64, 4);
+        gLaps.Lap("ms2");
         if (gMessages2) gMessages2->OnTick(16);   // posted and general messages (the splash timer, screen swaps)
+        gLaps.Lap("posted");
         app->OnTick(16);
+        gLaps.Lap("app");
     }
     native::TickGlyphTextures(static_cast<std::uint32_t>(SDL_GetTicks()));   // the framework's tick of the glyph texture service
-    gLaps.Lap("messages");
+    gLaps.Lap("glyphs");
     const bool regionScreen = gAppWindow && gAppWindow->CurrentScreen() && gAppWindow->CurrentScreen()->GetID() == 0xea659793;
     if (regionScreen && native::DrawRegionLayers()) InvalidateTree(gMgr->GetMainWindow());   // the map is drawn under the windows: they repaint over it
     // The city view redraws the 3D scene into the whole screen every frame, so the windows over it repaint every frame too.
@@ -1298,6 +1303,7 @@ int RunScenario(const std::string& path) {
         if (!(words >> command)) continue;
         if (gQuit) { std::printf("scenario %d: the game quit\n", number); return 0; }
         std::printf("scenario %d: %s\n", number, line.c_str());
+        platform::PerfNote("scenario %d: %s", number, line.c_str());
         if (command == "frames") {
             int n = 0; words >> n;
             for (int i = 0; i < n; ++i) { Frame(); Nap(); }
@@ -1864,6 +1870,14 @@ int RunScenario(const std::string& path) {
                 camera->SetViewTargetPosition(target);
                 native::AnnounceCameraScroll(false);
                 std::printf("look %.0f,%.0f\n", x, z);
+            }
+        } else if (command == "rotate") {   // rotate N: the camera to rotation N (0..3), zoom kept, as the rotate buttons do
+            int rotation = 0;
+            words >> rotation;
+            sc4::cSC43DRender* render = native::CityRenderer();
+            if (sc4::cSC4CameraControl* camera = render ? render->GetCameraControl() : nullptr) {
+                const bool ok = camera->SetZoomAndRotation(camera->Zoom(), rotation & 3);
+                std::printf("rotate %d: %s\n", rotation & 3, ok ? "set" : "refused");
             }
         } else if (command == "zoom") {   // zoom N: the camera to zoom level N (0..4), rotation kept, as the zoom buttons do
             int zoom = 0;
@@ -2532,6 +2546,9 @@ void CloseWindows() {
 }
 
 int main(int argc, char** argv) {
+    platform::MarkMainThread();
+    platform::FixedStepState();       // SC4_FIXEDSTEP: the counted clock belongs to this thread
+    native::StartParallelPasses();    // the worker pool behind jobs::ParallelFor (SC4_THREADS=0: none)
     platform::InstallCrashHandler();   // a crash leaves ~/.local/state/open-city-builder/crash-*.log
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // The stub SDL clock (PumpTimers refreshes it every frame) must be valid before the boot: a cRZTimer restarted while it reads 0

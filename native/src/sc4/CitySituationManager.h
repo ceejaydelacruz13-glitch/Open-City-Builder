@@ -387,6 +387,9 @@ public:
     // Tracking / target selection (slice 3 and 5)
     bool FindAutomatonForSituation(cISC4CitySituationAdvice* situation, ISituationAutomaton** out);   // @ 0x1006db16a
     bool GetInstancesOfGroup(const std::vector<std::uint32_t>& groups, std::unordered_set<ISituationAutomaton*>& out);   // @ 0x1006db27c
+    // The automata of a set in the order its users walk it: the set's own (by address, as the original) in normal play;
+    // by position and behavior in a fixed-step run (platform/SimClock.h), so two runs pick the same "first" automaton.
+    static std::vector<ISituationAutomaton*> InWalkOrder(const std::unordered_set<ISituationAutomaton*>& set);
     bool CanPlayerDrive(ISituationAutomaton* automaton) const;      // @ 0x1006db35c
     void TrackAutomaton(ISituationAutomaton* automaton, std::uint32_t& trackId, bool track);   // @ 0x1006db4ec
     void TreatAutomatonAsGroup(ISituationAutomaton* automaton, std::uint32_t group);   // @ 0x1006db912

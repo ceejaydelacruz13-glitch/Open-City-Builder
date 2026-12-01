@@ -38,4 +38,19 @@ inline void PerfNote(const char* format, ...) {
     std::fputc('\n', f);
 }
 
+// Notes "<name> took N ms" at its end when the log is on and the scope lasted at least `threshold` ms.
+class PerfScope {
+public:
+    explicit PerfScope(const char* name, double threshold = 0.0) : name_(name), threshold_(threshold), start_(PerfLogOn() ? PerfNowMs() : 0.0) {}
+    ~PerfScope() {
+        if (!PerfLogOn()) return;
+        const double ms = PerfNowMs() - start_;
+        if (ms >= threshold_) PerfNote("%s took %.1f ms", name_, ms);
+    }
+
+private:
+    const char* name_;
+    double threshold_, start_;
+};
+
 }  // namespace platform

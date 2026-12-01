@@ -8,6 +8,7 @@
 // FindNetworks, TakeOverAbandoned and Decline), the aggregation and subdivision searches with their Perform* steps,
 // BuildFarm and UpdatePopulation are recovered (Mac i386 0x000e713c..0x000eac52; OpenSC4 tract-developer.md 4.9.2-4.18).
 
+#include "platform/SimClock.h"
 #include "sc4/TractDeveloper.h"
 #include "platform/Unwired.h"
 
@@ -25,6 +26,21 @@
 #include "rz/cRZRandom.h"
 
 namespace sc4 {
+
+bool LotAddressOrder::operator()(cSC4Lot* a, cSC4Lot* b) const {
+    if (!platform::FixedStep() || !a || !b) return std::less<cSC4Lot*>()(a, b);
+    int ax = 0, az = 0, bx = 0, bz = 0;
+    a->GetLocation(ax, az);
+    b->GetLocation(bx, bz);
+    if (az != bz) return az < bz;
+    if (ax != bx) return ax < bx;
+    return std::less<cSC4Lot*>()(a, b);   // one lot per cell: only a lot that is not placed yet gets here
+}
+
+bool LotConfigurationAddressOrder::operator()(cSC4LotConfiguration* a, cSC4LotConfiguration* b) const {
+    if (!platform::FixedStep() || !a || !b) return std::less<cSC4LotConfiguration*>()(a, b);
+    return a->GetID() < b->GetID();
+}
 
 namespace {
 
@@ -1193,7 +1209,7 @@ int cSC4TractDeveloper::PickBuilding(CandidateLot* candidate) {   // @ 0x1001392
             }
         }
     }
-    std::set<cSC4LotConfiguration*> chosen;
+    LotConfigurationSet chosen;
     for (cSC4LotConfiguration* configuration : configurations_) {
         if (style != 0 && !configuration->IsCompatibleWithStyle(style)) {          // vslot 0x90
             ++currentAttempt_.histograms[kHistogramStyle][kTractOutcomeStyleMismatch];

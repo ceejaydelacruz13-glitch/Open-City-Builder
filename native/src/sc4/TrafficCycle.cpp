@@ -4,6 +4,7 @@
 //
 // Not modelled yet (PARTIAL): ferries and water routes (cycle state 19). The save record of a city file is replayed as it was read
 // (TrafficSimulator.cpp), a new city writes the original's fresh record.
+#include "platform/DetTrace.h"
 #include "platform/SimClock.h"
 #include "platform/SimProfile.h"
 #include "sc4/TrafficSimulator.h"
@@ -905,6 +906,7 @@ void cSC4TrafficSimulator::DoLotActivated(ITrafficLot* lot) {
     if (holder) {
         const std::uint32_t buckets = tunables_.value_ea4 ? tunables_.value_ea4 : 1;
         const std::uint32_t b = strategyBucketCounter_;
+        platform::DetTrace("trafficlot", (std::uint64_t(std::uint32_t(lx)) << 32) | std::uint32_t(lz));
         strategyBucketCounter_ = (strategyBucketCounter_ + 1) % buckets;
         cSCPropertyHelp::SetPropertyValue(holder, kLotStrategyBucket, b);
         strategyBuckets_.emplace(b, std::make_pair(lx, lz));

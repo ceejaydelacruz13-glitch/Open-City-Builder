@@ -5,11 +5,14 @@
 
 #include "jobs/DoubleBuffer.h"
 #include "jobs/JobSystem.h"
+#include "jobs/ParallelFor.h"
 #include "jobs/PathfindingJob.h"
 
 namespace native {
 
 jobs::JobSystem& Jobs();
+// Installs the pool as the runner of jobs::ParallelFor (jobs/ParallelFor.h), unless SC4_THREADS=0. Call once at start-up.
+void StartParallelPasses();
 jobs::PathResultQueue& PathResults();
 // `swap` runs on the main thread at the end of every frame (typically grid.Swap()). Returns a handle for UnregisterFrameSwap.
 int RegisterFrameSwap(std::function<void()> swap);

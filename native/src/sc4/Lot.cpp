@@ -1,3 +1,4 @@
+#include "platform/DetTrace.h"
 #include "sc4/Lot.h"
 
 #include <algorithm>
@@ -288,6 +289,7 @@ void cSC4Lot::SetState(std::uint32_t state, std::uint32_t wealthArg, std::uint8_
         if (old == state) return;
     }
     state_ = static_cast<std::uint8_t>(state);
+    platform::DetTrace("lotstate", (std::uint64_t(cellX_) << 24) | (std::uint64_t(cellZ_) << 8) | state_);
     ILotHost* host = g_lotHost;
     if (host) lastStateChange_ = static_cast<std::uint32_t>(host->SimulatorDay());
 

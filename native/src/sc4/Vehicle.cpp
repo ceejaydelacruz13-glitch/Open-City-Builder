@@ -1,6 +1,7 @@
 // cSC4Vehicle — see Vehicle.h for the class, the layout, the vtable slots and the quirks. Every function here is a hand
 // port of the exported decompile; where the decompiler dropped SIMD lanes, arguments or the float/int rounding idiom the
 // disassembly was used and the comment names the address (scripts/dec_addrs.py, /disassemble_function).
+#include "platform/DetTrace.h"
 #include "sc4/Vehicle.h"
 #include "platform/Unwired.h"
 #include <cstdlib>
@@ -620,6 +621,7 @@ bool cSC4Vehicle::HandlePlayerDriveCommand(std::uint32_t command, bool on) {
 // decompiler and are taken from the base class' pair). Finally the map's network lists and the leader are updated.
 void cSC4Vehicle::SetPath(ITrafficAutomatonOccupant* occupant, std::uint32_t pathKey, const std::vector<cS3DVector3>* path,
                           bool keepDestination) {
+    platform::DetTrace("vehiclepath", (std::uint64_t(pathKey) << 32) | (path ? path->size() : 0));
     ITrafficAutomatonOccupant* old = networkOccupant_;
     if (old) old->AddRef();
     const std::uint32_t oldKey = GetPathKey();

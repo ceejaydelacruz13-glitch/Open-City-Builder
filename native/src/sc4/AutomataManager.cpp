@@ -1,6 +1,7 @@
 // cSC4AutomataManager — see AutomataManager.h for the layout, the seams and the quirks. Every function here follows the
 // decompilation at the address in its comment; the places where a value had to be inferred are marked "inferred" and are
 // also listed in notes/ledger_pending/cSC4AutomataManager.txt.
+#include "platform/DetTrace.h"
 #include "sc4/AutomataManager.h"
 #include "sc4/AutomataTrace.h"
 
@@ -504,6 +505,7 @@ bool cSC4AutomataManager::AddAutomaton(IAutomataAutomaton* automaton) {
     automaton->AddRef();
     automaton->Init();
     automata_.push_back(automaton);   // i386 0x000c392c: list push_back
+    platform::DetTrace("autoadd", automata_.size());
     for (auto& entry : trackedGroups_) {
         IAutomataOccupant* occupant = automaton->Occupant();
         if (!occupant || !occupant->IsOccupantGroup(entry.first)) continue;
@@ -534,6 +536,7 @@ bool cSC4AutomataManager::RemoveAutomatonInternal(IAutomataAutomaton* automaton)
 
 bool cSC4AutomataManager::RemoveAutomaton(IAutomataAutomaton* automaton, bool force) {
     if (!automaton) return true;
+    platform::DetTrace("autoremove", (std::uint64_t(force) << 32) | automata_.size());
     if (force) {
         automaton->SendCallbackMessage(3, 0);
         automaton->SetMarkedForRemove(true);
@@ -988,6 +991,27 @@ float cSC4AutomataManager::GetClockMultiplier(PopulateLayer layer) {
 void cSC4AutomataManager::DoAnimationTick(std::uint32_t data, float deltaMilliseconds) {
     CalculateSimSpeedModifier();
     if (automata_.empty() || paused_) return;
+    if (platform::DetTraceOn()) {   // the state the tick starts from: every automaton's position, flags and opacity
+        std::uint64_t hash = 1469598103934665603ull;
+        const auto mix = [&hash](const void* data, std::size_t size) {
+            const auto* bytes = static_cast<const unsigned char*>(data);
+            for (std::size_t i = 0; i < size; ++i) hash = (hash ^ bytes[i]) * 1099511628211ull;
+        };
+        for (IAutomataAutomaton* automaton : automata_) {
+            if (!automaton) continue;
+            float p[3] = {0.0f, 0.0f, 0.0f};
+            automaton->GetPosition(p);
+            const float opacity = automaton->GetOpacity();
+            const std::uint32_t flags = (automaton->CheckAutomataFlag(0xffffffffu) ? 1u : 0u) | (automaton->GetMarkedForRemove() ? 2u : 0u);
+            mix(p, sizeof p);
+            mix(&opacity, sizeof opacity);
+            mix(&flags, sizeof flags);
+        }
+        std::uint32_t bits;
+        std::memcpy(&bits, &deltaMilliseconds, sizeof bits);
+        platform::DetTrace("automata", hash ^ (std::uint64_t(automata_.size()) << 48));
+        platform::DetTrace("automatatick", (std::uint64_t(data) << 32) | bits);
+    }
     // The original fetches the view's occupant filter here and only releases it (i386 0x000bd96c).
     for (auto it = automata_.begin(); it != automata_.end();) {
         IAutomataAutomaton* automaton = *it;

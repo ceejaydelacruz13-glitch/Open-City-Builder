@@ -1,3 +1,7 @@
+#include "platform/PerfLog.h"
+#include <algorithm>
+#include <map>
+#include <typeinfo>
 #include "gz/cGZMessageServer2.h"
 
 #include <algorithm>
@@ -52,8 +56,35 @@ bool cGZMessageServer2::MessageSend(cIGZMessage2* message) {
         }
         --walking_;
     }
-    for (auto& target : targets) target->DoMessage(message);
+    if (!platform::PerfLogOn()) {
+        for (auto& target : targets) target->DoMessage(message);
+        return true;
+    }
+    for (auto& target : targets) {   // SC4_PERFLOG: a handler that holds the thread for 4 ms or more is named
+        const double start = platform::PerfNowMs();
+        cIGZMessageTarget2* const raw = target.get();
+        const char* const name = typeid(*raw).name();
+        raw->DoMessage(message);
+        const double ms = platform::PerfNowMs() - start;
+        if (ms >= 4.0) platform::PerfNote("message %08x: %s took %.1f ms", message->GetType(), name, ms);
+        PerfTotals& total = PerfByType()[{message->GetType(), name}];
+        ++total.count;
+        total.ms += ms;
+    }
     return true;
+}
+
+// SC4_PERFLOG: one tick's deliveries by message type and handler; a tick of 30 ms or more names its five largest.
+void cGZMessageServer2::NotePerfTotals(double tickMs) {
+    auto& totals = PerfByType();
+    if (tickMs >= 30.0) {
+        std::vector<std::pair<std::pair<std::uint32_t, const char*>, PerfTotals>> rows(totals.begin(), totals.end());
+        std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second.ms > b.second.ms; });
+        for (std::size_t i = 0; i < rows.size() && i < 5; ++i)
+            platform::PerfNote("message tick %.1f ms: %08x -> %s x%u, %.1f ms", tickMs, rows[i].first.first, rows[i].first.second, rows[i].second.count,
+                               rows[i].second.ms);
+    }
+    totals.clear();
 }
 
 void cGZMessageServer2::DoDelayedNotificationAdditionsAndRemovalsImmediately() {
@@ -167,7 +198,17 @@ void cGZMessageServer2::SendGeneralMessages() {
             GeneralMessageTargetInfo info = general_.front();
             general_.pop_front();
             lock.unlock();
-            info.target->DoMessage(info.message.get());
+            {
+                const double start = platform::PerfLogOn() ? platform::PerfNowMs() : 0.0;
+                cIGZMessageTarget2* const raw = &*info.target;
+                const char* const name = platform::PerfLogOn() ? typeid(*raw).name() : "";
+                const std::uint32_t type = info.message.get()->GetType();
+                raw->DoMessage(info.message.get());
+                if (platform::PerfLogOn()) {
+                    const double ms = platform::PerfNowMs() - start;
+                    if (ms >= 4.0) platform::PerfNote("general message %08x: %s took %.1f ms", type, name, ms);
+                }
+            }
             lock.lock();
             counter = generalCounter_;
         }
@@ -178,6 +219,11 @@ void cGZMessageServer2::SendGeneralMessages() {
 }
 
 bool cGZMessageServer2::OnTick(std::uint32_t) {
+    struct Lap {
+        cGZMessageServer2* self;
+        double start = platform::PerfLogOn() ? platform::PerfNowMs() : 0.0;
+        ~Lap() { if (platform::PerfLogOn()) self->NotePerfTotals(platform::PerfNowMs() - start); }
+    } lap{this};
     cIGZMessage2* message = nullptr;
     std::unique_lock<std::recursive_mutex> lock(queueLock_);
     const std::uint64_t before = delivered_;

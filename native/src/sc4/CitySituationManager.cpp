@@ -1,6 +1,7 @@
 // cSC4CitySituationManager — see sc4/CitySituationManager.h for the object layout and the quirks kept.
 // The functions are grouped the way the original's symbol order groups them: lifetime, the situation value store the
 // query windows read, the message routing, the tracking/target helpers, the coverage build and the script bridge.
+#include "platform/SimClock.h"
 #include "sc4/CitySituationManager.h"
 
 #include <algorithm>
@@ -356,6 +357,33 @@ bool cSC4CitySituationManager::GetInstancesOfGroup(
     return !out.empty();
 }
 
+std::vector<ISituationAutomaton*> cSC4CitySituationManager::InWalkOrder(const std::unordered_set<ISituationAutomaton*>& set) {
+    std::vector<ISituationAutomaton*> order(set.begin(), set.end());
+    if (!platform::FixedStep()) return order;
+    struct Key {
+        float position[3];
+        std::uint32_t behavior;
+        ISituationAutomaton* automaton;
+    };
+    std::vector<Key> keys;
+    keys.reserve(order.size());
+    for (ISituationAutomaton* automaton : order) {
+        Key key{{0.0f, 0.0f, 0.0f}, 0, automaton};
+        if (automaton) {
+            automaton->Position(key.position);
+            key.behavior = automaton->GetBehavior();
+        }
+        keys.push_back(key);
+    }
+    std::stable_sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) {
+        for (int i = 0; i < 3; ++i)
+            if (a.position[i] != b.position[i]) return a.position[i] < b.position[i];
+        return a.behavior < b.behavior;
+    });
+    for (std::size_t i = 0; i < keys.size(); ++i) order[i] = keys[i].automaton;
+    return order;
+}
+
 // @ 0x1006db16a: the first automaton of the situation's automata groups that the player may drive and that is not
 // already tracked. The temporary set is released through the vehicle manager (the original always calls it).
 bool cSC4CitySituationManager::FindAutomatonForSituation(cISC4CitySituationAdvice* situation,
@@ -364,7 +392,7 @@ bool cSC4CitySituationManager::FindAutomatonForSituation(cISC4CitySituationAdvic
     if (!situation) return false;
     std::unordered_set<ISituationAutomaton*> instances;
     GetInstancesOfGroup(situation->GetAutomataGroups(), instances);
-    for (ISituationAutomaton* automaton : instances) {
+    for (ISituationAutomaton* automaton : InWalkOrder(instances)) {
         if (!CanPlayerDrive(automaton)) continue;
         if (trackedAutomata_.count(automaton) != 0) continue;
         automaton->AddRef();

@@ -372,6 +372,18 @@ public:
 // The records the class keeps.
 // ---------------------------------------------------------------------------------------------------
 
+// Sets of lots and of lot configurations are ordered by address, as the original's. In a fixed-step run
+// (platform/SimClock.h) they are ordered by the lot's cell and the configuration's id instead, so the order two runs of one
+// save walk them in does not depend on where memory landed. The members must be alive while they are in a set.
+struct LotAddressOrder {
+    bool operator()(cSC4Lot* a, cSC4Lot* b) const;
+};
+struct LotConfigurationAddressOrder {
+    bool operator()(cSC4LotConfiguration* a, cSC4LotConfiguration* b) const;
+};
+using LotSet = std::set<cSC4Lot*, LotAddressOrder>;
+using LotConfigurationSet = std::set<cSC4LotConfiguration*, LotConfigurationAddressOrder>;
+
 // cSC4TractDeveloper::CandidateLot (0xf0 bytes): one lot the growth pass could build on. `kind` says
 // where it came from (1 take over an abandoned lot, 2 an existing lot, 3 aggregation, 4 subdivision).
 struct TractCandidateLot {
@@ -384,7 +396,7 @@ struct TractCandidateLot {
     std::uint8_t sizeX = 0;                         // +0x1c
     std::uint8_t sizeZ = 0;                         // +0x1d
     std::uint16_t reserved1e = 0;                   // +0x1e
-    std::set<cSC4Lot*> neighbours;                  // +0x20 lots the aggregation/subdivision touches
+    LotSet neighbours;                  // +0x20 lots the aggregation/subdivision touches
     std::int32_t existingCapacity = -1;             // +0x38 (-1 = not measured yet)
     std::int32_t abandonedCapacity = -1;            // +0x3c
     std::int32_t maxGrowthStage = 0;                // +0x40
@@ -415,7 +427,7 @@ using CandidateLot = TractCandidateLot;
 struct TractBuildAttemptRecord {
     std::uint8_t attempted = 0;                            // +0x00 (this+0x114)
     std::uint8_t reserved01[7] = {};                       // +0x01
-    std::set<cSC4LotConfiguration*> configurations;         // +0x08 suitable configurations
+    LotConfigurationSet configurations;         // +0x08 suitable configurations
     std::vector<CandidateLot*> candidates;                  // +0x20 owned copies (FreeBuildAttempt frees them)
     std::uint64_t configurationData = 0;                    // +0x38 (this+0x160)
     std::int32_t configurationId = 0;                       // +0x40 (this+0x168)
@@ -574,8 +586,8 @@ public:
     std::int32_t BuiltCapacity() const { return builtCount_; }
     bool SecondAttempt() const { return attempted_ != 0; }
     void SetSecondAttempt(bool second) { attempted_ = second ? 1 : 0; }   // test hook: Grow leaves its last pass's value
-    const std::set<cSC4Lot*>& ExistingLots() const { return existingLots_; }
-    const std::set<cSC4LotConfiguration*>& SuitableConfigurations() const { return configurations_; }
+    const LotSet& ExistingLots() const { return existingLots_; }
+    const LotConfigurationSet& SuitableConfigurations() const { return configurations_; }
     const std::vector<std::vector<std::uint32_t>>& Histograms() const { return currentAttempt_.histograms; }
     std::vector<std::vector<std::uint32_t>>& Histograms() { return currentAttempt_.histograms; }
     std::size_t CandidatePoolSize() const;
@@ -651,8 +663,8 @@ private:
     std::int32_t subdivisionBuilt_ = 0;                // +0x110 capacity PerformSubdivision started (i386 +0xc4)
     std::uint8_t attempted_ = 0;                       // +0x114
     std::uint8_t reserved115_[3] = {};                 // +0x115
-    std::set<cSC4Lot*> existingLots_;                  // +0x118
-    std::set<cSC4LotConfiguration*> configurations_;   // +0x130
+    LotSet existingLots_;                  // +0x118
+    LotConfigurationSet configurations_;   // +0x130
     std::vector<CandidateLot*> candidates_;            // +0x148
     cSC4LotConfiguration* configuration_ = nullptr;    // +0x160 the configuration PickBuilding chose
     std::uint32_t buildingType_ = 0;                   // +0x168 the building type PickBuilding chose

@@ -1,3 +1,4 @@
+#include "platform/DetTrace.h"
 #include "platform/SimClock.h"
 #include "sc4/PathFinder.h"
 
@@ -584,6 +585,7 @@ bool cSC4PathFinder::AtGoal(TripNode* node, bool cannotEnd) {
 // §4.4 / §4.8: modified A* from the start nodes; 1 found, 0 not found, 2 suspended (only with a max work time).
 int cSC4PathFinder::FindPath() {
     if (!initialized_) return 0;
+    platform::DetTrace("findpath", (std::uint64_t(maxWorkTime_) << 32) | tripFlags_);
     using Clock = std::chrono::steady_clock;
     const Clock::time_point deadline = platform::ClockNow() + std::chrono::milliseconds(maxWorkTime_);
     trafficArrived_ = 0;

@@ -8,6 +8,7 @@
 // MessageSend gathers the listeners of the type, then of type 0, under the lock and calls them after releasing it.
 // A notification added or removed while the table is walked is deferred and applied when the walk ends.
 #pragma once
+#include <map>
 #include <cstdint>
 #include <deque>
 #include <list>
@@ -59,6 +60,14 @@ public:
     void DoDelayedNotificationAdditionsAndRemovals();
     void DoDelayedNotificationAdditionsAndRemovalsImmediately();
     void SendGeneralMessages();
+
+    // SC4_PERFLOG bookkeeping (cGZMessageServer2.cpp)
+    struct PerfTotals { std::uint32_t count = 0; double ms = 0.0; };
+    static std::map<std::pair<std::uint32_t, const char*>, PerfTotals>& PerfByType() {
+        static std::map<std::pair<std::uint32_t, const char*>, PerfTotals> totals;
+        return totals;
+    }
+    void NotePerfTotals(double tickMs);
 
 private:
     struct DelayedAddOrRemove {
