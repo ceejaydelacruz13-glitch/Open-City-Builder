@@ -3,7 +3,8 @@
 // one, and on load plants a breakpoint (one 0xCC byte) at every address listed in ob-cover.txt (hexadecimal, one per
 // line, in the program's working folder). The first time the program reaches one, the exception handler puts the
 // original byte back, notes the hit and resumes at the same address: each function costs one exception, once.
-// Every two seconds the hits so far go to ob-cover-hits.txt (address, order of first reach).
+// Every second in which something new was reached, the hits so far go to ob-cover-hits.txt (address, order of first
+// reach); the file not changing means the program is running nothing new.
 // Only confirmed entry points belong in the list (a called address or a class table slot): a byte planted in data that
 // the program reads would change what it reads.
 // Build: tools/cover/build.sh (32-bit MinGW; no C runtime).
@@ -102,8 +103,11 @@ static DWORD WINAPI report(LPVOID unused)
     (void)unused;
     char* text = (char*)VirtualAlloc(0, MAX_ADDR * 20 + 64, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!text) return 0;
+    long written_order = -1;
     for (;;) {
-        Sleep(2000);
+        Sleep(1000);
+        if (g_order == written_order) continue;     // nothing new: the file stays as it is (a quiet file = a settled stage)
+        written_order = g_order;
         char* out = text;
         for (unsigned i = 0; i < g_count; ++i) {
             if (!g_hit[i]) continue;

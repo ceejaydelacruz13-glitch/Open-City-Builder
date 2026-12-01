@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# One coverage run of the original program, start to report:
+#   tools/cover/run.sh NAME [ACTIONS_FILE] [MAX_SECONDS=240]
+# 1. builds build/cover/version.dll when tools/cover/cover.c is newer;
+# 2. writes the list of open functions no earlier run reached (each run watches less than the one before);
+# 3. runs the original behind its wall (tools/run-original.sh --hook --plain) with the action script. Without one the
+#    run is "boot": no input at all, it waits until the game has reached nothing new for 8 seconds, marks, and ends.
+#    In an action script: `settle N [MAX]` waits until nothing new was reached for N seconds, `mark STAGE` closes a
+#    stage, `end` ends the session; `wait`, `shot` and `input` as before (tools/original-session.sh);
+# 4. imports every stage as NAME:STAGE (first reach wins) and prints the report.
+# A run lasts as long as the game keeps reaching new functions, not a fixed time; MAX_SECONDS is only the ceiling.
+# COVER_DRY=1 stops before step 3 (checks everything but the game).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+name="${1:?usage: tools/cover/run.sh NAME [ACTIONS_FILE] [MAX_SECONDS]}"
+actions="${2:-}"
+max="${3:-240}"
+work="$root/scratch/cover"
+logs="$root/scratch/testbed/logs"
+mkdir -p "$work/runs"
+if [[ ! -f "$root/build/cover/version.dll" || "$root/tools/cover/cover.c" -nt "$root/build/cover/version.dll" ]]; then
+  bash "$root/scratch/s77/hostwall.sh" bash "$root/tools/cover/build.sh"
+fi
+python3 -I "$root/tools/names/win_cover.py" --list "$work/ob-cover.txt" --new-only
+if [[ -z "$actions" ]]; then
+  actions="$work/runs/$name.actions"
+  printf 'settle 8 %s\nmark boot\nend\n' "$(( max - 20 ))" >"$actions"
+fi
+grep -q '^end' "$actions" || echo "note: $actions has no 'end' line: the run lasts the full $max s" >&2
+grep -q '^input' "$actions" && echo "note: this action script sends input to the game (inside its own nested session)" >&2
+if [[ -n "${COVER_DRY:-}" ]]; then echo "dry run: stopping before the game starts"; exit 0; fi
+pgrep -x "SimCity 4.exe" >/dev/null && { echo "an original is already running: not starting another" >&2; exit 1; }
+rm -f "$logs"/cover-*.txt "$logs/ob-cover-hits.txt" "$logs/actions.txt"
+start=$(date +%s)
+OB_HOOK_DLL="$root/build/cover/version.dll" OB_COVER_LIST="$work/ob-cover.txt" OB_ACTIONS="$actions" \
+  "$root/tools/run-original.sh" --hook --plain --seconds "$max" >"$work/runs/$name.log" 2>&1 || true
+echo "run took $(( $(date +%s) - start )) s: $(cat "$logs/lifetime.txt" 2>/dev/null || echo 'no lifetime recorded')"
+grep -E '^cover:|audio wall|FAILED|no lifetime' "$work/runs/$name.log" || true
+args=()
+# the stages in the order the action script marked them, then whatever was reached after the last mark
+while read -r _ verb stage _; do
+  [[ "$verb" == mark && -s "$logs/cover-$stage.txt" ]] && args+=("$logs/cover-$stage.txt" "$name:$stage")
+done <"$logs/actions.txt" 2>/dev/null || true
+[[ -s "$logs/ob-cover-hits.txt" ]] && args+=("$logs/ob-cover-hits.txt" "$name:rest")
+if (( ${#args[@]} == 0 )); then echo "no function was reached: see $work/runs/$name.log and $logs/game.out" >&2; exit 1; fi
+for (( i = 0; i < ${#args[@]}; i += 2 )); do cp -f "${args[i]}" "$work/runs/${args[i+1]//:/-}.hits"; done
+python3 -I "$root/tools/names/win_cover.py" --import "${args[@]}"
+python3 -I "$root/tools/names/win_ledger.py" >/dev/null
+python3 -I "$root/tools/names/win_cover.py" --top 25

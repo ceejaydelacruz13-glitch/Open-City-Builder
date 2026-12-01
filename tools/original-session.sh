@@ -32,7 +32,7 @@ windows() {
       "$(xprop -id "$id" _NET_FRAME_EXTENTS WM_NORMAL_HINTS 2>/dev/null | grep -oE 'size: [0-9]+ by [0-9]+' | head -1)"
   done
 }
-rm -f "$bed/logs/captures.txt"
+rm -f "$bed/logs/captures.txt" "$bed/logs/session-end"
 
 cd "$bed/game/Apps"
 if [[ -n "${OB_WINEDBG_SCRIPT:-}" ]]; then
@@ -56,6 +56,20 @@ else
           wait) sleep "$rest" ;;
           shot) shoot "$rest"; echo "$(date +%s.%N) shot $rest" >>"$bed/logs/actions.txt" ;;
           input) eval "wine \"\$OB_INPUT_EXE\" $rest" </dev/null >>"$bed/logs/actions.txt" 2>&1 ;;
+          # Coverage runs (tools/cover): `mark NAME` keeps the functions reached so far as logs/cover-NAME.txt;
+          # `settle N [MAX]` waits until no new function has been reached for N seconds (at most MAX, default 300),
+          # so a stage lasts as long as the game is doing something new and no longer; `end` ends the session.
+          mark) tr -d '\r' <"ob-cover-hits.txt" >"$bed/logs/cover-$rest.txt" 2>/dev/null
+                echo "$(date +%s.%N) mark $rest $(wc -l <"$bed/logs/cover-$rest.txt" 2>/dev/null)" >>"$bed/logs/actions.txt" ;;
+          settle) set -- $rest; quiet=0 waited=0 last=-1
+                  while (( quiet < ${1:-5} && waited < ${2:-300} )); do
+                    sleep 1; waited=$(( waited + 1 ))
+                    now=$(stat -c %s ob-cover-hits.txt 2>/dev/null || echo 0)
+                    # quiet only counts once something was reached (before that the game is still starting)
+                    if [[ "$now" == "$last" && "$now" != 0 ]]; then quiet=$(( quiet + 1 )); else quiet=0; last=$now; fi
+                  done
+                  echo "$(date +%s.%N) settle after $waited s" >>"$bed/logs/actions.txt" ;;
+          end) touch "$bed/logs/session-end" ;;
           ''|'#'*) ;;
         esac
       done <"$OB_ACTIONS"
@@ -65,13 +79,16 @@ else
   for (( t = 1; t <= seconds; t++ )); do
     sleep 1
     if game_running; then gone=0; else gone=$(( gone + 1 )); (( gone >= 3 )) && break; fi
+    [[ -e "$bed/logs/session-end" ]] && { ended=1; break; }
     if [[ -n "${OB_PROBE_DIR:-}" ]] && (( t % 15 == 0 )); then
       windows >"$OB_PROBE_DIR/windows-$t.txt" 2>&1
       shoot "$OB_PROBE_DIR/shot-$t.png"
     fi
     [[ -n "$out" ]] && (( t == shot_after )) && shoot "$out"
   done
-  if (( t > seconds )); then
+  if [[ -n "${ended:-}" ]]; then
+    echo "session ended by its action script after $t s, game alive" >"$bed/logs/lifetime.txt"
+  elif (( t > seconds )); then
     echo "game alive after $seconds s" >"$bed/logs/lifetime.txt"
   else
     echo "game exited about $(( t - gone )) s after it appeared" >"$bed/logs/lifetime.txt"
