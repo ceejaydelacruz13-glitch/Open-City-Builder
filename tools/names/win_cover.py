@@ -22,6 +22,80 @@ def ledger():
     return {c[0]: c for c in W.rows(W.LEDGER)}
 
 
+def linear_starts():
+    """the instruction starts of llvm-objdump's linear sweep of the exe (cached in scratch/cover/linear-starts.txt)"""
+    import subprocess
+    cache = os.path.join(W.ROOT, 'scratch', 'cover', 'linear-starts.txt')
+    if not os.path.exists(cache) or os.path.getmtime(cache) < os.path.getmtime(W.EXE):
+        dis = subprocess.run(['llvm-objdump', '-d', '--no-show-raw-insn', W.EXE], capture_output=True, text=True).stdout
+        with open(cache, 'w') as f:
+            for line in dis.splitlines():
+                head = line.split(':', 1)[0].strip()
+                if head and all(ch in '0123456789abcdef' for ch in head) and ':' in line:
+                    f.write(head + '\n')
+    return {int(line, 16) for line in open(cache) if line.strip()}
+
+
+def patch_lengths(addrs):
+    """per address the bytes of whole instructions (5 or more) that the coverage DLL moves to its stub; an address whose
+    first 5 bytes hold a relative branch, a call, a return or a breakpoint, or another instruction some jump lands on,
+    cannot be patched safely and is left out"""
+    want = {int(a, 16) for a in addrs}
+    ins = {}
+    for line in open(os.path.join(W.DEEP, 'instructions.asm'), encoding='utf-8', errors='replace'):
+        c = line.rstrip('\n').split('\t')
+        if len(c) >= 3 and len(c[0]) == 8:
+            ins[int(c[0], 16)] = (c[1], c[2])
+    # every address something can land on: jump and call targets, and code addresses held in data (class table slots,
+    # handler tables, taken addresses); one landing inside the moved bytes would run the patch (s117: 0x00505555, a
+    # table slot inside the decompiler's misread "function" 0x00505553)
+    targets = set()
+    for path in ('references.tsv', 'data-references.tsv'):
+        for c in W.rows(os.path.join(W.DEEP, path)):
+            if len(c) > 2 and len(c[1]) == 8 and ('JUMP' in c[2] or 'CALL' in c[2] or c[2] == 'DATA'):
+                try:
+                    targets.add(int(c[1], 16))
+                except ValueError:
+                    pass
+    for sl in W.tables().values():
+        targets.update(int(f, 16) for f in sl)
+    # and every 32-bit value at any offset of the exe that points into its code: tables and immediates the decompiler
+    # did not record as references (0x00505555 had four)
+    import struct
+    raw = open(W.EXE, 'rb').read()
+    lo, hi = 0x00407000, 0x00a80000
+    for shift in range(4):
+        part = raw[shift:]
+        for (v,) in struct.iter_unpack('<I', part[:len(part) // 4 * 4]):
+            if lo <= v < hi:
+                targets.add(v)
+    # a second decoder: llvm-objdump's linear sweep of the code. An address it does not start an instruction at (nor any
+    # of the instructions to move) lies inside a real instruction that the decompiler misread (s117: 0x00505553 is the
+    # middle of `mov [eax+8], ecx` at 0x00505552)
+    linear = linear_starts()
+    out, unsafe = {}, 0
+    for a in sorted(want):
+        p, n, good = a, 0, True
+        while n < 5:
+            if p not in ins:
+                good = False
+                break
+            hexb, asm = ins[p]
+            b = bytes.fromhex(hexb)
+            m = asm.split()[0] if asm.split() else ''
+            if (p not in linear or m.startswith('J') or m in ('CALL', 'LOOP', 'LOOPZ', 'LOOPNZ', 'RET', 'RETF', 'INT3', 'INT') or
+                    b[0] in (0xe8, 0xe9, 0xeb, 0xc3, 0xc2, 0xcc) or (p != a and p in targets)):
+                good = False
+                break
+            n += len(b)
+            p += len(b)
+        if good and n < 32:
+            out['%08x' % a] = n
+        else:
+            unsafe += 1
+    return out, unsafe
+
+
 def seen_so_far():
     seen = {}
     if os.path.exists(COVER):
@@ -39,10 +113,12 @@ def main():
         led = ledger()
         seen = seen_so_far() if '--new-only' in sys.argv else {}
         keep = [a for a in sorted(base) if led[a][4] == 'open' and fn.get(a, 0) >= 1 and (callers.get(a) or a in slots) and a not in seen]
+        lengths, unsafe = patch_lengths(keep)
+        keep = [a for a in keep if a in lengths]
         with open(out, 'w', encoding='utf-8') as f:
-            f.write('\n'.join(keep) + '\n')
-        print('%d open functions to watch (%d open, %d already reached in earlier runs) -> %s' % (
-            len(keep), sum(1 for a in base if led[a][4] == 'open'), len(seen), out))
+            f.write(''.join('%s %d\n' % (a, lengths[a]) for a in keep))
+        print('%d open functions to watch (%d open, %d already reached in earlier runs; %d left out: no safe 5-byte patch) -> %s' % (
+            len(keep), sum(1 for a in base if led[a][4] == 'open'), len(seen), unsafe, out))
         return
     if '--rename' in sys.argv:
         # --rename OLD NEW: relabel a stage (a run whose stages were named wrongly)

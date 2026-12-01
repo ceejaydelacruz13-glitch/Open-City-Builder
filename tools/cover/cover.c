@@ -1,8 +1,12 @@
 // Coverage of the original program: which of a list of functions it runs.
 // Takes VERSION.dll's place beside the program (like hook/main.cpp), forwards every VERSION.dll export to the real
-// one, and on load plants a breakpoint (one 0xCC byte) at every address listed in ob-cover.txt (hexadecimal, one per
-// line, in the program's working folder). The first time the program reaches one, the exception handler puts the
-// original byte back, notes the hit and resumes at the same address: each function costs one exception, once.
+// one, and on load instruments every address listed in ob-cover.txt (program's working folder; lines "ADDRESS LENGTH",
+// hexadecimal address, decimal length):
+//   with a length: the first LENGTH bytes (whole instructions, at least 5, no relative branch among them; chosen by
+//     tools/names/win_cover.py from the exe's instruction list) move to a stub that marks the function reached, runs
+//     them and jumps back; the function starts with a jump to the stub. No exception is ever raised.
+//   without one: a breakpoint (0xCC) that the exception handler takes out on the first reach. Under Wine's WoW64 mode a
+//     city load with breakpoints planted ended the process silently (s117), so the lists use lengths.
 // Every second in which something new was reached, the hits so far go to ob-cover-hits.txt (address, order of first
 // reach); the file not changing means the program is running nothing new.
 // Only confirmed entry points belong in the list (a called address or a class table slot): a byte planted in data that
@@ -12,6 +16,8 @@
 
 #define MAX_ADDR 40000
 static unsigned long g_addr[MAX_ADDR];      // sorted
+static unsigned char g_len[MAX_ADDR];       // bytes moved to the stub (0: a breakpoint)
+static volatile unsigned char g_flag[MAX_ADDR];   // set by the stub on the first reach
 static unsigned char g_orig[MAX_ADDR];
 static volatile long g_hit[MAX_ADDR];       // 0 = not reached, else the order of first reach
 static unsigned g_count;
@@ -106,9 +112,11 @@ static void sort_addresses(void)
     // insertion into a mostly sorted list is fast enough for a one-time load
     for (unsigned i = 1; i < g_count; ++i) {
         unsigned long v = g_addr[i];
+        unsigned char l = g_len[i];
         unsigned j = i;
-        while (j > 0 && g_addr[j - 1] > v) { g_addr[j] = g_addr[j - 1]; --j; }
+        while (j > 0 && g_addr[j - 1] > v) { g_addr[j] = g_addr[j - 1]; g_len[j] = g_len[j - 1]; --j; }
         g_addr[j] = v;
+        g_len[j] = l;
     }
 }
 
@@ -119,25 +127,61 @@ static void load_list(void)
     DWORD size = GetFileSize(f, 0), got = 0;
     char* text = (char*)VirtualAlloc(0, size + 1, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (text && ReadFile(f, text, size, &got, 0)) {
-        unsigned long v = 0;
-        int digits = 0;
+        unsigned long v = 0, len = 0;
+        int digits = 0, field = 0;
         for (DWORD i = 0; i <= got; ++i) {
             char c = i < got ? text[i] : '\n';
-            int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-            if (d >= 0) { v = v * 16 + (unsigned long)d; ++digits; }
-            else { if (digits && g_count < MAX_ADDR) g_addr[g_count++] = v; v = 0; digits = 0; }
+            if (c == '\r') continue;
+            if (c == '\n') {
+                if (digits && g_count < MAX_ADDR) {
+                    if (field == 0) { g_addr[g_count] = v; g_len[g_count++] = 0; }
+                    else { g_len[g_count++] = (unsigned char)(len >= 5 && len < 32 ? len : 0); }
+                }
+                v = len = 0; digits = 0; field = 0;
+                continue;
+            }
+            if (c == ' ' || c == '\t') {
+                if (field == 0 && digits) { g_addr[g_count] = v; field = 1; }
+                continue;
+            }
+            if (field == 0) {
+                int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+                if (d >= 0) { v = v * 16 + (unsigned long)d; ++digits; }
+            } else if (c >= '0' && c <= '9') {
+                len = len * 10 + (unsigned long)(c - '0');
+            }
         }
     }
     CloseHandle(f);
     sort_addresses();
 }
 
+static unsigned char* g_stubs;
+
 static void plant(void)
 {
+    // a stub per jump-patched function: mov byte [flag], 1 (7 bytes) + the moved bytes + jmp back (5 bytes)
+    g_stubs = (unsigned char*)VirtualAlloc(0, g_count * 48, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     for (unsigned i = 0; i < g_count; ++i) {
         unsigned char* p = (unsigned char*)g_addr[i];
         DWORD old;
         if (i > 0 && g_addr[i] == g_addr[i - 1]) continue;
+        unsigned n = g_len[i];
+        if (n && g_stubs) {
+            unsigned char* st = g_stubs + i * 48;
+            st[0] = 0xC6; st[1] = 0x05;
+            *(unsigned long*)(st + 2) = (unsigned long)&g_flag[i];
+            st[6] = 1;
+            for (unsigned k = 0; k < n; ++k) st[7 + k] = p[k];
+            st[7 + n] = 0xE9;
+            *(long*)(st + 8 + n) = (long)((p + n) - (st + 12 + n));   // the jmp opcode at 7 + n, its displacement at 8 + n: the next instruction is at 12 + n
+            if (!VirtualProtect(p, n, PAGE_EXECUTE_READWRITE, &old)) continue;
+            p[0] = 0xE9;
+            *(long*)(p + 1) = (long)(st - (p + 5));
+            for (unsigned k = 5; k < n; ++k) p[k] = 0xCC;   // never run: no jump lands inside the moved bytes
+            VirtualProtect(p, n, old, &old);
+            continue;
+        }
         if (!VirtualProtect(p, 1, PAGE_EXECUTE_READWRITE, &old)) continue;
         g_orig[i] = *p;
         *p = 0xCC;
@@ -157,11 +201,16 @@ static DWORD WINAPI report(LPVOID unused)
     (void)unused;
     char* text = (char*)VirtualAlloc(0, MAX_ADDR * 20 + 64, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!text) return 0;
-    long written_order = -1;
+    long written = -1;
     for (;;) {
         Sleep(1000);
-        if (g_order == written_order) continue;     // nothing new: the file stays as it is (a quiet file = a settled stage)
-        written_order = g_order;
+        long reached = 0;
+        for (unsigned i = 0; i < g_count; ++i) {
+            if (g_flag[i] && !g_hit[i]) g_hit[i] = InterlockedIncrement(&g_order);   // the order the report first saw it
+            if (g_hit[i]) ++reached;
+        }
+        if (reached == written) continue;     // nothing new: the file stays as it is (a quiet file = a settled stage)
+        written = reached;
         char* out = text;
         for (unsigned i = 0; i < g_count; ++i) {
             if (!g_hit[i]) continue;
