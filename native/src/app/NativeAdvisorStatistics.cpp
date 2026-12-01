@@ -342,19 +342,23 @@ void Traffic() {
         G("g_masstransit_funding_p", X100(traffic->StatsMassTransitFunding()));
         G("g_transit_strike", traffic->StrikeActiveFlag() ? 1.0 : 0.0);
         G("ga_freight_trip_length", static_cast<double>(traffic->StatsFreightTripLength()));
-        // The statistics' station block (i386 stats +0x138: bus, train, subway, elevated, monorail, freight depots, rapid-transit
-        // transitions; count u16, average, cell, worst) is copied each cycle from a working block that the original resets
-        // (WorkOnSimCycle) and never fills, so every station value it publishes is 0, at cell (0, 0). The pothole count
-        // just before it (+0x134) is ApplyRoadFunding's.
+        // The statistics' station block (Windows stats +0x138, five words per kind of transit switch: bus, train, subway,
+        // elevated, monorail, freight depots, rapid-transit transitions): the switch cells counted, the average share of
+        // capacity in use and the cell using the least (cSC4AdvisorTraffic::update_occupant_variables 0x0041b8d0 and
+        // update_variables 0x0041c1a0, which truncates the lowest share x 100). The traffic cycle fills the block when it
+        // builds its maps (0x0071a0c0). The pothole count just before it (+0x134) is ApplyRoadFunding's.
+        const auto& stations = traffic->PublishedSwitchStats();
         static const char* const kStations[] = {"bus", "train", "subway", "elevated", "monorail"};
-        for (const char* kind : kStations) {
+        for (std::size_t kind = 0; kind < 5; ++kind) {
+            const auto& row = stations[kind];
             char name[64];
-            std::snprintf(name, sizeof name, "g_%s_station_count", kind); G(name, 0.0);
-            std::snprintf(name, sizeof name, "ga_%s_station_utilization_p", kind); G(name, 0.0);
-            std::snprintf(name, sizeof name, "l_%s_station_utilization_pl", kind); LocalAtCell(name, 0.0, 0, 0);
+            std::snprintf(name, sizeof name, "g_%s_station_count", kStations[kind]); G(name, static_cast<double>(row.count));
+            std::snprintf(name, sizeof name, "ga_%s_station_utilization_p", kStations[kind]); G(name, X100(row.average));
+            std::snprintf(name, sizeof name, "l_%s_station_utilization_pl", kStations[kind]);
+            LocalAtCell(name, static_cast<double>(static_cast<int>(row.lowest * 100.0f)), row.x, row.z);
         }
-        G("g_train_freight_depot_count", 0.0);
-        G("g_num_rapidtransit_transitions", 0.0);
+        G("g_train_freight_depot_count", static_cast<double>(stations[5].count));
+        G("g_num_rapidtransit_transitions", static_cast<double>(stations[6].count));
         G("g_pothole_count", static_cast<double>(static_cast<std::uint16_t>(traffic->StatRoadPotholes())));
         const auto& rows = traffic->PublishedStats();
         static const struct { const char* net; int row; } kNets[] = {
