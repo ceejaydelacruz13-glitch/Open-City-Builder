@@ -36,6 +36,10 @@ case "$XDG_RUNTIME_DIR" in /tmp/openbuilder-*-kwrt-*) ;; *) echo "isolation guar
 command -v bwrap >/dev/null 2>&1 || { echo "nested: bwrap not found; refusing to run without the audio wall"; exit 2; }
 UR="/run/user/$(id -u)"
 silence=(bwrap --dev-bind / / --tmpfs /dev/snd)
+# No path to the real input devices either: the virtual compositor reads none, and nothing started inside may open one
+# (or create a virtual keyboard through uinput) while a run sends scripted input to the nested display.
+silence+=(--tmpfs /dev/input)
+[ -e /dev/uinput ] && silence+=(--ro-bind /dev/null /dev/uinput)
 [ -d "$UR/pulse" ] && silence+=(--tmpfs "$UR/pulse")
 for s in "$UR"/pipewire-0 "$UR"/pipewire-0-manager; do [ -e "$s" ] && silence+=(--ro-bind /dev/null "$s"); done
 silence+=(--)

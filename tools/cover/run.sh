@@ -18,7 +18,7 @@ max="${3:-240}"
 work="$root/scratch/cover"
 logs="$root/scratch/testbed/logs"
 mkdir -p "$work/runs"
-if [[ ! -f "$root/build/cover/version.dll" || "$root/tools/cover/cover.c" -nt "$root/build/cover/version.dll" ]]; then
+if [[ ! -f "$root/build/cover/version.dll" || ! -f "$root/build/cover/obinput.exe" || "$root/tools/cover/cover.c" -nt "$root/build/cover/version.dll" ]]; then
   bash "$root/scratch/s77/hostwall.sh" bash "$root/tools/cover/build.sh"
 fi
 python3 -I "$root/tools/names/win_cover.py" --list "$work/ob-cover.txt" --new-only
@@ -32,8 +32,14 @@ if [[ -n "${COVER_DRY:-}" ]]; then echo "dry run: stopping before the game start
 pgrep -x "SimCity 4.exe" >/dev/null && { echo "an original is already running: not starting another" >&2; exit 1; }
 rm -f "$logs"/cover-*.txt "$logs/ob-cover-hits.txt" "$logs/actions.txt"
 start=$(date +%s)
+# The test bed's settings file is reset to a known one before every run (the action positions assume its 800x600
+# window): COVER_CFG, default the one saved in scratch/testbed/saved-cfg.
+cfg="${COVER_CFG:-$root/scratch/testbed/saved-cfg/SimCity 4.cfg}"
+docs="$root/scratch/testbed/prefix/drive_c/users/$(id -un)/Documents/SimCity 4"
+if [[ -f "$cfg" ]]; then mkdir -p "$docs"; cp -f "$cfg" "$docs/SimCity 4.cfg"; else echo "note: no settings file at $cfg: the game's own is used" >&2; fi
 OB_HOOK_DLL="$root/build/cover/version.dll" OB_COVER_LIST="$work/ob-cover.txt" OB_ACTIONS="$actions" \
-  "$root/tools/run-original.sh" --hook --plain --seconds "$max" >"$work/runs/$name.log" 2>&1 || true
+  OB_INPUT_EXE="$root/build/cover/obinput.exe" \
+  "$root/tools/run-original.sh" --hook --plain --seconds "$max" -- -Intro:off >"$work/runs/$name.log" 2>&1 || true
 echo "run took $(( $(date +%s) - start )) s: $(cat "$logs/lifetime.txt" 2>/dev/null || echo 'no lifetime recorded')"
 grep -E '^cover:|audio wall|FAILED|no lifetime' "$work/runs/$name.log" || true
 args=()

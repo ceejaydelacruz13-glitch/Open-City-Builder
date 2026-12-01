@@ -1,0 +1,51 @@
+# Coverage scenario: boot, open a developed city of the test bed's region (its tutorial city), leave the tutorial,
+# play at two speeds, open the mayor and data view panels. Positions are client coordinates of the original's 800x600
+# window (tools/obinput.c). Stages end when the game reaches nothing new for N seconds (`settle N MAX`).
+settle 8 120
+mark region
+input rdrag 150 450 550 150
+wait 2
+input click 600 421
+wait 3
+input click 748 339
+settle 12 240
+mark cityload
+input click 435 285
+wait 3
+input click 435 285
+wait 3
+input click 692 285
+wait 3
+input click 541 195
+wait 4
+input click 525 401
+wait 2
+input click 525 408
+settle 6 60
+mark tutorialexit
+input click 148 557
+settle 15 120
+mark play-medium
+input click 125 557
+settle 15 90
+mark play-slow
+input key 0x34
+wait 3
+input key 0x35
+wait 3
+input rdrag 300 450 194 425
+settle 6 60
+mark zoom-pan
+input click 130 444
+settle 5 30
+input click 130 444
+wait 2
+mark mayor-panel
+input click 260 427
+settle 5 30
+input click 644 451
+settle 5 30
+input click 260 427
+wait 2
+mark data-views
+end
