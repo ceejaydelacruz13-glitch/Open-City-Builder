@@ -15,6 +15,8 @@
 #                                                         (tool win_packet.py), missing / unclear rows -> packet-left.tsv,
 #                                                         rows whose evidence says DIFFERS: -> packet-differs.tsv
 #   python3 -I tools/names/packet.py --next [N]           the next N packets to hand to readers (marks them started)
+#   python3 -I tools/names/packet.py --turn [N]           scores the packets read since the last turn, then names the
+#                                                         packets that bring the readers back up to N
 #   python3 -I tools/names/packet.py --status             packets built / read / accepted
 # The reader's instructions: tools/names/packet-brief.md.
 # Verdict rows (verdicts.tsv, tab separated): row, answer, port function ("file:line Name" or empty), confidence
@@ -573,6 +575,26 @@ def nxt(n):
     print(' '.join(out))
 
 
+def turn(n):
+    """one step of the reading loop: score every packet read since the last step, then name the packets that fill the
+    readers back up to n"""
+    w = World(TOOL)
+    CT = winport.Content(w.S)
+    out = 0
+    for pid in sorted(os.listdir(PK)):
+        d = os.path.join(PK, pid)
+        if os.path.exists(os.path.join(d, 'verdicts.tsv')) and not os.path.exists(os.path.join(d, 'checked')):
+            check(pid, w, CT)
+            open(os.path.join(d, 'checked'), 'w').close()
+    for pid in os.listdir(PK):
+        d = os.path.join(PK, pid)
+        if os.path.exists(os.path.join(d, 'reader.started')) and not os.path.exists(os.path.join(d, 'verdicts.tsv')):
+            out += 1
+    print('out with readers: %d' % out)
+    if n > out:
+        nxt(n - out)
+
+
 def status():
     built = sorted(d for d in os.listdir(PK) if os.path.exists(os.path.join(PK, d, 'packet.md')))
     read = [d for d in built if os.path.exists(os.path.join(PK, d, 'verdicts.tsv'))]
@@ -596,5 +618,7 @@ if __name__ == '__main__':
         ingest()
     elif a[0] == '--next':
         nxt(int(a[1]) if len(a) > 1 else 3)
+    elif a[0] == '--turn':
+        turn(int(a[1]) if len(a) > 1 else 3)
     elif a[0] == '--status':
         status()
