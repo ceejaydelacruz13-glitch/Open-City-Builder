@@ -342,7 +342,9 @@ def read_verdicts(pid):
         fx = {W.a8(c[0]): c[1] for c in W.rows(fixes, skip=0) if len(c) > 1}
         for c in key.values():
             if c[1] in fx:
-                if fx[c[1]] in W.ANSWER_KINDS:        # the true answer is a kind without a port function
+                if fx[c[1]] == 'skip':                # disputed and not read yet: not scored
+                    c[2] = 'skipped control'
+                elif fx[c[1]] in W.ANSWER_KINDS:      # the true answer is a kind without a port function
                     c[3], c[4] = fx[c[1]], ''
                 else:
                     c[4] = fx[c[1]]
@@ -422,7 +424,7 @@ def check(pid, w, CT, quiet=False):
     claims = collections.defaultdict(list)
     for rid, v in rows.items():
         k = key[rid]
-        if k[2] == 'control':
+        if k[2] in ('control', 'skipped control'):
             continue
         a, ans, port, conf, ev = k[1], v[1], v[2], v[3], v[4]
         if ans in ('missing', 'unclear'):
