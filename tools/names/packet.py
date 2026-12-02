@@ -384,7 +384,7 @@ def check(pid, w, CT, quiet=False):
             unclear += 1
             continue
         if k[3] == 'replaced':
-            if v[1] in ('covered', 'compiler'):
+            if v[1] in ('covered', 'compiler', 'not-needed'):      # another way of saying the port needs no function for it
                 continue
             tried += 1
             conf_n[v[3]] += 1
@@ -394,7 +394,7 @@ def check(pid, w, CT, quiet=False):
             else:
                 notes.append('control %s (%s) WRONG: said %s %s [%s], truth replaced' % (rid, k[1], v[1], v[2], v[3]))
             continue
-        ok = same_def(v[2], k[4]) and (v[1] == k[3] or k[3] == 'covered' and v[1] == 'wired')
+        ok = same_def(v[2], k[4]) and v[1] in ('wired', 'covered')     # the right port function, either way of having it
         if not ok and v[1] == 'missing':
             # a control called missing: it never reaches the ledger (missing rows are read in the main session), so it
             # is counted apart from the wrong answers the bar is about

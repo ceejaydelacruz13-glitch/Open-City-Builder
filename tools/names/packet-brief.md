@@ -73,7 +73,9 @@ fits and something is unverified; `low` when it is a best guess.
 - Comments in the port that carry hexadecimal addresses belong to another build. They say nothing about a row.
 - A virtual call in the decompile shows the Windows slot offset. Find the method by counting the virtual methods of
   the port's interface header in order, 4 bytes per slot. Offsets written in port comments are another build's and
-  are larger; do not shift by a constant and trust the result without a second sign.
+  are larger; do not shift by a constant and trust the result without a second sign. The Windows compiler also puts
+  overloads of one name together in reverse order, so a count can be off where an interface has overloads: a slot
+  number is a hint, the body and the callers decide (a function that file-writing code calls is not a read).
 
 ## Rules
 
