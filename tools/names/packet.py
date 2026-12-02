@@ -342,7 +342,10 @@ def read_verdicts(pid):
         fx = {W.a8(c[0]): c[1] for c in W.rows(fixes, skip=0) if len(c) > 1}
         for c in key.values():
             if c[1] in fx:
-                c[4] = fx[c[1]]
+                if fx[c[1]] in W.ANSWER_KINDS:        # the true answer is a kind without a port function
+                    c[3], c[4] = fx[c[1]], ''
+                else:
+                    c[4] = fx[c[1]]
     rows, bad = {}, []
     if not os.path.exists(path):
         return key, rows, ['no verdicts.tsv']
@@ -383,16 +386,16 @@ def check(pid, w, CT, quiet=False):
         if not v or v[1] == 'unclear':
             unclear += 1
             continue
-        if k[3] == 'replaced':
-            if v[1] in ('covered', 'compiler', 'not-needed'):      # another way of saying the port needs no function for it
+        if k[3] in ('replaced', 'compiler'):
+            if v[1] != k[3] and v[1] in ('covered', 'compiler', 'not-needed', 'replaced'):      # another way of saying the port needs no function for it
                 continue
             tried += 1
             conf_n[v[3]] += 1
-            if v[1] == 'replaced':
+            if v[1] == k[3]:
                 right += 1
                 conf_right[v[3]] += 1
             else:
-                notes.append('control %s (%s) WRONG: said %s %s [%s], truth replaced' % (rid, k[1], v[1], v[2], v[3]))
+                notes.append('control %s (%s) WRONG: said %s %s [%s], truth %s' % (rid, k[1], v[1], v[2], v[3], k[3]))
             continue
         ok = same_def(v[2], k[4]) and v[1] in ('wired', 'covered')     # the right port function, either way of having it
         if not ok and v[1] == 'missing':
