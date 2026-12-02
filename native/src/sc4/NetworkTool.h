@@ -633,7 +633,7 @@ public:
     virtual bool CellReserved(std::uint32_t /*x*/, std::uint32_t /*z*/, std::uint32_t /*type*/) { return false; }
     // Occupant manager vslot 0x50 (InsertOccupant(occupant, data)): the manager's handle, kept in one byte by the caller.
     virtual int InsertNetworkOccupant(cSC4NetworkOccupant* /*occupant*/, std::uint32_t /*data*/) { return 0; }
-    // ClearNetworkOccsFromCell: remove the network occupants of the cell (and demolish a flora occupant on it).
+    // ClearNetworkOccsFromCell: remove the network occupants of the cell (and demolish a power pole standing on it).
     virtual void ClearCellForNetwork(std::uint32_t /*x*/, std::uint32_t /*z*/, std::uint32_t /*typeMask*/, std::uint32_t /*networkType*/) {}
     // SL::spRM vslot 0xc with {0x6534284a, the type's exemplar group, piece} (iid 0xa52160f5): a pre-built model piece.
     virtual bool HasPrebuiltModelExemplar(std::uint32_t /*type*/, std::uint32_t /*piece*/) { return false; }

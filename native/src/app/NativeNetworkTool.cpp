@@ -26,6 +26,7 @@
 #include "sc4/Exemplar.h"
 #include "sc4/FloraOccupant.h"
 #include "sc4/Demolition.h"
+#include "sc4/PowerLineTool.h"
 #include "app/NativeDemolition.h"
 #include "app/NativeDecalOverlay.h"
 #include "sc4/OverlayManager.h"
@@ -485,27 +486,33 @@ public:
         sc4::cISC4OccupantManager* occupants = Occupants();
         return occupants && occupants->InsertOccupant(static_cast<sc4::cISC4Occupant*>(occupant), data) ? 1 : 0;
     }
-    // ClearNetworkOccsFromCell (i386 0x00125444): the occupants of the cell the tool's network filter takes leave the manager;
-    // for a surface network (not pipe, rail-underground or subway: types 4, 5, 7) a flora occupant on the cell is demolished
-    // (DemolishOccupant(true, flora, privilege 1, 0x2001, null, false, null)).
+    // ClearNetworkOccsFromCell (Windows 006272f0): every occupant of the cell, in list order: one the tool's network filter
+    // takes leaves the manager (RemoveOccupant(occupant, true, 0)); otherwise, for a surface network (not types 4, 5, 7),
+    // a power pole (type 0x2890d4de, flag 1 set) whose own cell is this one is demolished
+    // (DemolishOccupant(true, pole, privilege 1, 0x2001, null, false, null)).
     void ClearCellForNetwork(std::uint32_t x, std::uint32_t z, std::uint32_t typeMask, std::uint32_t networkType) override {
         sc4::cISC4OccupantManager* occupants = Occupants();
         if (!occupants) return;
-        std::vector<sc4::cSC4NetworkOccupant*> matches;
-        ForCellNetworkOccupants(x, z, typeMask, [&matches](sc4::cSC4NetworkOccupant* network) {
-            network->AddRef();
-            matches.push_back(network);
-        });
-        for (sc4::cSC4NetworkOccupant* network : matches) {
-            occupants->RemoveOccupant(network, true, 0);
-            network->Release();
+        const int cell[2] = {static_cast<int>(x), static_cast<int>(z)};
+        sc4::OccupantList list;
+        if (!occupants->GetOccupantsByStandardCityCells(list, cell, cell, 0u, 0xffffffffu)) return;
+        for (sc4::cISC4Occupant* occupant : list) {
+            auto* network = dynamic_cast<sc4::cSC4NetworkOccupant*>(occupant);
+            if (network && (network->GetNetworkFlag() & typeMask) != 0) {
+                occupants->RemoveOccupant(occupant, true, 0);
+                continue;
+            }
+            if (networkType == 4 || networkType == 5 || networkType == 7) continue;
+            if (occupant->GetType() != 0x2890d4deu || !occupant->IsFlagSet(1)) continue;
+            void* raw = nullptr;
+            if (!occupant->QueryInterface(0xa8c86142u, &raw) || !raw) continue;
+            auto* pole = dynamic_cast<sc4::IPowerPoleOccupant*>(static_cast<sc4::cISC4PowerPoleOccupant*>(raw));
+            std::uint32_t px = 0, pz = 0;
+            if (pole) pole->GetCell(px, pz);
+            if (pole && px == x && pz == z) native::DemolishOccupant(true, occupant, 0x2001, nullptr);
+            static_cast<sc4::cISC4PowerPoleOccupant*>(raw)->Release();
         }
-        if (networkType == 4 || networkType == 5 || networkType == 7) return;
-        sc4::cISC4Occupant* flora = nullptr;
-        if (occupants->GetFirstOccupantByStandardCityCell(flora, static_cast<int>(x), static_cast<int>(z), sc4::kOccupantTypeFlora) && flora) {
-            native::DemolishOccupant(true, flora, 0x2001, nullptr);
-            flora->Release();
-        }
+        occupants->ReleaseOccupantList(list);
     }
     bool HasPrebuiltModelExemplar(std::uint32_t type, std::uint32_t piece) override {
         std::vector<std::uint8_t> bytes;
