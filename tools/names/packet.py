@@ -344,6 +344,7 @@ def read_verdicts(pid):
         fx = {W.a8(c[0]): c[1] for c in W.rows(fixes, skip=0) if len(c) > 1}
         for c in key.values():
             if c[1] in fx:
+                c.append('fixed')
                 if fx[c[1]] == 'skip':                # disputed and not read yet: not scored
                     c[2] = 'skipped control'
                 elif fx[c[1]] in W.ANSWER_KINDS:      # the true answer is a kind without a port function
@@ -382,6 +383,8 @@ def check(pid, w, CT, quiet=False):
         defs.setdefault((f, name), []).append((line, win))
     notes = list(bad)
     right = tried = unclear = falsemiss = 0
+    disputes = []
+    fixed = {c[1] for c in key.values() if len(c) > 5 and c[5] == 'fixed'}
     conf_right, conf_n = collections.Counter(), collections.Counter()
     for rid, k in key.items():
         if k[2] != 'control':
@@ -391,6 +394,11 @@ def check(pid, w, CT, quiet=False):
             unclear += 1
             continue
         if k[3] in ('replaced', 'compiler'):
+            if k[3] == 'replaced' and v[1] in ('wired', 'covered') and v[3] != 'low' and k[1] not in fixed:
+                # the twin pass called it a library copy and a reader names the port function with evidence: the twin
+                # pass has been wrong before (004465a0), so this is listed to read, not scored
+                disputes.append((k[1], v[1], v[2], v[4][:300], pid))
+                continue
             if v[1] != k[3] and v[1] in ('covered', 'compiler', 'not-needed', 'replaced'):      # another way of saying the port needs no function for it
                 continue
             tried += 1
@@ -499,7 +507,7 @@ def check(pid, w, CT, quiet=False):
         for n in notes:
             print('   ' + n)
     return dict(score=score, tried=tried, right=right, accepted=accepted, left=left, notes=notes,
-                conf_right=conf_right, conf_n=conf_n, falsemiss=falsemiss)
+                conf_right=conf_right, conf_n=conf_n, falsemiss=falsemiss, disputes=disputes)
 
 
 def ingest():
@@ -507,6 +515,7 @@ def ingest():
     CT = winport.Content(w.S)
     allacc, allleft, under = [], [], []
     tot_r = tot_n = tot_m = 0
+    alldisp = []
     cr, cn = collections.Counter(), collections.Counter()
     for pid in sorted(os.listdir(PK)):
         if not os.path.exists(os.path.join(PK, pid, 'verdicts.tsv')):
@@ -515,6 +524,7 @@ def ingest():
         tot_r += r['right']
         tot_n += r['tried']
         tot_m += r['falsemiss']
+        alldisp += r['disputes']
         for c in ('high', 'medium', 'low'):
             cr[c] += r['conf_right'][c]
             cn[c] += r['conf_n'][c]
@@ -553,6 +563,11 @@ def ingest():
     print('ingest: %d answers written (%s); %d rows left to read (%s); %d definitions claimed across packets set aside' % (
         len(new), ', '.join('%s %d' % x for x in collections.Counter(r['answer'] for r in new).most_common()),
         len(allleft), ', '.join('%s %d' % x for x in collections.Counter(r[1] for r in allleft).most_common()), len(dups)))
+    with open(os.path.join(W.N, 'packet-twin-disputes.tsv'), 'w', encoding='utf-8') as f:
+        f.write('address\treader answer\tport function\tevidence\tpacket\n')
+        for r in alldisp:
+            f.write('\t'.join(r) + '\n')
+    print('twin-pass answers a reader disputes: %d (re/names/packet-twin-disputes.tsv)' % len(alldisp))
     print('controls over all packets: %d right of %d answered (%.1f%%), %d more called missing; %s' % (
         tot_r, tot_n, 100.0 * tot_r / max(1, tot_n), tot_m, ', '.join('%s %d/%d' % (c, cr[c], cn[c]) for c in ('high', 'medium', 'low') if cn[c])))
     if under:
