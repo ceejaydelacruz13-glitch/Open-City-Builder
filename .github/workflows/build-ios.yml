@@ -17,7 +17,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          brew install cmake ninja wget
+          brew install cmake wget
 
       - name: Download iOS CMake Toolchain
         run: |
@@ -28,27 +28,27 @@ jobs:
         run: |
           wget https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz
           tar -xzf SDL2-2.30.9.tar.gz
-          cmake -S SDL2-2.30.9 -B build-sdl2 -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/ios.toolchain.cmake \
+          cmake -S SDL2-2.30.9 -B build-sdl2 \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ios.toolchain.cmake" \
             -DPLATFORM=OS64 \
             -DDEPLOYMENT_TARGET=15.0 \
             -DBUILD_SHARED_LIBS=OFF \
-            -DCMAKE_INSTALL_PREFIX=$PWD/ios-deps
-          cmake --build build-sdl2
+            -DCMAKE_INSTALL_PREFIX="$PWD/ios-deps"
+          cmake --build build-sdl2 -j$(sysctl -n hw.ncpu)
           cmake --install build-sdl2
 
       - name: Configure and Build Open-City-Builder (iOS arm64)
         run: |
-          cmake -S . -B build-ios -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/ios.toolchain.cmake \
+          cmake -S . -B build-ios \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ios.toolchain.cmake" \
             -DPLATFORM=OS64 \
             -DDEPLOYMENT_TARGET=15.0 \
-            -DCMAKE_PREFIX_PATH=$PWD/ios-deps \
+            -DCMAKE_PREFIX_PATH="$PWD/ios-deps" \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
             -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO
-          cmake --build build-ios
+          cmake --build build-ios -j$(sysctl -n hw.ncpu)
 
       - name: Package Unsigned .IPA
         run: |
