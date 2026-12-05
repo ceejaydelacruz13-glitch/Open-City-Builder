@@ -84,6 +84,7 @@ jobs:
           # Build Lua 5.0.2 for iOS arm64
           LUA=../third_party/lua-5.0.2
           mkdir -p $OBJ/lua50
+          sed -i '' 's/system(luaL_checkstring(L, 1))/(luaL_checkstring(L, 1), -1)/g' $LUA/src/lib/liolib.c
           for f in $LUA/src/*.c $LUA/src/lib/*.c; do
             $CC -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -O2 -w -I$LUA/include -I$LUA/src -c "$f" -o "$OBJ/lua50/$(basename "$f").o"
           done
