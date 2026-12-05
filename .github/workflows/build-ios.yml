@@ -15,54 +15,118 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install build dependencies
+      - name: Install host build tools
         run: |
           brew install cmake wget
 
       - name: Download iOS CMake Toolchain
         run: |
-          mkdir -p cmake
+          mkdir -p cmake ios-deps
           wget -O cmake/ios.toolchain.cmake https://raw.githubusercontent.com/leetal/ios-cmake/master/ios.toolchain.cmake
 
-      - name: Build SDL2 Static Library for iOS (arm64)
+      - name: Build iOS arm64 Static Dependencies (SDL3, libpng, FreeType, libjpeg, mpg123)
         run: |
-          wget https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz
-          tar -xzf SDL2-2.30.9.tar.gz
-          cmake -S SDL2-2.30.9 -B build-sdl2 \
-            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ios.toolchain.cmake" \
-            -DPLATFORM=OS64 \
-            -DDEPLOYMENT_TARGET=15.0 \
-            -DBUILD_SHARED_LIBS=OFF \
-            -DCMAKE_INSTALL_PREFIX="$PWD/ios-deps"
-          cmake --build build-sdl2 -j$(sysctl -n hw.ncpu)
-          cmake --install build-sdl2
+          set -e
+          TC="$PWD/cmake/ios.toolchain.cmake"
+          PREFIX="$PWD/ios-deps"
+          JOBS=$(sysctl -n hw.ncpu)
+          COMMON_FLAGS="-DCMAKE_TOOLCHAIN_FILE=$TC -DPLATFORM=OS64 -DDEPLOYMENT_TARGET=15.0 -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_BUILD_TYPE=Release"
 
-      - name: Configure and Build Open-City-Builder (iOS arm64)
+          # 1. SDL3
+          git clone --depth 1 https://github.com/libsdl-org/SDL.git deps-sdl3
+          cmake -S deps-sdl3 -B build-sdl3 $COMMON_FLAGS -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF
+          cmake --build build-sdl3 -j$JOBS && cmake --install build-sdl3
+
+          # 2. libpng
+          git clone --depth 1 --branch libpng16 https://github.com/pnggroup/libpng.git deps-png
+          cmake -S deps-png -B build-png $COMMON_FLAGS -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_TOOLS=OFF
+          cmake --build build-png -j$JOBS && cmake --install build-png
+
+          # 3. FreeType
+          git clone --depth 1 --branch VER-2-13-3 https://gitlab.freedesktop.org/freetype/freetype.git deps-ft
+          cmake -S deps-ft -B build-ft $COMMON_FLAGS -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_PNG=ON
+          cmake --build build-ft -j$JOBS && cmake --install build-ft
+
+          # 4. libjpeg-turbo
+          git clone --depth 1 --branch 3.1.0 https://github.com/libjpeg-turbo/libjpeg-turbo.git deps-jpeg
+          cmake -S deps-jpeg -B build-jpeg $COMMON_FLAGS -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_SIMD=OFF -DWITH_TURBOJPEG=OFF
+          cmake --build build-jpeg -j$JOBS && cmake --install build-jpeg
+
+          # 5. mpg123
+          wget -O mpg123.tar.bz2 https://www.mpg123.de/download/mpg123-1.32.10.tar.bz2
+          tar -xjf mpg123.tar.bz2
+          cmake -S mpg123-1.32.10/ports/cmake -B build-mpg123 $COMMON_FLAGS -DBUILD_PROGRAMS=OFF -DBUILD_LIBOUT123=OFF -DNO_ASM=ON
+          cmake --build build-mpg123 -j$JOBS && cmake --install build-mpg123
+
+      - name: Compile Open-City-Builder for iOS (arm64)
         run: |
-          cmake -S native -B build-ios \
-            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/ios.toolchain.cmake" \
-            -DPLATFORM=OS64 \
-            -DDEPLOYMENT_TARGET=15.0 \
-            -DCMAKE_PREFIX_PATH="$PWD/ios-deps" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
-            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO
-          cmake --build build-ios -j$(sysctl -n hw.ncpu)
+          set -e
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          CC="xcrun --sdk iphoneos clang"
+          CXX="xcrun --sdk iphoneos clang++"
+          AR="xcrun --sdk iphoneos ar"
+          PREFIX="$PWD/ios-deps"
+          JOBS=$(sysctl -n hw.ncpu)
+
+          # Create iOS OpenGLES & log shims so the existing mobile GLES3 path compiles cleanly
+          mkdir -p ios-shims/GLES3 ios-shims/GLES2 ios-shims/android
+          printf '#include <OpenGLES/ES3/gl.h>\n' > ios-shims/GLES3/gl3.h
+          printf '#include <OpenGLES/ES2/glext.h>\n' > ios-shims/GLES2/gl2ext.h
+          printf '#pragma once\n#include <cstdio>\n#define ANDROID_LOG_INFO 4\n#define ANDROID_LOG_WARN 5\n#define ANDROID_LOG_ERROR 6\n#define __android_log_print(prio, tag, fmt, ...) std::fprintf(stderr, "[%%s] " fmt "\\n", tag, ##__VA_ARGS__)\n' > ios-shims/android/log.h
+
+          cd native
+          OBJ=build/ios_obj
+          mkdir -p $OBJ build/generated
+
+          # App icon header
+          (cd ../art && xxd -i -n app_icon_png logo-256.png) > build/generated/app_icon.inc
+
+          # Build Lua 5.0.2 for iOS arm64
+          LUA=../third_party/lua-5.0.2
+          mkdir -p $OBJ/lua50
+          for f in $LUA/src/*.c $LUA/src/lib/*.c; do
+            $CC -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -O2 -w -I$LUA/include -I$LUA/src -c "$f" -o "$OBJ/lua50/$(basename "$f").o"
+          done
+          $AR rcs $OBJ/lua50/liblua50.a $OBJ/lua50/*.o
+
+          # Compile all game C++ sources from linux_game_link_list.txt
+          CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O2 -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
+
+          FAILED=$(mktemp)
+          grep -v '^#' scripts/linux_game_link_list.txt | while read -r s; do
+            echo "$s $OBJ/$(echo "$s" | tr '/' '_').o"
+          done | xargs -P "$JOBS" -L 1 sh -c "$CXX $CF -c \"\$0\" -o \"\$1\" 2>\"\$1.err\" || echo \"\$0\" >> $FAILED"
+
+          if [ -s "$FAILED" ]; then
+            echo "=== COMPILE ERRORS ==="
+            for s in $(cat "$FAILED"); do
+              echo "--- $s"
+              grep -m 8 "error:" "$OBJ/$(echo "$s" | tr '/' '_').o.err" || cat "$OBJ/$(echo "$s" | tr '/' '_').o.err"
+            done
+            exit 1
+          fi
+
+          OBJS=$(grep -v '^#' scripts/linux_game_link_list.txt | awk -v obj="$OBJ" '{gsub("/","_",$0); print obj"/"$0".o"}')
+
+          $CXX -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -stdlib=libc++ \
+            $OBJS $OBJ/lua50/liblua50.a \
+            $PREFIX/lib/libSDL3.a \
+            $PREFIX/lib/libfreetype.a \
+            $PREFIX/lib/libpng16.a \
+            $PREFIX/lib/libjpeg.a \
+            $PREFIX/lib/libmpg123.a \
+            -lz -liconv \
+            -framework OpenGLES -framework UIKit -framework Foundation \
+            -framework AudioToolbox -framework CoreAudio -framework CoreGraphics \
+            -framework CoreMotion -framework GameController -framework Metal \
+            -framework QuartzCore -framework AVFoundation -framework CoreHaptics \
+            -o ../OpenCityBuilder
 
       - name: Package Unsigned .IPA
         run: |
-          mkdir -p Payload
-          APP_PATH=$(find build-ios -name "*.app" | head -n 1)
-          if [ -z "$APP_PATH" ]; then
-            mkdir -p Payload/OpenCityBuilder.app
-            BIN_PATH=$(find build-ios -type f -perm +111 ! -name "*.dylib" ! -name "*.a" | head -n 1)
-            cp "$BIN_PATH" Payload/OpenCityBuilder.app/OpenCityBuilder
-            cp ios/Info.plist Payload/OpenCityBuilder.app/Info.plist
-          else
-            cp -R "$APP_PATH" Payload/
-            cp ios/Info.plist Payload/$(basename "$APP_PATH")/Info.plist
-          fi
+          mkdir -p Payload/OpenCityBuilder.app
+          cp OpenCityBuilder Payload/OpenCityBuilder.app/OpenCityBuilder
+          cp ios/Info.plist Payload/OpenCityBuilder.app/Info.plist
           zip -r OpenCityBuilder-unsigned.ipa Payload
 
       - name: Upload Unsigned IPA Artifact
