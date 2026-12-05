@@ -54,7 +54,7 @@ jobs:
 
           # 5. mpg123
           wget -O mpg123.tar.bz2 https://www.mpg123.de/download/mpg123-1.32.10.tar.bz2
-          tar -xjf mpg123.tar.bz2
+          tar -xjf mpg123.tar.bz2 && sed -i '' 's/strerror_l(errnum, curloc)/strerror(errnum)/g' mpg123-1.32.10/src/compat/compat_str.c
           cmake -S mpg123-1.32.10/ports/cmake -B build-mpg123 $COMMON_FLAGS -DBUILD_PROGRAMS=OFF -DBUILD_LIBOUT123=OFF -DNO_ASM=ON
           cmake --build build-mpg123 -j$JOBS && cmake --install build-mpg123
 
