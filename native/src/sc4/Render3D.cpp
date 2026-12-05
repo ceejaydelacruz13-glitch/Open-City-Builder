@@ -2413,6 +2413,23 @@ void cSC43DRender::ClearViewport(bool clearDepth) {
     blockMin[2] = SC4ViewUtilities::RoundDownToNearestBlockBoundary(blockMin[2], block);
     blockMax[0] = SC4ViewUtilities::RoundUpToNearestBlockBoundary(blockMax[0], block);
     blockMax[2] = SC4ViewUtilities::RoundUpToNearestBlockBoundary(blockMax[2], block);
+#ifdef OCB_ANDROID_APK
+    // During a pan the current draw frustum covers only one exposed strip.
+    // Clip the background tile loop to its ground footprint, keeping a tile
+    // of padding for rounding at the projected edges.
+    if (viewUtilities_->DrawFrustumReduced() &&
+        std::isfinite(boxMin[0]) && std::isfinite(boxMin[1]) &&
+        std::isfinite(boxMax[0]) && std::isfinite(boxMax[1]) &&
+        boxMin[0] < boxMax[0] && boxMin[1] < boxMax[1]) {
+        for (int axis = 0; axis < 2; ++axis) {
+            const int component = axis * 2;  // ground (x,z) in the 3D vectors
+            const float lo = std::floor(boxMin[axis] / block) * block - block;
+            const float hi = std::ceil(boxMax[axis] / block) * block + block;
+            if (lo > blockMin[component]) blockMin[component] = lo;
+            if (hi < blockMax[component]) blockMax[component] = hi;
+        }
+    }
+#endif
     const int beginX = static_cast<int>(blockMin[0]);
     const int endX = static_cast<int>(blockMax[0]);
     const int beginZ = static_cast<int>(blockMin[2]);
@@ -2883,6 +2900,15 @@ void cSC43DRender::Draw() {
         savedByRestore = true;
     }
     static const bool bsDebug = std::getenv("SC4_BSDEBUG") != nullptr;   // the backing store state per frame, when it changes
+    if ((changeCounter_ % 30) == 0) {
+        if (FILE* f = std::fopen("/sdcard/Download/ocb_bs.txt", "a")) {
+            std::fprintf(f, "frame=%u ext=%d en=%d val=%d rest=%d chg=%zu dirty=%zu\n",
+                changeCounter_, int(mpBackingStoreExtension != nullptr),
+                int(mbBackingStoreEnabled), int(backingStoreValid_), int(restored),
+                modelChanges_.size(), dirtyRectangles_.size());
+            std::fclose(f);
+        }
+    }
     if (bsDebug) {
         static int lastState = -1;
         const int state = int(mbBackingStoreEnabled) | int(backingStoreValid_) << 1 | int(restored) << 2;

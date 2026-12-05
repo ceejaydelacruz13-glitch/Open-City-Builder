@@ -1,0 +1,12 @@
+[32msdl3[0m/x11 3.4.10 aarch64
+  Simple DirectMedia Layer 3
+
+[32msdl3-image[0m/x11 3.4.4 aarch64
+  A simple library to load images of various formats as SDL surfaces (version 3)
+
+[32msdl3-mixer[0m/x11 3.2.4 aarch64
+  A simple multi-channel audio mixer library (version 3)
+
+[32msdl3-ttf[0m/tur-packages 3.2.2 aarch64
+  A library that allows you to use TrueType fonts in your SDL applications (version 3)
+

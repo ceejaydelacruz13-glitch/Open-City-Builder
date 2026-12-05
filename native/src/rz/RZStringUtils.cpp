@@ -1,3 +1,32 @@
+#include <cstdio>
+#include <cstring>
+static char* fcvt(double val, int ndigits, int* decpt, int* sign) {
+    static char buf[512];
+    char tmp[512];
+    *sign = (val < 0.0) ? 1 : 0;
+    if (val < 0.0) val = -val;
+    int prec = ndigits > 0 ? ndigits : 0;
+    std::snprintf(tmp, sizeof(tmp), "%.*f", prec, val);
+    char* dot = std::strchr(tmp, '.');
+    int out_len = 0;
+    if (dot) {
+        *decpt = static_cast<int>(dot - tmp);
+        for (char* p = tmp; *p; ++p) {
+            if (*p != '.') buf[out_len++] = *p;
+        }
+    } else {
+        *decpt = static_cast<int>(std::strlen(tmp));
+        for (char* p = tmp; *p; ++p) buf[out_len++] = *p;
+    }
+    buf[out_len] = '\0';
+    int lead = 0;
+    while (buf[lead] == '0' && buf[lead + 1] != '\0') {
+        lead++;
+        (*decpt)--;
+    }
+    if (lead > 0) std::memmove(buf, buf + lead, out_len - lead + 1);
+    return buf;
+}
 #include "rz/RZStringUtils.h"
 
 #include <cctype>

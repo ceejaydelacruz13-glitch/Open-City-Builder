@@ -10,7 +10,16 @@
 #include "platform/CrashLog.h"
 #include <deque>
 #include <SDL3/SDL.h>
+#ifdef OCB_ANDROID_APK
+#include <SDL3/SDL_main.h>
+#endif
+#ifdef OCB_ANDROID_APK
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+#include <android/log.h>
+#else
 #include <epoxy/gl.h>
+#endif
 #include <png.h>
 
 #include <algorithm>
@@ -1160,9 +1169,137 @@ void HandleEvent(const SDL_Event& e) {
     }
 }
 
+#ifdef OCB_ANDROID_APK
+static bool gTouchPanning = false;
+static float gLastPanX = 0.0f, gLastPanY = 0.0f;
+static float gPrevPinchDist = 0.0f;
+
+static float PinchDistance(SDL_TouchID touchID) {
+    int n = 0;
+    SDL_Finger** fingers = SDL_GetTouchFingers(touchID, &n);
+    if (!fingers || n < 2) {
+        if (fingers) SDL_free(fingers);
+        return 0.0f;
+    }
+    int w = 1, h = 1;
+    if (gWindow) SDL_GetWindowSize(gWindow, &w, &h);
+    float dx = (fingers[0]->x - fingers[1]->x) * w;
+    float dy = (fingers[0]->y - fingers[1]->y) * h;
+    SDL_free(fingers);
+    return std::sqrt(dx * dx + dy * dy);
+}
+#endif
+
 void PumpEvents() {
     SDL_Event e;
-    while (SDL_PollEvent(&e)) HandleEvent(e);
+    while (SDL_PollEvent(&e)) {
+#ifdef OCB_ANDROID_APK
+        if (e.type == SDL_EVENT_FINGER_DOWN) {
+            int n = 0;
+            SDL_Finger** fingers = SDL_GetTouchFingers(e.tfinger.touchID, &n);
+            if (fingers) SDL_free(fingers);
+            int w = 1, h = 1;
+            if (gWindow) SDL_GetWindowSize(gWindow, &w, &h);
+            float px = e.tfinger.x * w;
+            float py = e.tfinger.y * h;
+            if (n <= 1) {
+                gTouchPanning = true;
+                gLastPanX = px;
+                gLastPanY = py;
+                gPrevPinchDist = 0.0f;
+                SDL_Event me{};
+                me.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+                me.button.windowID = e.tfinger.windowID;
+                me.button.which = SDL_TOUCH_MOUSEID;
+                me.button.button = SDL_BUTTON_RIGHT;
+                me.button.down = true;
+                me.button.clicks = 1;
+                me.button.x = px;
+                me.button.y = py;
+                HandleEvent(me);
+            } else {
+                if (gTouchPanning) {
+                    SDL_Event up{};
+                    up.type = SDL_EVENT_MOUSE_BUTTON_UP;
+                    up.button.windowID = e.tfinger.windowID;
+                    up.button.which = SDL_TOUCH_MOUSEID;
+                    up.button.button = SDL_BUTTON_RIGHT;
+                    up.button.down = false;
+                    up.button.x = gLastPanX;
+                    up.button.y = gLastPanY;
+                    HandleEvent(up);
+                    gTouchPanning = false;
+                }
+                gPrevPinchDist = PinchDistance(e.tfinger.touchID);
+            }
+            continue;
+        } else if (e.type == SDL_EVENT_FINGER_MOTION) {
+            int n = 0;
+            SDL_Finger** fingers = SDL_GetTouchFingers(e.tfinger.touchID, &n);
+            if (fingers) SDL_free(fingers);
+            int w = 1, h = 1;
+            if (gWindow) SDL_GetWindowSize(gWindow, &w, &h);
+            float px = e.tfinger.x * w;
+            float py = e.tfinger.y * h;
+            if (n >= 2) {
+                float d = PinchDistance(e.tfinger.touchID);
+                if (gPrevPinchDist > 1.0f && d > 1.0f) {
+                    float delta = (d - gPrevPinchDist) / 120.0f;
+                    if (std::fabs(delta) > 0.005f) {
+                        SDL_Event we{};
+                        we.type = SDL_EVENT_MOUSE_WHEEL;
+                        we.wheel.windowID = e.tfinger.windowID;
+                        we.wheel.which = SDL_TOUCH_MOUSEID;
+                        we.wheel.x = 0.0f;
+                        we.wheel.y = delta;
+                        we.wheel.mouse_x = px;
+                        we.wheel.mouse_y = py;
+                        HandleEvent(we);
+                    }
+                }
+                gPrevPinchDist = d;
+                continue;
+            } else if (gTouchPanning) {
+                SDL_Event mm{};
+                mm.type = SDL_EVENT_MOUSE_MOTION;
+                mm.motion.windowID = e.tfinger.windowID;
+                mm.motion.which = SDL_TOUCH_MOUSEID;
+                mm.motion.state = SDL_BUTTON_RMASK;
+                mm.motion.x = px;
+                mm.motion.y = py;
+                mm.motion.xrel = px - gLastPanX;
+                mm.motion.yrel = py - gLastPanY;
+                gLastPanX = px;
+                gLastPanY = py;
+                HandleEvent(mm);
+                continue;
+            }
+        } else if (e.type == SDL_EVENT_FINGER_UP) {
+            int n = 0;
+            SDL_Finger** fingers = SDL_GetTouchFingers(e.tfinger.touchID, &n);
+            if (fingers) SDL_free(fingers);
+            int w = 1, h = 1;
+            if (gWindow) SDL_GetWindowSize(gWindow, &w, &h);
+            float px = e.tfinger.x * w;
+            float py = e.tfinger.y * h;
+            if (gTouchPanning) {
+                SDL_Event up{};
+                up.type = SDL_EVENT_MOUSE_BUTTON_UP;
+                up.button.windowID = e.tfinger.windowID;
+                up.button.which = SDL_TOUCH_MOUSEID;
+                up.button.button = SDL_BUTTON_RIGHT;
+                up.button.down = false;
+                up.button.x = px;
+                up.button.y = py;
+                HandleEvent(up);
+                gTouchPanning = false;
+            }
+            if (n < 2) gPrevPinchDist = 0.0f;
+            continue;
+        }
+#endif
+        HandleEvent(e);
+    }
 }
 
 // "token:frames,..." city view input (the SC4_INPUT variable and the scenario `input` command).
@@ -2592,6 +2729,10 @@ void CloseWindows() {
 }
 
 int main(int argc, char** argv) {
+#ifdef OCB_ANDROID_APK
+    setenv("SC4_GAME_CONTENTS", "/sdcard/SimCity4", 0);
+    setenv("HOME", "/sdcard/SimCity4", 0);
+#endif
     platform::MarkMainThread();
     platform::FixedStepState();       // SC4_FIXEDSTEP: the counted clock belongs to this thread
     native::StartParallelPasses();    // the worker pool behind jobs::ParallelFor (SC4_THREADS=0: none)
@@ -2634,9 +2775,15 @@ int main(int argc, char** argv) {
         setenv("GALLIUM_DRIVER", "llvmpipe", 1);
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    #ifdef OCB_ANDROID_APK
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     // The window's pixel size and the UI scale fix the game's logical resolution (pixels / scale) for the session.
     SDL_Rect usable{0, 0, 1024, 768};
@@ -2646,6 +2793,19 @@ int main(int argc, char** argv) {
         contentScale = std::max(1.0f, SDL_GetDisplayContentScale(display));
         if (fullscreen) if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display)) usable = {0, 0, mode->w, mode->h};
     }
+#ifdef OCB_ANDROID_APK
+    fullscreen = true;
+    if (const SDL_DisplayID display = SDL_GetPrimaryDisplay()) {
+        if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(display)) {
+            int mw = int(std::lround(mode->w * std::max(1.0f, mode->pixel_density)));
+            int mh = int(std::lround(mode->h * std::max(1.0f, mode->pixel_density)));
+            if (mw < mh) std::swap(mw, mh);
+            windowW = mw;
+            windowH = mh;
+        }
+    }
+    uiScale = 2.0;
+#endif
     if (windowW <= 0 || windowH <= 0) {
         if (!interactive) { windowW = 1024; windowH = 768; }
         else if (fullscreen) { windowW = usable.w; windowH = usable.h; }
@@ -2676,6 +2836,9 @@ int main(int argc, char** argv) {
     gScriptPresent = !interactive && std::getenv("SC4_SCRIPTPRESENT") != nullptr;
     if (!interactive && !gScriptPresent) flags |= SDL_WINDOW_HIDDEN;
     if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
+#ifdef OCB_ANDROID_APK
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags);
     if (!gWindow) { std::fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
     SetWindowIconFromLogo(gWindow);
@@ -2694,7 +2857,12 @@ int main(int argc, char** argv) {
         context = SDL_GL_CreateContext(gWindow);
     }
     if (!context) { std::fprintf(stderr, "OpenGL 3.3 context: %s\n", SDL_GetError()); return 1; }
-    const std::string glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    const char* rendererName = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+#ifdef OCB_ANDROID_APK
+    __android_log_print(ANDROID_LOG_INFO, "OCB", "GL renderer: %s", rendererName ? rendererName : "(null)");
+#endif
+    if (!rendererName) return 1;
+    const std::string glRenderer(rendererName);
     gd::cGLGDriver::SetSoftwareRendering(softwareWanted && glRenderer.find("llvmpipe") != std::string::npos);
     if (gd::cGLGDriver::SoftwareRendering()) std::printf("renderer: software (the Graphic Options' Software choice)\n");
     SDL_GL_SetSwapInterval(1);

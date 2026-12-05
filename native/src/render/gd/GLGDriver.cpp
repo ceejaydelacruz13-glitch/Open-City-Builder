@@ -1,6 +1,13 @@
 #include "render/gd/GLGDriver.h"
 
+#ifdef OCB_ANDROID_APK
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+#define GL_BGRA GL_BGRA_EXT
+#include <android/log.h>
+#else
 #include <epoxy/gl.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -199,11 +206,13 @@ public:
         size_ = size;
         glGenBuffers(1, &name_);
         glBindBuffer(target_, name_);
+#ifndef OCB_ANDROID_APK
         if (epoxy_has_gl_extension("GL_ARB_buffer_storage")) {
             const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
             glBufferStorage(target_, GLsizeiptr(size_), nullptr, flags);
             mapped_ = static_cast<std::uint8_t*>(glMapBufferRange(target_, 0, GLsizeiptr(size_), flags));
         }
+#endif
         if (!mapped_) glBufferData(target_, GLsizeiptr(size_), nullptr, GL_STREAM_DRAW);
     }
     GLuint Name() const { return name_; }
@@ -325,8 +334,25 @@ struct cGLGDriver::Impl {
             glGenTextures(1, &t.name);
             glBindTexture(GL_TEXTURE_2D, t.name);
             glTexStorage2D(GL_TEXTURE_2D, GLsizei(levels), internal, GLsizei(w), GLsizei(h));
+#ifdef OCB_ANDROID_APK
+            if (internal == GL_RGBA8) {
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
+            }
+#endif
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, GLint(levels - 1));
-            if (glGetError() != GL_NO_ERROR) { glDeleteTextures(1, &t.name); return false; }
+            const GLenum createError = glGetError();
+            if (createError != GL_NO_ERROR) {
+#ifdef OCB_ANDROID_APK
+                static unsigned reports = 0;
+                if (reports++ < 12)
+                    __android_log_print(ANDROID_LOG_WARN, "OCBTexture",
+                        "create id=%u internal=0x%x size=%ux%u GL=0x%x",
+                        texId, internal, w, h, createError);
+#endif
+                glDeleteTextures(1, &t.name);
+                return false;
+            }
             m->textures[texId] = t;
             return true;
         }
@@ -351,8 +377,23 @@ struct cGLGDriver::Impl {
                 const GLsizei bytes = GLsizei(((w + 3) / 4) * ((h + 3) / 4) * (f == kFmtDXT1 ? 8 : 16));
                 glCompressedTexSubImage2D(GL_TEXTURE_2D, GLint(level), GLint(x), GLint(y), GLsizei(w), GLsizei(h), internal, bytes, data);
             } else {
+#ifdef OCB_ANDROID_APK
+                glTexSubImage2D(GL_TEXTURE_2D, GLint(level), GLint(x), GLint(y), GLsizei(w), GLsizei(h), GL_RGBA, GL_UNSIGNED_BYTE, data);
+#else
                 glTexSubImage2D(GL_TEXTURE_2D, GLint(level), GLint(x), GLint(y), GLsizei(w), GLsizei(h), GL_BGRA, GL_UNSIGNED_BYTE, data);
+#endif
             }
+#ifdef OCB_ANDROID_APK
+            const GLenum uploadError = glGetError();
+            if (uploadError != GL_NO_ERROR) {
+                static unsigned reports = 0;
+                if (reports++ < 12)
+                    __android_log_print(ANDROID_LOG_WARN, "OCBTexture",
+                        "upload id=%u level=%u compressed=%d GL=0x%x",
+                        texId, level, int(compressed), uploadError);
+                return false;
+            }
+#endif
             return true;
         }
     } backend{this};
@@ -478,14 +519,22 @@ struct cGLGDriver::Impl {
         glDisable(GL_SCISSOR_TEST);
         glDepthMask(GL_TRUE);
         glClearColor(0, 0, 0, 0);
+        #ifdef OCB_ANDROID_APK
+        glClearDepthf(1.0f);
+#else
         glClearDepth(1.0);
+#endif
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
     GLuint Program(const ProgramKey& k) {
         auto it = programs.find(k);
         if (it != programs.end()) return it->second;
+        #ifdef OCB_ANDROID_APK
+        std::string defines = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
+#else
         std::string defines = "#version 330 core\n";
+#endif
         char line[96];
         std::snprintf(line, sizeof line, "#define ALPHA_TEST %d\n#define ALPHA_FUNC %d\n", int(k.alphaTest), int(k.alphaFunc));
         defines += line;
@@ -628,12 +677,19 @@ std::uint32_t cGLGDriver::PixelHeight() const { return impl_->pixelHeight; }
 
 std::unique_ptr<cGLGDriver> cGLGDriver::Create(std::uint32_t width, std::uint32_t height, std::uint32_t pixelWidth,
                                                std::uint32_t pixelHeight, IModeSource* modes) {
+#ifdef OCB_ANDROID_APK
+    GLint major = 0;
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    __android_log_print(ANDROID_LOG_INFO, "OCB", "GLES major version: %d", major);
+    if (major < 3) return nullptr;
+#else
     if (epoxy_gl_version() < 33) {
         std::fprintf(stderr, "cGLGDriver: OpenGL 3.3 is required (the context offers %d.%d)\n", epoxy_gl_version() / 10, epoxy_gl_version() % 10);
         return nullptr;
     }
     if (!epoxy_has_gl_extension("GL_EXT_texture_compression_s3tc"))
         std::fprintf(stderr, "cGLGDriver: warning: no S3TC texture compression; compressed textures will not show\n");
+#endif
     std::unique_ptr<cGLGDriver> d(new cGLGDriver);
     Impl& m = *d->impl_;
     m.width = width;
@@ -657,7 +713,7 @@ std::unique_ptr<cGLGDriver> cGLGDriver::Create(std::uint32_t width, std::uint32_
     glGenTextures(1, &m.whiteTexture);
     glBindTexture(GL_TEXTURE_2D, m.whiteTexture);
     const std::uint32_t white = 0xffffffff;
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_BGRA, GL_UNSIGNED_BYTE, &white);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &white);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     m.table.Init();
     // The mode the window already is: this is always the "hardware driver" (the application reads byte 0 of +0x30 as
@@ -898,7 +954,11 @@ void cGLGDriver::Clear(std::uint32_t mask) {
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_TRUE);
     glClearColor(float(argb >> 16 & 0xff) / 255.0f, float(argb >> 8 & 0xff) / 255.0f, float(argb & 0xff) / 255.0f, float(argb >> 24) / 255.0f);
+#ifdef OCB_ANDROID_APK
+    glClearDepthf(mirror_.clearDepth);
+#else
     glClearDepth(mirror_.clearDepth);
+#endif
     glClear((doColor ? GL_COLOR_BUFFER_BIT : 0) | (doDepth ? GL_DEPTH_BUFFER_BIT : 0));
     ++s.draws;
 }
@@ -1033,22 +1093,28 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
     // V3F, C4UB, then one or two T2F sets (the Metal shader reads the same bytes by stride). V3F_T2F has no colour: the
     // vertices are white, as Direct3D lights a vertex without a diffuse component, and its T2F follows the position. The
     // pointers are relative to the ring's start; each draw starts at its own first vertex.
+#ifdef OCB_ANDROID_APK
+    const std::size_t attribBase = vertexAt;
+    {
+#else
+    const std::size_t attribBase = 0;
     if (h.format != s.format || h.stride != s.stride) {
+#endif
         glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(0));
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 0));
         if (s.format == vf::V3F_T2F) {
             glDisableVertexAttribArray(1);
             glVertexAttrib4f(1, 1, 1, 1, 1);
             glEnableVertexAttribArray(2);
-            glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(12));
+            glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 12));
             glDisableVertexAttribArray(3);
             glVertexAttrib2f(3, 0, 0);
         } else {
             glEnableVertexAttribArray(1);
-            glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, s.stride, reinterpret_cast<const void*>(12));
-            if (s.stride >= 24) { glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(16)); }
+            glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, s.stride, reinterpret_cast<const void*>(attribBase + 12));
+            if (s.stride >= 24) { glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 16)); }
             else { glDisableVertexAttribArray(2); glVertexAttrib2f(2, 0, 0); }
-            if (s.stride >= 32) { glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(24)); }
+            if (s.stride >= 32) { glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 24)); }
             else { glDisableVertexAttribArray(3); glVertexAttrib2f(3, 0, 0); }
         }
         h.format = s.format;
@@ -1068,9 +1134,17 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
     if (indices) {
         const std::size_t indexAt = s.indexRing.Append(indices, std::size_t(indexCount) * 2, 2);
         if (indexAt == SIZE_MAX) { Unsupported("draw larger than a quarter of the index ring"); return; }
+#ifdef OCB_ANDROID_APK
+        glDrawElements(primitive, indexCount, GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(indexAt));
+#else
         glDrawElementsBaseVertex(primitive, indexCount, GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(indexAt), firstVertex);
+#endif
     } else {
+#ifdef OCB_ANDROID_APK
+        glDrawArrays(primitive, 0, vertexCount);
+#else
         glDrawArrays(primitive, firstVertex, vertexCount);
+#endif
     }
     ++s.draws;
 }
