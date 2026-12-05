@@ -2730,8 +2730,15 @@ void CloseWindows() {
 
 int main(int argc, char** argv) {
 #ifdef OCB_ANDROID_APK
+#if defined(__APPLE__)
+    if (const char* iosHome = getenv("HOME")) {
+        std::string iosDocs = std::string(iosHome) + "/Documents";
+        setenv("SC4_GAME_CONTENTS", iosDocs.c_str(), 1);
+    }
+#else
     setenv("SC4_GAME_CONTENTS", "/sdcard/SimCity4", 0);
     setenv("HOME", "/sdcard/SimCity4", 0);
+#endif
 #endif
     platform::MarkMainThread();
     platform::FixedStepState();       // SC4_FIXEDSTEP: the counted clock belongs to this thread
