@@ -2870,7 +2870,7 @@ int main(int argc, char** argv) {
         windowH = ph;
         contentScale = pd;
         fullscreen = true;
-        uiScale = std::max(1.0, double(windowH) / 540.0);
+        uiScale = std::max(1.0, double(windowH) / 720.0);
     }
 #endif
     gW = std::max(640, int(std::lround(windowW / uiScale)));
