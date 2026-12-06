@@ -17,18 +17,33 @@ jobs:
 
       - name: Install host build tools
         run: |
-          brew install cmake wget
+          brew install cmake wget ccache
+
+      - name: Configure ccache & Cache Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios-deps
+            ~/.cache/ccache
+          key: ocb-ios-arm64-sdk15-${{ hashFiles('.github/workflows/build-ios.yml') }}
+          restore-keys: |
+            ocb-ios-arm64-sdk15-
 
       - name: Download iOS CMake Toolchain
         run: |
           mkdir -p cmake ios-deps
-          wget -O cmake/ios.toolchain.cmake https://raw.githubusercontent.com/leetal/ios-cmake/master/ios.toolchain.cmake
+          wget -q -O cmake/ios.toolchain.cmake https://raw.githubusercontent.com/leetal/ios-cmake/master/ios.toolchain.cmake
 
       - name: Build iOS arm64 Static Dependencies (SDL3, libpng, FreeType, libjpeg, mpg123)
         run: |
           set -e
-          TC="$PWD/cmake/ios.toolchain.cmake"
           PREFIX="$PWD/ios-deps"
+          if [ -f "$PREFIX/lib/libSDL3.a" ] && [ -f "$PREFIX/lib/libfreetype.a" ] && [ -f "$PREFIX/lib/libpng16.a" ] && [ -f "$PREFIX/lib/libjpeg.a" ] && [ -f "$PREFIX/lib/libmpg123.a" ]; then
+            echo "Using cached iOS static dependencies in $PREFIX"
+            exit 0
+          fi
+
+          TC="$PWD/cmake/ios.toolchain.cmake"
           JOBS=$(sysctl -n hw.ncpu)
           COMMON_FLAGS="-DCMAKE_TOOLCHAIN_FILE=$TC -DPLATFORM=OS64 -DDEPLOYMENT_TARGET=15.0 -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_BUILD_TYPE=Release"
 
@@ -53,7 +68,7 @@ jobs:
           cmake --build build-jpeg -j$JOBS && cmake --install build-jpeg
 
           # 5. mpg123
-          wget -O mpg123.tar.bz2 https://www.mpg123.de/download/mpg123-1.32.10.tar.bz2
+          wget -q -O mpg123.tar.bz2 https://www.mpg123.de/download/mpg123-1.32.10.tar.bz2
           tar -xjf mpg123.tar.bz2 && sed -i '' 's/strerror_l(errnum, curloc)/strerror(errnum)/g' mpg123-1.32.10/src/compat/compat_str.c
           cmake -S mpg123-1.32.10/ports/cmake -B build-mpg123 $COMMON_FLAGS -DBUILD_PROGRAMS=OFF -DBUILD_LIBOUT123=OFF -DNO_ASM=ON
           cmake --build build-mpg123 -j$JOBS && cmake --install build-mpg123
@@ -61,9 +76,15 @@ jobs:
       - name: Compile Open-City-Builder for iOS (arm64)
         run: |
           set -e
+          export PATH="/opt/homebrew/bin:$PATH"
+          export CCACHE_SLOPPINESS=pch_defines,time_macros
+          ccache -M 2G >/dev/null
+
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          CC="xcrun --sdk iphoneos clang"
-          CXX="xcrun --sdk iphoneos clang++"
+          CLANG_C=$(xcrun --sdk iphoneos --find clang)
+          CLANG_CXX=$(xcrun --sdk iphoneos --find clang++)
+          CC="ccache $CLANG_C"
+          CXX="ccache $CLANG_CXX"
           AR="xcrun --sdk iphoneos ar"
           PREFIX="$PWD/ios-deps"
           JOBS=$(sysctl -n hw.ncpu)
@@ -100,8 +121,23 @@ jobs:
 
           FAILED=$(mktemp)
           grep -v '^#' scripts/linux_game_link_list.txt | while read -r s; do
-            echo "$s $OBJ/$(echo "$s" | tr '/' '_').o"
-          done | xargs -P "$JOBS" -L 1 sh -c "$CXX $CF -c \"\$0\" -o \"\$1\" 2>\"\$1.err\" || echo \"\$0\" >> $FAILED"
+            out="$OBJ/$(echo "$s" | tr '/' '_').o"
+            if ! $CXX $CF -c "$s" -o "$out" 2>"$out.err"; then
+              echo "$s" >> "$FAILED"
+            fi
+          done &
+
+          # Parallelize across $JOBS workers cleanly
+          rm -f "$FAILED"
+          FAILED=$(mktemp)
+          export CXX CF OBJ FAILED
+          grep -v '^#' scripts/linux_game_link_list.txt | xargs -P "$JOBS" -n 1 bash -c '
+            s="$1"
+            out="$OBJ/$(echo "$s" | tr "/" "_").o"
+            if ! $CXX $CF -c "$s" -o "$out" 2>"$out.err"; then
+              echo "$s" >> "$FAILED"
+            fi
+          ' _
 
           if [ -s "$FAILED" ]; then
             echo "=== COMPILE ERRORS ==="
@@ -112,9 +148,11 @@ jobs:
             exit 1
           fi
 
+          ccache -s | tail -n 12 || true
+
           OBJS=$(grep -v '^#' scripts/linux_game_link_list.txt | awk -v obj="$OBJ" '{gsub("/","_",$0); print obj"/"$0".o"}')
 
-          $CXX -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -stdlib=libc++ \
+          $CLANG_CXX -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -stdlib=libc++ \
             $OBJS $OBJ/lua50/liblua50.a \
             $PREFIX/lib/libSDL3.a \
             $PREFIX/lib/libfreetype.a \
