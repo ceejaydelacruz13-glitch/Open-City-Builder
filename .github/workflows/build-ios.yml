@@ -91,6 +91,7 @@ jobs:
 
           # Create iOS OpenGLES & log shims so the existing mobile GLES3 path compiles cleanly
           mkdir -p ios-shims/GLES3 ios-shims/GLES2 ios-shims/android ios-shims/epoxy
+
           cat << 'SHIM_EOF' > ios-shims/epoxy/gl.h
 #pragma once
 #include <OpenGLES/ES3/gl.h>
@@ -147,10 +148,28 @@ static inline void glDrawArraysInstanced(GLenum m, GLint first, GLsizei count, G
     }
 }
 SHIM_EOF
-          printf '#pragma once\n#include <stddef.h>\n#include <stdint.h>\n#define PT_LOAD 1\ntypedef struct { uint32_t p_type; uint64_t p_vaddr; uint64_t p_memsz; } ElfW_Phdr;\nstruct dl_phdr_info { uintptr_t dlpi_addr; const char *dlpi_name; const ElfW_Phdr *dlpi_phdr; uint16_t dlpi_phnum; };\nstatic inline int dl_iterate_phdr(int (*cb)(struct dl_phdr_info *, size_t, void *), void *data) { (void)cb; (void)data; return 0; }\n' > ios-shims/link.h
+
+          cat << 'LINK_EOF' > ios-shims/link.h
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#define PT_LOAD 1
+typedef struct { uint32_t p_type; uint64_t p_vaddr; uint64_t p_memsz; } ElfW_Phdr;
+struct dl_phdr_info { uintptr_t dlpi_addr; const char *dlpi_name; const ElfW_Phdr *dlpi_phdr; uint16_t dlpi_phnum; };
+static inline int dl_iterate_phdr(int (*cb)(struct dl_phdr_info *, size_t, void *), void *data) { (void)cb; (void)data; return 0; }
+LINK_EOF
+
           printf '#include <OpenGLES/ES3/gl.h>\n' > ios-shims/GLES3/gl3.h
           printf '#include <OpenGLES/ES2/glext.h>\n' > ios-shims/GLES2/gl2ext.h
-          printf '#pragma once\n#include <cstdio>\n#define ANDROID_LOG_INFO 4\n#define ANDROID_LOG_WARN 5\n#define ANDROID_LOG_ERROR 6\n#define __android_log_print(prio, tag, fmt, ...) std::fprintf(stderr, "[%%s] " fmt "\\n", tag, ##__VA_ARGS__)\n' > ios-shims/android/log.h
+
+          cat << 'LOG_EOF' > ios-shims/android/log.h
+#pragma once
+#include <cstdio>
+#define ANDROID_LOG_INFO 4
+#define ANDROID_LOG_WARN 5
+#define ANDROID_LOG_ERROR 6
+#define __android_log_print(prio, tag, fmt, ...) std::fprintf(stderr, "[%s] " fmt "\n", tag, ##__VA_ARGS__)
+LOG_EOF
 
           cd native
           OBJ=build/ios_obj
@@ -174,16 +193,6 @@ SHIM_EOF
           # Compile all game C++ sources from linux_game_link_list.txt
           CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O2 -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
 
-          FAILED=$(mktemp)
-          grep -v '^#' scripts/linux_game_link_list.txt | while read -r s; do
-            out="$OBJ/$(echo "$s" | tr '/' '_').o"
-            if ! $CXX $CF -c "$s" -o "$out" 2>"$out.err"; then
-              echo "$s" >> "$FAILED"
-            fi
-          done &
-
-          # Parallelize across $JOBS workers cleanly
-          rm -f "$FAILED"
           FAILED=$(mktemp)
           export CXX CF OBJ FAILED
           grep -v '^#' scripts/linux_game_link_list.txt | xargs -P "$JOBS" -n 1 bash -c '
