@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-ios:
     runs-on: macos-latest
@@ -186,3 +189,12 @@ jobs:
         with:
           name: OpenCityBuilder-iOS-IPA
           path: OpenCityBuilder-unsigned.ipa
+
+      - name: Publish Direct .IPA to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes 2>/dev/null || true
+          git tag -f latest
+          git push -f origin latest
+          gh release create latest OpenCityBuilder-unsigned.ipa --title "Latest iOS Build" --notes "Direct unsigned .ipa build"
