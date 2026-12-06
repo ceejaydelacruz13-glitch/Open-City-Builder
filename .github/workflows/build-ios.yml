@@ -94,27 +94,12 @@ jobs:
 
           cp ios/epoxy_gl_shim.h ios-shims/epoxy/gl.h
 
-          cat << 'LINK_EOF' > ios-shims/link.h
-#pragma once
-#include <stddef.h>
-#include <stdint.h>
-#define PT_LOAD 1
-typedef struct { uint32_t p_type; uint64_t p_vaddr; uint64_t p_memsz; } ElfW_Phdr;
-struct dl_phdr_info { uintptr_t dlpi_addr; const char *dlpi_name; const ElfW_Phdr *dlpi_phdr; uint16_t dlpi_phnum; };
-static inline int dl_iterate_phdr(int (*cb)(struct dl_phdr_info *, size_t, void *), void *data) { (void)cb; (void)data; return 0; }
-LINK_EOF
+          printf '%s' 'I3ByYWdtYSBvbmNlCiNpbmNsdWRlIDxzdGRkZWYuaD4KI2luY2x1ZGUgPHN0ZGludC5oPgojZGVmaW5lIFBUX0xPQUQgMQp0eXBlZGVmIHN0cnVjdCB7IHVpbnQzMl90IHBfdHlwZTsgdWludDY0X3QgcF92YWRkcjsgdWludDY0X3QgcF9tZW1zejsgfSBFbGZXX1BoZHI7CnN0cnVjdCBkbF9waGRyX2luZm8geyB1aW50cHRyX3QgZGxwaV9hZGRyOyBjb25zdCBjaGFyICpkbHBpX25hbWU7IGNvbnN0IEVsZldfUGhkciAqZGxwaV9waGRyOyB1aW50MTZfdCBkbHBpX3BobnVtOyB9OwpzdGF0aWMgaW5saW5lIGludCBkbF9pdGVyYXRlX3BoZHIoaW50ICgqY2IpKHN0cnVjdCBkbF9waGRyX2luZm8gKiwgc2l6ZV90LCB2b2lkICopLCB2b2lkICpkYXRhKSB7ICh2b2lkKWNiOyAodm9pZClkYXRhOyByZXR1cm4gMDsgfQo=' | base64 -d > ios-shims/link.h
 
           printf '#include <OpenGLES/ES3/gl.h>\n' > ios-shims/GLES3/gl3.h
           printf '#include <OpenGLES/ES2/glext.h>\n' > ios-shims/GLES2/gl2ext.h
 
-          cat << 'LOG_EOF' > ios-shims/android/log.h
-#pragma once
-#include <cstdio>
-#define ANDROID_LOG_INFO 4
-#define ANDROID_LOG_WARN 5
-#define ANDROID_LOG_ERROR 6
-#define __android_log_print(prio, tag, fmt, ...) std::fprintf(stderr, "[%s] " fmt "\n", tag, ##__VA_ARGS__)
-LOG_EOF
+          printf '%s' 'I3ByYWdtYSBvbmNlCiNpbmNsdWRlIDxjc3RkaW8+CiNkZWZpbmUgQU5EUk9JRF9MT0dfSU5GTyA0CiNkZWZpbmUgQU5EUk9JRF9MT0dfV0FSTiA1CiNkZWZpbmUgQU5EUk9JRF9MT0dfRVJST1IgNgojZGVmaW5lIF9fYW5kcm9pZF9sb2dfcHJpbnQocHJpbywgdGFnLCBmbXQsIC4uLikgc3RkOjpmcHJpbnRmKHN0ZGVyciwgIlslc10gIiBmbXQgIlxuIiwgdGFnLCAjI19fVkFfQVJHU19fKQo=' | base64 -d > ios-shims/android/log.h
 
           cd native
           OBJ=build/ios_obj
