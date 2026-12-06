@@ -2813,8 +2813,8 @@ int main(int argc, char** argv) {
 #else
 #if !(defined(__APPLE__) && TARGET_OS_IPHONE)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 #endif
 #endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -2873,8 +2873,17 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
     gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (gWindow) { SDL_StopTextInput(gWindow); }
+#endif
+
     if (!gWindow) { std::fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }
     SetWindowIconFromLogo(gWindow);
+    #if defined(__APPLE__) && TARGET_OS_IPHONE
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
     SDL_GLContext context = SDL_GL_CreateContext(gWindow);
     if (!context && softwareWanted) {   // no software rasterizer here: the GPU, and the next save keeps the Hardware choice
         std::fprintf(stderr, "software renderer unavailable (%s): using the GPU\n", SDL_GetError());
