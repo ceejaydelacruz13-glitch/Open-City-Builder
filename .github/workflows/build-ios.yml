@@ -91,7 +91,8 @@ jobs:
 
           # Create iOS OpenGLES & log shims so the existing mobile GLES3 path compiles cleanly
           mkdir -p ios-shims/GLES3 ios-shims/GLES2 ios-shims/android ios-shims/epoxy
-          printf "#pragma once
+          cat << 'SHIM_EOF' > ios-shims/epoxy/gl.h
+#pragma once
 #include <OpenGLES/ES3/gl.h>
 #include <OpenGLES/ES3/glext.h>
 #include <OpenGLES/ES2/glext.h>
@@ -145,7 +146,7 @@ static inline void glDrawArraysInstanced(GLenum m, GLint first, GLsizei count, G
         glDrawArrays(m, first, count);
     }
 }
-" > ios-shims/epoxy/gl.h
+SHIM_EOF
           printf '#pragma once\n#include <stddef.h>\n#include <stdint.h>\n#define PT_LOAD 1\ntypedef struct { uint32_t p_type; uint64_t p_vaddr; uint64_t p_memsz; } ElfW_Phdr;\nstruct dl_phdr_info { uintptr_t dlpi_addr; const char *dlpi_name; const ElfW_Phdr *dlpi_phdr; uint16_t dlpi_phnum; };\nstatic inline int dl_iterate_phdr(int (*cb)(struct dl_phdr_info *, size_t, void *), void *data) { (void)cb; (void)data; return 0; }\n' > ios-shims/link.h
           printf '#include <OpenGLES/ES3/gl.h>\n' > ios-shims/GLES3/gl3.h
           printf '#include <OpenGLES/ES2/glext.h>\n' > ios-shims/GLES2/gl2ext.h
