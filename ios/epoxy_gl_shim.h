@@ -42,3 +42,26 @@ static inline void glDrawElementsBaseVertex(GLenum m, GLsizei c, GLenum t, const
     (void)b;
     glDrawElements(m, c, t, i);
 }
+
+#ifdef __cplusplus
+#include <string>
+static inline void ocb_ios_glShaderSource(GLuint shader, GLsizei count, const GLchar *const *strings, const GLint *lengths) {
+    std::string src;
+    for (GLsizei i = 0; i < count; ++i) {
+        if (!strings || !strings[i]) continue;
+        if (lengths && lengths[i] >= 0) src.append(strings[i], lengths[i]);
+        else src.append(strings[i]);
+    }
+    const char *es_hdr = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
+    size_t pos = src.find("#version 330 core");
+    if (pos != std::string::npos) {
+        src.replace(pos, 17, es_hdr);
+    } else if ((pos = src.find("#version 330")) != std::string::npos) {
+        src.replace(pos, 12, es_hdr);
+    }
+    const GLchar *p = src.c_str();
+    GLint len = static_cast<GLint>(src.size());
+    ::glShaderSource(shader, 1, &p, &len);
+}
+#define glShaderSource ocb_ios_glShaderSource
+#endif
