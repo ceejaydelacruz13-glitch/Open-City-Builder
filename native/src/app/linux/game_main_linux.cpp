@@ -17,8 +17,7 @@ __attribute__((constructor)) static void ocb_ios_init_docs(void) {
         freopen(logp.c_str(), "a", stderr);
         setvbuf(stdout, NULL, _IONBF, 0);
         setvbuf(stderr, NULL, _IONBF, 0);
-        printf("OCB iOS startup: CWD=%s
-", d.c_str());
+        printf("OCB iOS startup: CWD=%s\n", d.c_str());
     }
 }
 #endif
