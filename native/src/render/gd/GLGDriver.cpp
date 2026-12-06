@@ -206,7 +206,7 @@ public:
         size_ = size;
         glGenBuffers(1, &name_);
         glBindBuffer(target_, name_);
-#ifndef OCB_ANDROID_APK
+#if !defined(OCB_ANDROID_APK) && !defined(__APPLE__)
         if (epoxy_has_gl_extension("GL_ARB_buffer_storage")) {
             const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
             glBufferStorage(target_, GLsizeiptr(size_), nullptr, flags);
@@ -608,7 +608,7 @@ static inline std::vector<std::uint8_t> ocb_decode_dxt(std::uint32_t fmt, std::u
         glDisable(GL_SCISSOR_TEST);
         glDepthMask(GL_TRUE);
         glClearColor(0, 0, 0, 0);
-        #ifdef OCB_ANDROID_APK
+        #if defined(OCB_ANDROID_APK) || defined(__APPLE__)
         glClearDepthf(1.0f);
 #else
         glClearDepth(1.0);
@@ -1043,7 +1043,7 @@ void cGLGDriver::Clear(std::uint32_t mask) {
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_TRUE);
     glClearColor(float(argb >> 16 & 0xff) / 255.0f, float(argb >> 8 & 0xff) / 255.0f, float(argb & 0xff) / 255.0f, float(argb >> 24) / 255.0f);
-#ifdef OCB_ANDROID_APK
+#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
     glClearDepthf(mirror_.clearDepth);
 #else
     glClearDepth(mirror_.clearDepth);
@@ -1182,7 +1182,7 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
     // V3F, C4UB, then one or two T2F sets (the Metal shader reads the same bytes by stride). V3F_T2F has no colour: the
     // vertices are white, as Direct3D lights a vertex without a diffuse component, and its T2F follows the position. The
     // pointers are relative to the ring's start; each draw starts at its own first vertex.
-#ifdef OCB_ANDROID_APK
+#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
     const std::size_t attribBase = vertexAt;
     {
 #else
@@ -1223,13 +1223,13 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
     if (indices) {
         const std::size_t indexAt = s.indexRing.Append(indices, std::size_t(indexCount) * 2, 2);
         if (indexAt == SIZE_MAX) { Unsupported("draw larger than a quarter of the index ring"); return; }
-#ifdef OCB_ANDROID_APK
+#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
         glDrawElements(primitive, indexCount, GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(indexAt));
 #else
         glDrawElementsBaseVertex(primitive, indexCount, GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(indexAt), firstVertex);
 #endif
     } else {
-#ifdef OCB_ANDROID_APK
+#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
         glDrawArrays(primitive, 0, vertexCount);
 #else
         glDrawArrays(primitive, firstVertex, vertexCount);
