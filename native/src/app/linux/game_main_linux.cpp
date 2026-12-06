@@ -1217,9 +1217,227 @@ static float PinchDistance(SDL_TouchID touchID) {
 }
 #endif
 
+// OCB_IOS_TOUCH_V2
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+namespace {
+struct IOSPoint { float x, y; };
+static std::map<SDL_FingerID, IOSPoint> iosFingers;
+static IOSPoint iosStart{}, iosLast{};
+static bool iosPan=false, iosMulti=false;
+static float iosPinchBase=0;
+static Uint64 iosLastZoom=0, iosLastTap=0;
+
+static void IOSButton(bool down, Uint8 button, IOSPoint p) {
+    SDL_Event m{};
+    m.type=down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    m.button.which=SDL_TOUCH_MOUSEID;
+    m.button.button=button;
+    m.button.down=down;
+    m.button.clicks=1;
+    m.button.x=p.x;
+    m.button.y=p.y;
+    HandleEvent(m);
+}
+
+static void IOSMove(IOSPoint p, Uint32 state) {
+    SDL_Event m{};
+    m.type=SDL_EVENT_MOUSE_MOTION;
+    m.motion.which=SDL_TOUCH_MOUSEID;
+    m.motion.state=state;
+    m.motion.x=p.x;
+    m.motion.y=p.y;
+    m.motion.xrel=p.x-iosLast.x;
+    m.motion.yrel=p.y-iosLast.y;
+    HandleEvent(m);
+    iosLast=p;
+}
+
+static float IOSDistance() {
+    if(iosFingers.size()!=2) return 0;
+    auto a=iosFingers.begin(), b=std::next(a);
+    return std::hypot(a->second.x-b->second.x,
+                      a->second.y-b->second.y);
+}
+
+static void IOSReset() {
+    if(iosPan && gMgr)
+        IOSButton(false,SDL_BUTTON_RIGHT,iosLast);
+    iosFingers.clear();
+    iosPan=false;
+    iosMulti=false;
+    iosPinchBase=0;
+    gWheel=0;
+}
+
+static bool IOSInput(const SDL_Event& e) {
+    if(e.type==SDL_EVENT_WINDOW_FOCUS_LOST ||
+       e.type==SDL_EVENT_WILL_ENTER_BACKGROUND) {
+        IOSReset();
+        return false;
+    }
+
+    if((e.type==SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        e.type==SDL_EVENT_MOUSE_BUTTON_UP) &&
+        e.button.which==SDL_TOUCH_MOUSEID)
+        return true;
+
+    if(e.type==SDL_EVENT_MOUSE_MOTION &&
+       e.motion.which==SDL_TOUCH_MOUSEID)
+        return true;
+
+    if(e.type==SDL_EVENT_MOUSE_WHEEL &&
+       e.wheel.which==SDL_TOUCH_MOUSEID)
+        return true;
+
+    if(e.type==SDL_EVENT_FINGER_CANCELED) {
+        IOSReset();
+        return true;
+    }
+
+    if(e.type!=SDL_EVENT_FINGER_DOWN &&
+       e.type!=SDL_EVENT_FINGER_MOTION &&
+       e.type!=SDL_EVENT_FINGER_UP)
+        return false;
+
+    if(!gMgr || !gWindow) return true;
+
+    int w=0,h=0;
+    SDL_GetWindowSize(gWindow,&w,&h);
+
+    if(w<=0 || h<=0) {
+        IOSReset();
+        return true;
+    }
+
+    if(!std::isfinite(e.tfinger.x) ||
+       !std::isfinite(e.tfinger.y)) {
+        IOSReset();
+        return true;
+    }
+
+    IOSPoint p{
+        std::clamp(e.tfinger.x,0.f,1.f)*w,
+        std::clamp(e.tfinger.y,0.f,1.f)*h
+    };
+
+    auto id=e.tfinger.fingerID;
+
+    if(e.type==SDL_EVENT_FINGER_DOWN) {
+        if(iosFingers.count(id)) return true;
+
+        iosFingers[id]=p;
+
+        if(iosFingers.size()==1) {
+            iosStart=iosLast=p;
+            iosMulti=false;
+            iosPinchBase=0;
+        } else {
+            if(iosPan)
+                IOSButton(false,SDL_BUTTON_RIGHT,iosLast);
+
+            iosPan=false;
+            iosMulti=true;
+            iosPinchBase=IOSDistance();
+            gWheel=0;
+        }
+        return true;
+    }
+
+    auto it=iosFingers.find(id);
+    if(it==iosFingers.end()) return true;
+    it->second=p;
+
+    if(e.type==SDL_EVENT_FINGER_MOTION) {
+        if(iosFingers.size()==2) {
+            float d=IOSDistance();
+
+            if(iosPinchBase<=1.f)
+                iosPinchBase=d;
+
+            float threshold=std::max(
+                24.f,0.075f*std::min(w,h));
+
+            Uint64 now=SDL_GetTicks();
+
+            if(gAppWindow && gAppWindow->View3D() &&
+               std::fabs(d-iosPinchBase)>=threshold &&
+               now-iosLastZoom>=110) {
+
+                auto a=iosFingers.begin();
+                auto b=std::next(a);
+
+                SDL_Event m{};
+                m.type=SDL_EVENT_MOUSE_WHEEL;
+                m.wheel.which=SDL_TOUCH_MOUSEID;
+                m.wheel.y=d>iosPinchBase?1.f:-1.f;
+                m.wheel.mouse_x=
+                    (a->second.x+b->second.x)*0.5f;
+                m.wheel.mouse_y=
+                    (a->second.y+b->second.y)*0.5f;
+
+                gWheel=0;
+                HandleEvent(m);
+
+                iosPinchBase=d;
+                iosLastZoom=now;
+            }
+        } else if(iosFingers.size()==1 &&
+                  !iosMulti && gAppWindow &&
+                  gAppWindow->View3D()) {
+
+            if(!iosPan &&
+               std::hypot(p.x-iosStart.x,
+                          p.y-iosStart.y)>=8.f) {
+
+                IOSMove(iosStart,0);
+                IOSButton(true,SDL_BUTTON_RIGHT,iosStart);
+                iosPan=true;
+            }
+
+            if(iosPan)
+                IOSMove(p,SDL_BUTTON_RMASK);
+        }
+        return true;
+    }
+
+    if(iosPan) {
+        IOSButton(false,SDL_BUTTON_RIGHT,p);
+        iosPan=false;
+    } else if(!iosMulti &&
+              iosFingers.size()==1 &&
+              std::hypot(p.x-iosStart.x,
+                         p.y-iosStart.y)<8.f) {
+
+        Uint64 now=SDL_GetTicks();
+
+        if(!iosLastTap || now-iosLastTap>=70) {
+            iosLastTap=now;
+            IOSMove(p,0);
+            IOSButton(true,SDL_BUTTON_LEFT,p);
+            IOSButton(false,SDL_BUTTON_LEFT,p);
+        }
+    }
+
+    iosFingers.erase(it);
+    iosPinchBase=0;
+
+    if(iosFingers.empty()) {
+        iosMulti=false;
+        gWheel=0;
+    } else {
+        iosMulti=true;
+    }
+
+    return true;
+}
+}
+#endif
 void PumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        if (IOSInput(e)) continue;
+#endif
 #ifdef OCB_ANDROID_APK
         if (e.type == SDL_EVENT_FINGER_DOWN) {
             int n = 0;
