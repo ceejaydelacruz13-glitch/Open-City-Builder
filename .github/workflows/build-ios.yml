@@ -19,15 +19,21 @@ jobs:
         run: |
           brew install cmake wget ccache
 
-      - name: Configure ccache & Cache Dependencies
+      - name: Cache iOS Static Dependencies
         uses: actions/cache@v4
         with:
-          path: |
-            ios-deps
-            ~/.cache/ccache
-          key: ocb-ios-arm64-sdk15-${{ hashFiles('.github/workflows/build-ios.yml') }}
+          path: ios-deps
+          key: ocb-ios-deps-arm64-sdk15
           restore-keys: |
-            ocb-ios-arm64-sdk15-
+            ocb-ios-deps-arm64-
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ocb-ccache-o0-${{ github.run_id }}
+          restore-keys: |
+            ocb-ccache-o0-
 
       - name: Download iOS CMake Toolchain
         run: |
@@ -77,6 +83,7 @@ jobs:
         run: |
           set -e
           export PATH="/opt/homebrew/bin:$PATH"
+          export CCACHE_DIR="$HOME/.cache/ccache"
           export CCACHE_SLOPPINESS=pch_defines,time_macros
           ccache -M 2G >/dev/null
 
@@ -121,7 +128,7 @@ jobs:
           $AR rcs $OBJ/lua50/liblua50.a $OBJ/lua50/*.o
 
           # Compile all game C++ sources from linux_game_link_list.txt
-          CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O2 -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
+          CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O0 -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
 
           FAILED=$(mktemp)
           export CXX CF OBJ FAILED
@@ -159,6 +166,13 @@ jobs:
             -framework CoreMotion -framework GameController -framework Metal \
             -framework QuartzCore -framework AVFoundation -framework CoreHaptics -framework CoreMedia -framework CoreVideo -framework CoreBluetooth -framework UserNotifications -framework Security -framework IOSurface \
             -o ../OpenCityBuilder
+
+      - name: Save ccache (always)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: ocb-ccache-o0-${{ github.run_id }}
 
       - name: Package Unsigned .IPA
         run: |

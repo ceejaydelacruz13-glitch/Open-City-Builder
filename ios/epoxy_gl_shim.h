@@ -42,13 +42,3 @@ static inline void glDrawElementsBaseVertex(GLenum m, GLsizei c, GLenum t, const
     (void)b;
     glDrawElements(m, c, t, i);
 }
-static inline void glDrawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void *i, GLsizei primcount) {
-    for (GLsizei k = 0; k < primcount; ++k) {
-        glDrawElements(m, c, t, i);
-    }
-}
-static inline void glDrawArraysInstanced(GLenum m, GLint first, GLsizei count, GLsizei primcount) {
-    for (GLsizei k = 0; k < primcount; ++k) {
-        glDrawArrays(m, first, count);
-    }
-}
