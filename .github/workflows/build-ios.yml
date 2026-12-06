@@ -70,20 +70,8 @@ jobs:
 
           # Create iOS OpenGLES & log shims so the existing mobile GLES3 path compiles cleanly
           mkdir -p ios-shims/GLES3 ios-shims/GLES2 ios-shims/android ios-shims/epoxy
-       cat << 'SHIMEOF' > ios-shims/epoxy/gl.h
-#pragma once
-#include <OpenGLES/ES3/gl.h>
-#include <OpenGLES/ES2/glext.h>
-static inline int epoxy_gl_version(void) { return 33; }
-static inline bool epoxy_has_gl_extension(const char*) { return false; }
-SHIMEOF
-       cat << 'SHIMEOF' > ios-shims/link.h
-#pragma once
-#include <stddef.h>
-#include <stdint.h>
-struct dl_phdr_info { uintptr_t dlpi_addr; const char *dlpi_name; };
-static inline int dl_iterate_phdr(int (*cb)(struct dl_phdr_info *, size_t, void *), void *data) { (void)cb; (void)data; return 0; }
-SHIMEOF
+          printf '#pragma once\n#include <OpenGLES/ES3/gl.h>\n#include <OpenGLES/ES2/glext.h>\nstatic inline int epoxy_gl_version(void) { return 33; }\nstatic inline bool epoxy_has_gl_extension(const char *e) { (void)e; return false; }\n' > ios-shims/epoxy/gl.h
+          printf '#pragma once\n#include <stddef.h>\n#include <stdint.h>\nstruct dl_phdr_info { uintptr_t dlpi_addr; const char *dlpi_name; };\nstatic inline int dl_iterate_phdr(int (*cb)(struct dl_phdr_info *, size_t, void *), void *data) { (void)cb; (void)data; return 0; }\n' > ios-shims/link.h
           printf '#include <OpenGLES/ES3/gl.h>\n' > ios-shims/GLES3/gl3.h
           printf '#include <OpenGLES/ES2/glext.h>\n' > ios-shims/GLES2/gl2ext.h
           printf '#pragma once\n#include <cstdio>\n#define ANDROID_LOG_INFO 4\n#define ANDROID_LOG_WARN 5\n#define ANDROID_LOG_ERROR 6\n#define __android_log_print(prio, tag, fmt, ...) std::fprintf(stderr, "[%%s] " fmt "\\n", tag, ##__VA_ARGS__)\n' > ios-shims/android/log.h
@@ -94,9 +82,9 @@ SHIMEOF
 
           # App icon header
           (cd ../art && xxd -i -n app_icon_png logo-256.png) > build/generated/app_icon.inc
-       (cd ../third_party/lua-5.0.2/etc && xxd -i compat.lua) > build/generated/lua_compat.inc
-       sed -i '' 's/static char \*fcvt/static char *ocb_unused_fcvt/g; s/static char\* fcvt/static char* ocb_unused_fcvt/g' src/rz/RZStringUtils.cpp
-       sed -i '' 's/CGEventSourceButtonState([^)]*)/false/g' src/app/NativeCityView.cpp
+          (cd ../third_party/lua-5.0.2/etc && xxd -i compat.lua) > build/generated/lua_compat.inc
+          sed -i '' 's/static char \*fcvt/static char *ocb_unused_fcvt/g; s/static char\* fcvt/static char* ocb_unused_fcvt/g' src/rz/RZStringUtils.cpp
+          sed -i '' 's/CGEventSourceButtonState([^)]*)/false/g' src/app/NativeCityView.cpp
 
           # Build Lua 5.0.2 for iOS arm64
           LUA=../third_party/lua-5.0.2
