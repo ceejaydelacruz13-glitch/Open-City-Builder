@@ -533,7 +533,7 @@ struct cGLGDriver::Impl {
         #ifdef OCB_ANDROID_APK
         std::string defines = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
 #else
-        std::string defines = "#version 330 core\n";
+        std::string defines = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
 #endif
         char line[96];
         std::snprintf(line, sizeof line, "#define ALPHA_TEST %d\n#define ALPHA_FUNC %d\n", int(k.alphaTest), int(k.alphaFunc));
