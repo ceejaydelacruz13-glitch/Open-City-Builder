@@ -3,7 +3,7 @@
 #include <OpenGLES/ES3/glext.h>
 #include <OpenGLES/ES2/glext.h>
 
-static inline int epoxy_gl_version(void) { return 30; }
+static inline int epoxy_gl_version(void) { return 33; }
 static inline bool epoxy_has_gl_extension(const char *e) { (void)e; return false; }
 
 #ifndef GL_MAP_PERSISTENT_BIT
