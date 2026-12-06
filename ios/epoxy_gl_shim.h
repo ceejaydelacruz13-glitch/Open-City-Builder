@@ -67,16 +67,8 @@ static inline void ocb_ios_glShaderSource(GLuint shader, GLsizei count, const GL
 #endif
 
 #ifdef __cplusplus
-static GLint ocb_ios_default_fbo = -1;
-static inline void ocb_ios_capture_fbo(void) {
-    if (ocb_ios_default_fbo <= 0) {
-        GLint cur = 0;
-        ::glGetIntegerv(GL_FRAMEBUFFER_BINDING, &cur);
-        if (cur > 0) ocb_ios_default_fbo = cur;
-    }
-}
+inline GLint ocb_ios_default_fbo = 0;
 static inline void ocb_ios_glBindFramebuffer(GLenum target, GLuint fb) {
-    ocb_ios_capture_fbo();
     if (fb == 0 && ocb_ios_default_fbo > 0) {
         fb = static_cast<GLuint>(ocb_ios_default_fbo);
     }

@@ -2888,6 +2888,11 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
     SDL_GLContext context = SDL_GL_CreateContext(gWindow);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    ::glGetIntegerv(GL_FRAMEBUFFER_BINDING, &ocb_ios_default_fbo);
+    std::fprintf(stderr, "ios: captured default fbo = %d\n", int(ocb_ios_default_fbo));
+    std::fflush(stderr);
+#endif
     if (!context && softwareWanted) {   // no software rasterizer here: the GPU, and the next save keeps the Hardware choice
         std::fprintf(stderr, "software renderer unavailable (%s): using the GPU\n", SDL_GetError());
         SDL_DestroyWindow(gWindow);
