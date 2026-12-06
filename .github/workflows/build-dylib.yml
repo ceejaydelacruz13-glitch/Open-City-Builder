@@ -1,0 +1,43 @@
+name: Build OCB Fix Dylib
+on:
+  push:
+    paths:
+      - '.github/workflows/build-dylib.yml'
+  workflow_dispatch:
+
+jobs:
+  build-dylib:
+    runs-on: macos-latest
+    steps:
+      - name: Compile ocb_fix.dylib (iOS arm64)
+        run: |
+          cat << 'CEOF' > ocb_fix.c
+          #include <stdlib.h>
+          #include <stdio.h>
+          #include <unistd.h>
+
+          __attribute__((constructor)) static void ocb_ios_fix(void) {
+              const char *h = getenv("HOME");
+              if (!h) return;
+              char docs[1024], logp[1024];
+              snprintf(docs, sizeof(docs), "%s/Documents", h);
+              snprintf(logp, sizeof(logp), "%s/Documents/ocb_log.txt", h);
+              chdir(docs);
+              setenv("SC4_GAME_CONTENTS", docs, 1);
+              freopen(logp, "w", stdout);
+              freopen(logp, "a", stderr);
+              setvbuf(stdout, NULL, _IONBF, 0);
+              setvbuf(stderr, NULL, _IONBF, 0);
+              printf("OCB dylib loaded! CWD=%s\n", docs);
+          }
+          CEOF
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang -dynamiclib -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 -install_name @rpath/ocb_fix.dylib \
+            -o ocb_fix.dylib ocb_fix.c
+
+      - name: Upload ocb_fix.dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocb_fix-dylib
+          path: ocb_fix.dylib
