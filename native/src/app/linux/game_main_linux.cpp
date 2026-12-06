@@ -2860,6 +2860,19 @@ int main(int argc, char** argv) {
         }
         uiScale = std::max(1.0, double(windowH) / best);
     }
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (const SDL_DisplayMode* dm = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay())) {
+        const float pd = (dm->pixel_density > 0.0f) ? dm->pixel_density : 1.0f;
+        int pw = int(std::lround(dm->w * pd));
+        int ph = int(std::lround(dm->h * pd));
+        if (ph > pw) std::swap(pw, ph);
+        windowW = pw;
+        windowH = ph;
+        contentScale = pd;
+        fullscreen = true;
+        uiScale = std::max(1.0, double(windowH) / 540.0);
+    }
+#endif
     gW = std::max(640, int(std::lround(windowW / uiScale)));
     gH = std::max(480, int(std::lround(windowH / uiScale)));
     std::printf("display: window %dx%d pixels, UI scale %.2f -> game resolution %dx%d\n", windowW, windowH, uiScale, gW, gH);
@@ -2872,7 +2885,7 @@ int main(int argc, char** argv) {
     gScriptPresent = !interactive && std::getenv("SC4_SCRIPTPRESENT") != nullptr;
     if (!interactive && !gScriptPresent) flags |= SDL_WINDOW_HIDDEN;
     if (fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
-#ifdef OCB_ANDROID_APK
+#if defined(OCB_ANDROID_APK) || (defined(__APPLE__) && TARGET_OS_IPHONE)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
     gWindow = SDL_CreateWindow("Open City Builder", int(windowW / contentScale), int(windowH / contentScale), flags);
