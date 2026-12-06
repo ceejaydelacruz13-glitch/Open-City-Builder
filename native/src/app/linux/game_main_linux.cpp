@@ -34,6 +34,9 @@ __attribute__((constructor)) static void ocb_ios_init_docs(void) {
 #include "platform/CrashLog.h"
 #include <deque>
 #include <SDL3/SDL.h>
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+#define SDL_StartTextInput(w) (true)
+#endif
 #ifdef OCB_ANDROID_APK
 #include <SDL3/SDL_main.h>
 #endif
@@ -2910,9 +2913,7 @@ int main(int argc, char** argv) {
     SDL_GL_SetSwapInterval(1);
     std::printf("gl: %s / %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
     std::printf("game data: %s\n", platform::GameDataDir().c_str());
-    if (interactive) #if !(defined(__APPLE__) && TARGET_OS_IPHONE)
-    SDL_StartTextInput(gWindow);
-#endif
+    if (interactive) SDL_StartTextInput(gWindow);
 
     gz::SetWinTextEditHost(&gTextEditHost);
     gDriver = gd::cGLGDriver::Create(std::uint32_t(gW), std::uint32_t(gH), std::uint32_t(windowW), std::uint32_t(windowH));
