@@ -1,16 +1,24 @@
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
+#include <SDL3/SDL_main.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <string>
 __attribute__((constructor)) static void ocb_ios_init_docs(void) {
     const char *h = getenv("HOME");
     if (h) {
         std::string d = std::string(h) + "/Documents";
-        FILE *fp = fopen((d + "/put_sc4_files_here.txt").c_str(), "w");
-        if (fp) { fputs("Copy SimCity 4 .dat files into this folder.\n", fp); fclose(fp); }
-        setenv("SC4_GAME_CONTENTS", d.c_str(), 0);
+        chdir(d.c_str());
+        setenv("SC4_GAME_CONTENTS", d.c_str(), 1);
+        std::string logp = d + "/ocb_log.txt";
+        freopen(logp.c_str(), "w", stdout);
+        freopen(logp.c_str(), "a", stderr);
+        setvbuf(stdout, NULL, _IONBF, 0);
+        setvbuf(stderr, NULL, _IONBF, 0);
+        printf("OCB iOS startup: CWD=%s
+", d.c_str());
     }
 }
 #endif
