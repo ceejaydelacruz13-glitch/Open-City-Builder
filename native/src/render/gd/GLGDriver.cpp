@@ -313,6 +313,88 @@ struct cGLGDriver::Impl {
     std::unordered_map<std::uint64_t, GLuint> samplers;
     std::uint32_t draws = 0;
 
+
+#ifdef __APPLE__
+static inline void ocb_decode_dxt_block_color(const std::uint8_t* b, std::uint8_t out[16][4], bool isDxt1) {
+    auto c0 = std::uint16_t(b[0] | (b[1] << 8));
+    auto c1 = std::uint16_t(b[2] | (b[3] << 8));
+    std::uint8_t pal[4][4];
+    auto unpack = [](std::uint16_t v, std::uint8_t* dst) {
+        dst[0] = std::uint8_t(((v >> 11) & 31) * 255 / 31);
+        dst[1] = std::uint8_t(((v >> 5) & 63) * 255 / 63);
+        dst[2] = std::uint8_t((v & 31) * 255 / 31);
+        dst[3] = 255;
+    };
+    unpack(c0, pal[0]);
+    unpack(c1, pal[1]);
+    if (!isDxt1 || c0 > c1) {
+        for (int i = 0; i < 3; ++i) {
+            pal[2][i] = std::uint8_t((2 * pal[0][i] + pal[1][i]) / 3);
+            pal[3][i] = std::uint8_t((pal[0][i] + 2 * pal[1][i]) / 3);
+        }
+        pal[2][3] = 255; pal[3][3] = 255;
+    } else {
+        for (int i = 0; i < 3; ++i) {
+            pal[2][i] = std::uint8_t((pal[0][i] + pal[1][i]) / 2);
+            pal[3][i] = 0;
+        }
+        pal[2][3] = 255; pal[3][3] = 0;
+    }
+    std::uint32_t idx = b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24);
+    for (int i = 0; i < 16; ++i) {
+        int code = (idx >> (2 * i)) & 3;
+        for (int ch = 0; ch < 4; ++ch) out[i][ch] = pal[code][ch];
+    }
+}
+
+static inline std::vector<std::uint8_t> ocb_decode_dxt(std::uint32_t fmt, std::uint32_t w, std::uint32_t h, const std::uint8_t* src, std::uint32_t fmtDxt1, std::uint32_t fmtDxt3) {
+    std::vector<std::uint8_t> rgba(std::size_t(w) * h * 4, 255);
+    const std::uint32_t bxCount = (w + 3) / 4;
+    const std::uint32_t byCount = (h + 3) / 4;
+    const std::size_t blockBytes = (fmt == fmtDxt1) ? 8 : 16;
+    for (std::uint32_t by = 0; by < byCount; ++by) {
+        for (std::uint32_t bx = 0; bx < bxCount; ++bx) {
+            const std::uint8_t* blk = src + (by * bxCount + bx) * blockBytes;
+            std::uint8_t px[16][4];
+            if (fmt == fmtDxt1) {
+                ocb_decode_dxt_block_color(blk, px, true);
+            } else {
+                ocb_decode_dxt_block_color(blk + 8, px, false);
+                if (fmt == fmtDxt3) {
+                    for (int i = 0; i < 16; ++i) {
+                        std::uint8_t a4 = (blk[i / 2] >> ((i & 1) * 4)) & 0xF;
+                        px[i][3] = std::uint8_t(a4 * 17);
+                    }
+                } else { // DXT5
+                    std::uint8_t a[8];
+                    a[0] = blk[0]; a[1] = blk[1];
+                    if (a[0] > a[1]) {
+                        for (int k = 1; k <= 6; ++k) a[k + 1] = std::uint8_t(((7 - k) * a[0] + k * a[1]) / 7);
+                    } else {
+                        for (int k = 1; k <= 4; ++k) a[k + 1] = std::uint8_t(((5 - k) * a[0] + k * a[1]) / 5);
+                        a[6] = 0; a[7] = 255;
+                    }
+                    std::uint64_t bits = 0;
+                    for (int k = 0; k < 6; ++k) bits |= std::uint64_t(blk[2 + k]) << (8 * k);
+                    for (int i = 0; i < 16; ++i) px[i][3] = a[(bits >> (3 * i)) & 7];
+                }
+            }
+            for (int py = 0; py < 4; ++py) {
+                std::uint32_t dy = by * 4 + py;
+                if (dy >= h) continue;
+                for (int px_i = 0; px_i < 4; ++px_i) {
+                    std::uint32_t dx = bx * 4 + px_i;
+                    if (dx >= w) continue;
+                    std::uint8_t* dst = &rgba[(dy * w + dx) * 4];
+                    for (int ch = 0; ch < 4; ++ch) dst[ch] = px[py * 4 + px_i][ch];
+                }
+            }
+        }
+    }
+    return rgba;
+}
+#endif
+
     // ---- textures and stages ----
     struct Backend final : ITextureBackend {
         Impl* m;
@@ -320,9 +402,11 @@ struct cGLGDriver::Impl {
         bool CreateSurface(std::uint32_t texId, std::uint32_t format, std::uint32_t w, std::uint32_t h, std::uint32_t mips) override {
             if (m->contextGone) return false;
             GLenum internal = GL_RGBA8;
+#ifndef __APPLE__
             if (format == kFmtDXT1) internal = GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
             else if (format == kFmtDXT3) internal = GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
             else if (format == kFmtDXT5) internal = GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+#endif
             std::uint32_t maxLevels = 1;
             for (std::uint32_t d = std::max(w, h); d > 1; d >>= 1) ++maxLevels;
             const std::uint32_t levels = std::max<std::uint32_t>(1, std::min(mips, maxLevels));
@@ -334,8 +418,8 @@ struct cGLGDriver::Impl {
             glGenTextures(1, &t.name);
             glBindTexture(GL_TEXTURE_2D, t.name);
             glTexStorage2D(GL_TEXTURE_2D, GLsizei(levels), internal, GLsizei(w), GLsizei(h));
-#ifdef OCB_ANDROID_APK
-            if (internal == GL_RGBA8) {
+#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
+            if (internal == GL_RGBA8 && format != kFmtDXT1 && format != kFmtDXT3 && format != kFmtDXT5) {
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
             }
@@ -372,12 +456,17 @@ struct cGLGDriver::Impl {
             glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
             if (compressed) {
                 const std::uint32_t f = it->second.format;
+#ifdef __APPLE__
+                auto decoded = ocb_decode_dxt(f, w, h, data, kFmtDXT1, kFmtDXT3);
+                glTexSubImage2D(GL_TEXTURE_2D, GLint(level), GLint(x), GLint(y), GLsizei(w), GLsizei(h), GL_RGBA, GL_UNSIGNED_BYTE, decoded.data());
+#else
                 const GLenum internal = f == kFmtDXT1 ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
                                         : f == kFmtDXT3 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
                 const GLsizei bytes = GLsizei(((w + 3) / 4) * ((h + 3) / 4) * (f == kFmtDXT1 ? 8 : 16));
                 glCompressedTexSubImage2D(GL_TEXTURE_2D, GLint(level), GLint(x), GLint(y), GLsizei(w), GLsizei(h), internal, bytes, data);
+#endif
             } else {
-#ifdef OCB_ANDROID_APK
+#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
                 glTexSubImage2D(GL_TEXTURE_2D, GLint(level), GLint(x), GLint(y), GLsizei(w), GLsizei(h), GL_RGBA, GL_UNSIGNED_BYTE, data);
 #else
                 glTexSubImage2D(GL_TEXTURE_2D, GLint(level), GLint(x), GLint(y), GLsizei(w), GLsizei(h), GL_BGRA, GL_UNSIGNED_BYTE, data);
