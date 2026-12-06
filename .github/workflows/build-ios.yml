@@ -125,7 +125,7 @@ jobs:
             -framework OpenGLES -framework UIKit -framework Foundation \
             -framework AudioToolbox -framework CoreAudio -framework CoreGraphics \
             -framework CoreMotion -framework GameController -framework Metal \
-            -framework QuartzCore -framework AVFoundation -framework CoreHaptics \
+            -framework QuartzCore -framework AVFoundation -framework CoreHaptics -framework CoreMedia -framework CoreVideo -framework CoreBluetooth -framework UserNotifications -framework Security -framework IOSurface \
             -o ../OpenCityBuilder
 
       - name: Package Unsigned .IPA
