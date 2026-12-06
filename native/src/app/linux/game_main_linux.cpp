@@ -1,3 +1,20 @@
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <stdlib.h>
+#include <stdio.h>
+#include <string>
+__attribute__((constructor)) static void ocb_ios_init_docs(void) {
+    const char *h = getenv("HOME");
+    if (h) {
+        std::string d = std::string(h) + "/Documents";
+        FILE *fp = fopen((d + "/put_sc4_files_here.txt").c_str(), "w");
+        if (fp) { fputs("Copy SimCity 4 .dat files into this folder.\n", fp); fclose(fp); }
+        setenv("SC4_GAME_CONTENTS", d.c_str(), 0);
+    }
+}
+#endif
+#endif
 // sc4_game on Linux — game_main.mm's twin: the recovered cSC4App boots against the game data; its application window
 // (cWinSC4App) creates the splash and region screens from the game's own UI scripts; every window draws through the game's
 // own draw context into cIGZGDriver, here cGLGDriver (OpenGL 3.3 core) in an SDL3 window. No audio output yet.
