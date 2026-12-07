@@ -1,3 +1,11 @@
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+namespace native {
+extern float ocbIOSRegionScale;
+}
+#endif
 #include "sc4/WinRegionView.h"
 #include "platform/Unwired.h"
 
@@ -244,8 +252,25 @@ void cSC4WinRegionView::PositionSignpost(cSC4RegionViewCity& city) {
     cRZRect rect;
     GetRegionScreenRect(city, rect);
     // Quirk: the original centres x with half the width but subtracts the whole height for y (0x10075d9dc).
-    signpost->GZWinMoveTo((rect.right + rect.left) / 2 - signpost->GetW() / 2,
-                          (rect.bottom + rect.top) / 2 - signpost->GetH());
+    #if defined(__APPLE__) && TARGET_OS_IPHONE
+    const float z=native::ocbIOSRegionScale;
+    const float cx=GetW()*0.5f;
+    const float cy=GetH()*0.5f;
+
+    signpost->GZWinMoveTo(
+        int(std::lround(cx+
+          ((rect.right+rect.left)*0.5f-cx)*z))
+          -signpost->GetW()/2,
+        int(std::lround(cy+
+          ((rect.bottom+rect.top)*0.5f-cy)*z))
+          -signpost->GetH());
+#else
+    signpost->GZWinMoveTo(
+        (rect.right+rect.left)/2-signpost->GetW()/2,
+        (rect.bottom+rect.top)/2-signpost->GetH());
+#endif
+
+
 }
 
 void cSC4WinRegionView::AddCity(cSC4RegionViewCity* city) {   // @ 0x10075d58c
@@ -590,7 +615,15 @@ void cSC4WinRegionView::GetRegionPlayfieldRect(const cSC4RegionViewCity& city, c
 // Hit testing / selection
 // ===================================================================================================================
 
-cSC4RegionViewCity* cSC4WinRegionView::GetCityAtPoint(int x, int y) {   // @ 0x10075db8a
+cSC4RegionViewCity* cSC4WinRegionView::GetCityAtPoint(int x, int y) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    const float z=native::ocbIOSRegionScale;
+    const float cx=GetW()*0.5f;
+    const float cy=GetH()*0.5f;
+    x=int(std::lround(cx+(x-cx)/z));
+    y=int(std::lround(cy+(y-cy)/z));
+#endif
+   // @ 0x10075db8a
     for (std::size_t index = cities_.size(); index > 0; --index) {   // last city first (topmost)
         cSC4RegionViewCity* city = cities_[index - 1];
         if (!city || !city->image) continue;
@@ -660,7 +693,18 @@ void cSC4WinRegionView::SetMapMode(int mode) {   // @ 0x10075dd56
 }
 
 void cSC4WinRegionView::SetScrollPos(int x, int y) {   // @ 0x10075d9dc
+    #if defined(__APPLE__) && TARGET_OS_IPHONE
+    static float lastScale=0.f;
+    const bool changed=
+        lastScale!=native::ocbIOSRegionScale;
+    lastScale=native::ocbIOSRegionScale;
+
+    if(scrollX_==x && scrollY_==y && !changed)
+        return;
+#else
     if (scrollX_ == x && scrollY_ == y) return;
+#endif
+
     scrollX_ = x;
     scrollY_ = y;
     for (cSC4RegionViewCity* city : cities_) {
@@ -668,8 +712,25 @@ void cSC4WinRegionView::SetScrollPos(int x, int y) {   // @ 0x10075d9dc
         cRZRect rect;
         GetRegionScreenRect(*city, rect);
         cIGZWin* signpost = city->signpost;
-        signpost->GZWinMoveTo((rect.right + rect.left) / 2 - signpost->GetW() / 2,
-                              (rect.bottom + rect.top) / 2 - signpost->GetH());
+        #if defined(__APPLE__) && TARGET_OS_IPHONE
+    const float z=native::ocbIOSRegionScale;
+    const float cx=GetW()*0.5f;
+    const float cy=GetH()*0.5f;
+
+    signpost->GZWinMoveTo(
+        int(std::lround(cx+
+          ((rect.right+rect.left)*0.5f-cx)*z))
+          -signpost->GetW()/2,
+        int(std::lround(cy+
+          ((rect.bottom+rect.top)*0.5f-cy)*z))
+          -signpost->GetH());
+#else
+    signpost->GZWinMoveTo(
+        (rect.right+rect.left)/2-signpost->GetW()/2,
+        (rect.bottom+rect.top)/2-signpost->GetH());
+#endif
+
+
     }
     if (canvas_) canvas_->ScrollTo(scrollX_, scrollY_);
 }

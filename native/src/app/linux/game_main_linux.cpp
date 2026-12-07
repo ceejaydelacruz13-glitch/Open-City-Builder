@@ -1,5 +1,13 @@
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+namespace native {
+extern float ocbIOSRegionScale;
+}
+#endif
+#ifdef __APPLE__
+#include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
 #include <SDL3/SDL_main.h>
 #include <stdlib.h>
@@ -1246,6 +1254,106 @@ static auto IOSCamera() {
 }
 
 // OCB_IOS_CAMERA_V4
+// OCB_IOS_COMBINED_V7
+static float IOSDistance();
+static bool iosRegion=false;
+
+static sc4::cSC4WinRegionScreen* IOSRegionScreen() {
+    return gAppWindow
+        ? dynamic_cast<sc4::cSC4WinRegionScreen*>(
+            gAppWindow->CurrentScreen())
+        : nullptr;
+}
+
+static bool IOSRegionOverMap(IOSPoint p) {
+    auto* r=IOSRegionScreen();
+
+    if(!r || !gMgr || gMgr->IsModal())
+        return false;
+
+    const Placement frame=FramePlacement();
+
+    if(frame.w<=0 || frame.h<=0)
+        return false;
+
+    int x=int((p.x-frame.x)*gW/frame.w);
+    int y=int((p.y-frame.y)*gH/frame.h);
+
+    if(x<0 || y<0 || x>=gW || y>=gH)
+        return false;
+
+    auto* root=gMgr->GetMainWindow();
+
+    if(!root)
+        return false;
+
+    auto* hit=root->GetChildWindowFromCursorPoint(x,y);
+
+    return hit &&
+        (hit==static_cast<cIGZWin*>(r) ||
+         hit==r->Backdrop() ||
+         hit==static_cast<cIGZWin*>(r->Scroll()) ||
+         hit==static_cast<cIGZWin*>(r->Clouds()) ||
+         (r->View() && hit==r->View()->AsWindow()));
+}
+
+static bool IOSRegionMotion(IOSPoint p) {
+    if(!iosRegion)
+        return false;
+
+    auto* r=IOSRegionScreen();
+
+    if(!r)
+        return true;
+
+    const Placement frame=FramePlacement();
+
+    if(frame.w<=0 || frame.h<=0)
+        return true;
+
+    float& scale=native::ocbIOSRegionScale;
+
+    if(iosFingers.size()==2) {
+        const float d=IOSDistance();
+
+        if(d>1.f && iosPinchBase>1.f) {
+            scale=std::clamp(
+                scale*d/iosPinchBase,
+                1.f,2.25f);
+            r->InvalidateSelf();
+        }
+
+        iosPinchBase=d;
+        iosMoved=true;
+
+    } else if(iosFingers.size()==1 && !iosMulti) {
+
+        if(!iosMoved &&
+           std::hypot(p.x-iosStart.x,
+                      p.y-iosStart.y)<4.f)
+            return true;
+
+        iosMoved=true;
+
+        const float dx=(p.x-iosLast.x)*gW/frame.w/scale;
+        const float dy=(p.y-iosLast.y)*gH/frame.h/scale;
+
+        r->SetTarget(
+            std::clamp(r->TargetX()-dx,
+                float(r->BoundMinX()),
+                float(r->BoundMaxX())),
+            std::clamp(r->TargetY()-dy,
+                float(r->BoundMinY()),
+                float(r->BoundMaxY()))
+        );
+
+        r->InvalidateSelf();
+    }
+
+    iosLast=p;
+    return true;
+}
+
 static bool IOSOverMap(IOSPoint p) {
     if(!gMgr || !gAppWindow)
         return false;
@@ -1327,6 +1435,7 @@ static float IOSDistance() {
 }
 
 static void IOSReset() {
+    iosRegion=false;
     bool release=iosLeftDown;
 
     iosLeftDown=false;
@@ -1407,7 +1516,8 @@ static bool IOSInput(const SDL_Event& e) {
             iosMoved=false;
             iosMulti=false;
             iosLeftDown=false;
-            iosMap=IOSOverMap(p);
+            iosRegion=IOSRegionOverMap(p);
+            iosMap=iosRegion || IOSOverMap(p);
             iosPinchBase=0;
 
             std::fprintf(stderr,
@@ -1435,6 +1545,7 @@ static bool IOSInput(const SDL_Event& e) {
     it->second=p;
 
     if(e.type==SDL_EVENT_FINGER_MOTION) {
+        if(IOSRegionMotion(p)) return true;
 
         // Direct native camera zoom.
         if(iosFingers.size()==2 && (iosMap || IOSOverMap(p))) {
@@ -1605,6 +1716,33 @@ void PumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
 #if defined(__APPLE__) && TARGET_OS_IPHONE
+        // OCB_IOS_PAN_COALESCE_V7
+        if(e.type==SDL_EVENT_FINGER_MOTION &&
+           iosMap && iosMoved && !iosMulti &&
+           iosFingers.size()==1 &&
+           iosFingers.count(e.tfinger.fingerID)) {
+
+            SDL_Event next{};
+
+            while(SDL_PeepEvents(
+                    &next,1,SDL_PEEKEVENT,
+                    SDL_EVENT_FIRST,
+                    SDL_EVENT_LAST)==1 &&
+                  next.type==SDL_EVENT_FINGER_MOTION &&
+                  next.tfinger.touchID==e.tfinger.touchID &&
+                  next.tfinger.fingerID==e.tfinger.fingerID &&
+                  next.tfinger.windowID==e.tfinger.windowID) {
+
+                if(SDL_PeepEvents(
+                        &next,1,SDL_GETEVENT,
+                        SDL_EVENT_FIRST,
+                        SDL_EVENT_LAST)!=1)
+                    break;
+
+                e=next;
+            }
+        }
+
         if (IOSInput(e)) continue;
 #endif
 #ifdef OCB_ANDROID_APK

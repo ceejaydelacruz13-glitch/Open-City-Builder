@@ -1,3 +1,7 @@
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#include <cmath>
 #include "gz/GimexFactory.h"
 #include "gz/Buffer.h"
 #include "app/NativeWinMgr.h"
@@ -45,6 +49,10 @@ extern char** environ;
 #include "sc4/Exemplar.h"
 
 namespace native {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+float ocbIOSRegionScale=1.0f;
+#endif
+
 
 using namespace sc4;
 
@@ -261,7 +269,23 @@ public:
                 }
                 screen->Resume();
                 const cRZRect from{0, 0, tileW_, tileH_}, to{c * tileW_, r * tileH_, (c + 1) * tileW_, (r + 1) * tileH_};
-                screen->Blt(tile.first->Pixels(), from, to);
+                #if defined(__APPLE__) && TARGET_OS_IPHONE
+                const float z=ocbIOSRegionScale;
+                const float cx=width_*0.5f;
+                const float cy=height_*0.5f;
+
+                const cRZRect scaled{
+                    int(std::lround(cx+(to.left-cx)*z)),
+                    int(std::lround(cy+(to.top-cy)*z)),
+                    int(std::lround(cx+(to.right-cx)*z)),
+                    int(std::lround(cy+(to.bottom-cy)*z))
+                };
+
+                screen->Blt(tile.first->Pixels(),from,scaled);
+#else
+                screen->Blt(tile.first->Pixels(),from,to);
+#endif
+
                 screen->Suspend();
             }
         return true;

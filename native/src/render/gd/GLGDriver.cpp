@@ -529,7 +529,17 @@ static inline std::vector<std::uint8_t> ocb_decode_dxt(std::uint32_t fmt, std::u
             w = std::uint32_t(m->PX(width));   // the store holds pixels; its rectangles arrive logical
             h = std::uint32_t(m->PY(height));
             m->MakeTarget(w, h, fbo, color, depth);
-            return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            const bool ok=
+    glCheckFramebufferStatus(GL_FRAMEBUFFER)
+        ==GL_FRAMEBUFFER_COMPLETE;
+
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+            if(!ok) Destroy();
+            glBindFramebuffer(GL_FRAMEBUFFER,m->frameFbo);
+#endif
+
+            return ok;
+
         }
         void Destroy() override {
             m->Dirty();
@@ -1139,7 +1149,38 @@ void cGLGDriver::DrawElements(eGDPrimType mode, int count, eGDType indexType, co
         Unsupported("DrawElements(mode/index type)");
         return;
     }
-    std::vector<std::uint32_t>& idx = s.scratchWide;
+    #if defined(__APPLE__) && TARGET_OS_IPHONE
+    if(indexType==3 && indices) {
+        const auto* src=
+            static_cast<const std::uint16_t*>(indices);
+
+        std::uint16_t lo=0xffffu,hi=0;
+
+        for(int i=0;i<count;++i) {
+            lo=std::min(lo,src[i]);
+            hi=std::max(hi,src[i]);
+        }
+
+        const auto* data=src;
+
+        if(lo!=0) {
+            s.scratchIndices.resize(count);
+
+            for(int i=0;i<count;++i)
+                s.scratchIndices[i]=src[i]-lo;
+
+            data=s.scratchIndices.data();
+        }
+
+        Encode(GL_TRIANGLES,
+            s.base+std::size_t(lo)*s.stride,
+            int(hi)-int(lo)+1,data,count);
+
+        return;
+    }
+#endif
+
+std::vector<std::uint32_t>& idx = s.scratchWide;
     idx.resize(static_cast<std::size_t>(count));
     std::uint32_t lo = 0xffffffff, hi = 0;
     for (int i = 0; i < count; ++i) {

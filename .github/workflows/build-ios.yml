@@ -34,9 +34,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
-          key: ocb-ccache-o0-${{ github.run_id }}
+          key: ocb-ccache-o2-${{ github.run_id }}
           restore-keys: |
-            ocb-ccache-o0-
+            ocb-ccache-o2-
 
       - name: Download iOS CMake Toolchain
         run: |
@@ -88,7 +88,7 @@ jobs:
           export PATH="/opt/homebrew/bin:$PATH"
           export CCACHE_DIR="$HOME/.cache/ccache"
           export CCACHE_SLOPPINESS=pch_defines,time_macros
-          ccache -M 2G >/dev/null
+          ccache -M 4G >/dev/null
 
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           CLANG_C=$(xcrun --sdk iphoneos --find clang)
@@ -131,7 +131,7 @@ jobs:
           $AR rcs $OBJ/lua50/liblua50.a $OBJ/lua50/*.o
 
           # Compile all game C++ sources from linux_game_link_list.txt
-          CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O0 -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
+          CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O2 -fno-vectorize -fno-slp-vectorize -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
 
           FAILED=$(mktemp)
           export CXX CF OBJ FAILED
@@ -175,20 +175,46 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/ccache
-          key: ocb-ccache-o0-${{ github.run_id }}
+          key: ocb-ccache-o2-${{ github.run_id }}
 
       - name: Package Unsigned .IPA
         run: |
           mkdir -p Payload/OpenCityBuilder.app
           cp OpenCityBuilder Payload/OpenCityBuilder.app/OpenCityBuilder
           cp ios/Info.plist Payload/OpenCityBuilder.app/Info.plist
-          zip -r OpenCityBuilder-unsigned.ipa Payload
+          APP="Payload/OpenCityBuilder.app"
+          PLIST="$APP/Info.plist"
+
+          VERSION="1.1.${GITHUB_RUN_NUMBER}"
+          BUILD="$GITHUB_RUN_NUMBER"
+
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$PLIST"
+
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles:0 string AppIcon60" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles:1 string AppIcon76" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles:2 string AppIcon83.5" "$PLIST"
+
+          sips -z 120 120 art/logo-256.png --out "$APP/AppIcon60@2x.png"
+          sips -z 180 180 art/logo-256.png --out "$APP/AppIcon60@3x.png"
+          sips -z 76 76 art/logo-256.png --out "$APP/AppIcon76.png"
+          sips -z 152 152 art/logo-256.png --out "$APP/AppIcon76@2x.png"
+          sips -z 167 167 art/logo-256.png --out "$APP/AppIcon83.5@2x.png"
+
+          plutil -lint "$PLIST"
+
+          echo "SimCity 4 version $VERSION (build $BUILD)"
+
+          zip -qr SimCity4-v1.1.${{ github.run_number }}-unsigned.ipa Payload
+
+
 
       - name: Upload Unsigned IPA Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OpenCityBuilder-iOS-IPA
-          path: OpenCityBuilder-unsigned.ipa
+          path: SimCity4-v1.1.${{ github.run_number }}-unsigned.ipa
 
       - name: Publish Direct .IPA to GitHub Release (latest)
         env:
@@ -197,4 +223,4 @@ jobs:
           gh release delete latest --yes 2>/dev/null || true
           git tag -f latest
           git push -f origin latest
-          gh release create latest OpenCityBuilder-unsigned.ipa --title "Latest iOS Build" --notes "Direct unsigned .ipa build"
+          gh release create latest SimCity4-v1.1.${{ github.run_number }}-unsigned.ipa --title "SimCity 4 iOS v1.1.${{ github.run_number }}" --notes "Direct unsigned .ipa build"

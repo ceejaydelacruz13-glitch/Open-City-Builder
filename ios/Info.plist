@@ -11,7 +11,9 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>OpenCityBuilder</string>
+    <string>SimCity 4</string>
+    <key>CFBundleDisplayName</key>
+    <string>SimCity 4</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

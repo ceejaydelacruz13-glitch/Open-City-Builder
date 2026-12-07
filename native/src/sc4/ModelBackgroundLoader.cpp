@@ -1,3 +1,7 @@
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#include <algorithm>
 #include "sc4/ModelBackgroundLoader.h"
 
 #include <cmath>
@@ -218,7 +222,12 @@ std::uint32_t cSC4ModelBackgroundLoader::RunLoadThreadSlice() {
         if (suspended_ || !more) break;
         Task& task = tasks_.front();
         if (budget <= 0.0f) {
-            const float limit = threadSliceMicros_.GetOutputValue(task.progress);
+            #if defined(__APPLE__) && TARGET_OS_IPHONE
+        const float limit = std::min(threadSliceMicros_.GetOutputValue(task.progress), 2048.f);
+#else
+        const float limit = threadSliceMicros_.GetOutputValue(task.progress);
+#endif
+
             const std::uint64_t elapsed = (g_host ? g_host->NowMicroseconds() : 0) - sliceStart_;
             if (limit <= static_cast<float>(elapsed)) break;
             budget = workPerRefill_.GetOutputValue(task.progress);
@@ -362,8 +371,18 @@ bool cSC4ModelBackgroundLoader::MakeModelsForPendingCells() {
         }
         ++done;
         const float progress = tasks_.empty() ? 0.0f : tasks_.front().progress;
+        #if defined(__APPLE__) && TARGET_OS_IPHONE
+        const float limit = std::min(mainSliceMicros_.GetOutputValue(progress), 4096.f);
+#else
         const float limit = mainSliceMicros_.GetOutputValue(progress);
+#endif
+
+        #if defined(__APPLE__) && TARGET_OS_IPHONE
+        const float minimum = std::min(mainMinimumCells_.GetOutputValue(progress), 3.f);
+#else
         const float minimum = mainMinimumCells_.GetOutputValue(progress);
+#endif
+
         if (minimum < static_cast<float>(done)) {
             const std::uint64_t elapsed = (g_host ? g_host->NowMicroseconds() : 0) - mainStart_;
             if (limit < static_cast<float>(elapsed)) break;
