@@ -1245,12 +1245,15 @@ static auto IOSCamera() {
     return renderer ? renderer->GetCameraControl() : nullptr;
 }
 
+// OCB_IOS_CAMERA_V4
 static bool IOSOverMap(IOSPoint p) {
-    if(!gMgr || !gAppWindow || gMgr->IsModal())
+    if(!gMgr || !gAppWindow)
         return false;
 
     auto* v=gAppWindow->View3D();
-    if(!v) return false;
+
+    if(!v || gMgr->IsModal())
+        return false;
 
     const Placement frame=FramePlacement();
 
@@ -1263,8 +1266,30 @@ static bool IOSOverMap(IOSPoint p) {
     if(x<0 || y<0 || x>=gW || y>=gH)
         return false;
 
-    return gMgr->GetWindowFromPoint(x,y)
-        == static_cast<cIGZWin*>(v);
+    auto* root=gMgr->GetMainWindow();
+    if(!root) return false;
+
+    auto* hit=root->GetChildWindowFromCursorPoint(x,y);
+    auto* view=static_cast<cIGZWin*>(v);
+
+    bool over=false;
+
+    for(auto* w=hit; w; w=w->GetParentWin()) {
+        if(w==view) {
+            over=true;
+            break;
+        }
+    }
+
+    std::fprintf(stderr,
+        "IOS V4 HIT x=%d y=%d map=%d hit=%08x view=%08x\n",
+        x,y,int(over),
+        hit?unsigned(hit->GetID()):0u,
+        unsigned(view->GetID()));
+
+    std::fflush(stderr);
+
+    return over;
 }
 
 static void IOSButton(bool down, IOSPoint p) {
@@ -1412,7 +1437,7 @@ static bool IOSInput(const SDL_Event& e) {
     if(e.type==SDL_EVENT_FINGER_MOTION) {
 
         // Direct native camera zoom.
-        if(iosFingers.size()==2 && iosMap) {
+        if(iosFingers.size()==2 && (iosMap || IOSOverMap(p))) {
 
             auto* cam=IOSCamera();
             float distance=IOSDistance();
@@ -1426,17 +1451,23 @@ static bool IOSInput(const SDL_Event& e) {
             Uint64 now=SDL_GetTicks();
 
             if(cam && cam->Initialised() &&
-               now-iosLastZoom>=100) {
+               now-iosLastZoom>=80) {
 
-                if(ratio>1.20f) {
-                    cam->ZoomIn();
+                if(ratio>1.12f) {
+
+if(gAppWindow && gAppWindow->View3D())
+    gAppWindow->View3D()->ZoomIn();
+
                     iosPinchBase=distance;
                     iosLastZoom=now;
                     std::fprintf(stderr,
                         "IOS ZOOM IN %d\n",cam->GetVirtualZoom());
 
-                } else if(ratio<0.83f) {
-                    cam->ZoomOut();
+                } else if(ratio<0.89f) {
+
+if(gAppWindow && gAppWindow->View3D())
+    gAppWindow->View3D()->ZoomOut();
+
                     iosPinchBase=distance;
                     iosLastZoom=now;
                     std::fprintf(stderr,
@@ -1480,8 +1511,22 @@ static bool IOSInput(const SDL_Event& e) {
                     float amount=distance*
                         cam->WorldPerPixel()/unit;
 
-                    cam->ScrollByViewportAngle(
-                        std::atan2(-dy,-dx),amount);
+
+bool moved=cam->ScrollByViewportAngle(
+    std::atan2(-dy,-dx),amount);
+
+if(moved && gAppWindow && gAppWindow->View3D())
+    gAppWindow->View3D()->InvalidateSelf();
+
+static unsigned panTrace=0;
+
+if((++panTrace % 20)==1) {
+    std::fprintf(stderr,
+        "IOS V4 PAN dx=%.2f dy=%.2f moved=%d\n",
+        dx,dy,int(moved));
+    std::fflush(stderr);
+}
+
                 }
             }
 
@@ -1540,6 +1585,23 @@ static bool IOSInput(const SDL_Event& e) {
 #endif
 
 void PumpEvents() {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    static bool touchReady=false;
+
+    if(!touchReady) {
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_DOWN,true);
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_MOTION,true);
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_UP,true);
+        SDL_SetEventEnabled(SDL_EVENT_FINGER_CANCELED,true);
+
+        touchReady=true;
+
+        std::fprintf(stderr,
+            "OCB IOS CAMERA V4 READY\n");
+        std::fflush(stderr);
+    }
+#endif
+
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
 #if defined(__APPLE__) && TARGET_OS_IPHONE
