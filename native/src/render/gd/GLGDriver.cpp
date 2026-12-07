@@ -1,3 +1,6 @@
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include "render/gd/GLGDriver.h"
 
 #ifdef OCB_ANDROID_APK
@@ -230,7 +233,32 @@ public:
             Enter((at + bytes - 1) / quarter, false);
         }
         if (mapped_) std::memcpy(mapped_ + at, data, bytes);
-        else glBufferSubData(target_, GLintptr(at), GLsizeiptr(bytes), data);
+        else {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+            bool uploaded=false;
+
+            if(bytes>=4096 &&
+               target_!=GL_UNIFORM_BUFFER) {
+
+                void* dst=glMapBufferRange(
+                    target_,GLintptr(at),
+                    GLsizeiptr(bytes),
+                    GL_MAP_WRITE_BIT |
+                    GL_MAP_UNSYNCHRONIZED_BIT |
+                    GL_MAP_INVALIDATE_RANGE_BIT);
+
+                if(dst) {
+                    std::memcpy(dst,data,bytes);
+                    uploaded=glUnmapBuffer(target_)==GL_TRUE;
+                }
+            }
+
+            if(!uploaded)
+#endif
+                glBufferSubData(target_,GLintptr(at),
+                    GLsizeiptr(bytes),data);
+        }
+
         pos_ = at + bytes;
         return at;
     }
@@ -592,7 +620,13 @@ static inline std::vector<std::uint8_t> ocb_decode_dxt(std::uint32_t fmt, std::u
         glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, GLsizei(w), GLsizei(h));
         glGenTextures(1, &depth);
         glBindTexture(GL_TEXTURE_2D, depth);
+        #if defined(__APPLE__) && TARGET_OS_IPHONE
+        glTexStorage2D(GL_TEXTURE_2D,1,
+            GL_DEPTH_COMPONENT24,GLsizei(w),GLsizei(h));
+#else
         glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT32F, GLsizei(w), GLsizei(h));
+#endif
+
         glGenFramebuffers(1, &fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);

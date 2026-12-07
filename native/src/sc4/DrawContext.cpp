@@ -1,3 +1,7 @@
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#include <algorithm>
 // SC4DrawContext — see DrawContext.h for the layout, the quirks and the seams. Compile without FMA
 // contraction so the matrix and colour products round like the original single-precision code.
 #pragma STDC FP_CONTRACT OFF
@@ -906,7 +910,46 @@ void SC4DrawContext::RenderModelInstance(s3d::cIS3DModelInstance* instance, s3d:
         if (largest * ViewportUnitsPerWorld() < threshold) return;
     }
 
+    #if defined(__APPLE__) && TARGET_OS_IPHONE
+    if(!highlight && Zoom()>=0 && Zoom()<=1) {
+
+        float px=ViewportUnitsPerWorld();
+
+        if(px>0.f && instance->GetOwner()) {
+
+            cS3DBoundingBox bounds{};
+            bounds.min[0]=bounds.min[1]=bounds.min[2]=1.f;
+            bounds.max[0]=bounds.max[1]=bounds.max[2]=0.f;
+
+            instance->GetWorldBounds(bounds);
+
+            float extent=std::max({
+                bounds.max[0]-bounds.min[0],
+                bounds.max[1]-bounds.min[1],
+                bounds.max[2]-bounds.min[2]
+            });
+
+            if(extent>=0.f && extent*px<3.f) {
+
+                auto occupant=
+                    gz::GZCOM_Interface<sc4::cISC4Occupant>(
+                    instance->GetOwner(),
+                    sc4::kGZIID_cISC4Occupant);
+
+                if(occupant) {
+                    auto type=occupant->GetType();
+
+                    if(type==0xa823821eu ||
+                       type==0x74758926u)
+                        return;
+                }
+            }
+        }
+    }
+#endif
+
     const int materialCount = meshes->MeshCount();
+
     cS3DTransform transform;   // identity: the instance fills it in
     instance->GetTransform(transform);
     SetModelTransform(transform);

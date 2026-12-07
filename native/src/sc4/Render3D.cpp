@@ -1,3 +1,6 @@
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 // cSC43DRender — see src/sc4/Render3D.h for the layout and the quirks. This file holds the object's lifecycle
 // (0x10075f3a8..0x100760dbc), the render-property read (0x100760546), the view-object lists (0x10075f3e6..0x10075f4ce,
 // 0x1007693d0..0x100769508), the camera / clip / driver / backing-store wiring, the screen-shake list, the two
@@ -297,7 +300,12 @@ bool cSC43DRender::CreateBackingStore() {
     std::uint32_t viewport[4] = {0, 0, 0, 0};
     mpGDriver->GetViewport(viewport);
     const bool ok = mpBackingStoreExtension->Create(viewport[2] - viewport[0], viewport[3] - viewport[1]);
+    #if defined(__APPLE__) && TARGET_OS_IPHONE
+    if(spInstance) spInstance->backingStoreValid_=false;
+#else
     if (spInstance) spInstance->backingStoreValid_ = ok;
+#endif
+
     return ok;
 }
 
@@ -2880,6 +2888,13 @@ void cSC43DRender::Draw() {
     drawContext_->SetLighting(false);
     bool restored = false;
     bool savedByRestore = false;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if(backingStoreValid_ &&
+       (!mpBackingStoreExtension ||
+        !mpBackingStoreExtension->Exists()))
+        backingStoreValid_=false;
+#endif
+
     if (!mbBackingStoreEnabled || !backingStoreValid_) {
         viewUtilities_->BuildDrawFrustumDataFromViewportRect(drawFrustumRect_, drawFrustumRect_ + 2);
         viewContainerRectValid_ = false;
