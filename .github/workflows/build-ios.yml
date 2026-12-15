@@ -34,9 +34,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ccache
-          key: ocb-ccache-o2-${{ github.run_id }}
+          key: ocb-ccache-o3-${{ github.run_id }}
           restore-keys: |
-            ocb-ccache-o2-
+            ocb-ccache-o3-
 
       - name: Download iOS CMake Toolchain
         run: |
@@ -126,12 +126,12 @@ jobs:
           mkdir -p $OBJ/lua50
           sed -i '' 's/system(luaL_checkstring(L, 1))/(luaL_checkstring(L, 1), -1)/g' $LUA/src/lib/liolib.c
           for f in $LUA/src/*.c $LUA/src/lib/*.c; do
-            $CC -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -O2 -w -I$LUA/include -I$LUA/src -c "$f" -o "$OBJ/lua50/$(basename "$f").o"
+            $CC -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -O3 -DNDEBUG -flto=thin -w -I$LUA/include -I$LUA/src -c "$f" -o "$OBJ/lua50/$(basename "$f").o"
           done
           $AR rcs $OBJ/lua50/liblua50.a $OBJ/lua50/*.o
 
           # Compile all game C++ sources from linux_game_link_list.txt
-          CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O2 -fno-vectorize -fno-slp-vectorize -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
+          CF="-arch arm64 -isysroot $SDK -miphoneos-version-min=15.0 -std=c++20 -stdlib=libc++ -ffp-contract=off -O3 -DNDEBUG -flto=thin -fvisibility=hidden -w -Wno-overloaded-virtual -include cstdlib -include cmath -I../ios-shims -Isrc -Iscripts/tests/stubs -Ibuild/generated -I$LUA/include -I$LUA/src -I$PREFIX/include -I$PREFIX/include/freetype2"
 
           FAILED=$(mktemp)
           export CXX CF OBJ FAILED
@@ -156,7 +156,7 @@ jobs:
 
           OBJS=$(grep -v '^#' scripts/linux_game_link_list.txt | awk -v obj="$OBJ" '{gsub("/","_",$0); print obj"/"$0".o"}')
 
-          $CLANG_CXX -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -stdlib=libc++ \
+          $CLANG_CXX -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -stdlib=libc++ -flto=thin -Wl,-dead_strip \
             $OBJS $OBJ/lua50/liblua50.a \
             $PREFIX/lib/libSDL3.a \
             $PREFIX/lib/libfreetype.a \
@@ -175,7 +175,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/ccache
-          key: ocb-ccache-o2-${{ github.run_id }}
+          key: ocb-ccache-o3-${{ github.run_id }}
 
       - name: Package Unsigned .IPA
         run: |
@@ -201,6 +201,9 @@ jobs:
           sips -z 76 76 art/logo-256.png --out "$APP/AppIcon76.png"
           sips -z 152 152 art/logo-256.png --out "$APP/AppIcon76@2x.png"
           sips -z 167 167 art/logo-256.png --out "$APP/AppIcon83.5@2x.png"
+
+          strip -x "$APP/OpenCityBuilder"
+          /usr/libexec/PlistBuddy -c "Add :CADisableMinimumFrameDurationOnPhone bool true" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :CADisableMinimumFrameDurationOnPhone true" "$PLIST"
 
           plutil -lint "$PLIST"
 

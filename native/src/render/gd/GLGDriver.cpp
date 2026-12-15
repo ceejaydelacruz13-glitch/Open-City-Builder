@@ -838,9 +838,15 @@ std::unique_ptr<cGLGDriver> cGLGDriver::Create(std::uint32_t width, std::uint32_
     }
     glGenVertexArrays(1, &m.vao);
     glBindVertexArray(m.vao);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    m.vertexRing.Create(GL_ARRAY_BUFFER, 16u << 20);
+    m.indexRing.Create(GL_ELEMENT_ARRAY_BUFFER, 4u << 20);   // bound to the VAO, which stays bound
+    m.stateRing.Create(GL_UNIFORM_BUFFER, 4u << 20);
+#else
     m.vertexRing.Create(GL_ARRAY_BUFFER, 64u << 20);
     m.indexRing.Create(GL_ELEMENT_ARRAY_BUFFER, 16u << 20);   // bound to the VAO, which stays bound
     m.stateRing.Create(GL_UNIFORM_BUFFER, 16u << 20);
+#endif
     glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &m.stateAlign);
     if (m.stateAlign < 1) m.stateAlign = 256;
     glGenTextures(1, &m.whiteTexture);
@@ -1259,11 +1265,35 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
     // pointers are relative to the ring's start; each draw starts at its own first vertex.
 #if defined(OCB_ANDROID_APK) || defined(__APPLE__)
     const std::size_t attribBase = vertexAt;
-    {
+    if (h.format != s.format || h.stride != s.stride) {
+        glEnableVertexAttribArray(0);
+        if (s.format == vf::V3F_T2F) {
+            glDisableVertexAttribArray(1);
+            glVertexAttrib4f(1, 1, 1, 1, 1);
+            glEnableVertexAttribArray(2);
+            glDisableVertexAttribArray(3);
+            glVertexAttrib2f(3, 0, 0);
+        } else {
+            glEnableVertexAttribArray(1);
+            if (s.stride >= 24) glEnableVertexAttribArray(2);
+            else { glDisableVertexAttribArray(2); glVertexAttrib2f(2, 0, 0); }
+            if (s.stride >= 32) glEnableVertexAttribArray(3);
+            else { glDisableVertexAttribArray(3); glVertexAttrib2f(3, 0, 0); }
+        }
+        h.format = s.format;
+        h.stride = s.stride;
+    }
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 0));
+    if (s.format == vf::V3F_T2F) {
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 12));
+    } else {
+        glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, s.stride, reinterpret_cast<const void*>(attribBase + 12));
+        if (s.stride >= 24) glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 16));
+        if (s.stride >= 32) glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 24));
+    }
 #else
     const std::size_t attribBase = 0;
     if (h.format != s.format || h.stride != s.stride) {
-#endif
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, s.stride, reinterpret_cast<const void*>(attribBase + 0));
         if (s.format == vf::V3F_T2F) {
@@ -1284,6 +1314,7 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
         h.format = s.format;
         h.stride = s.stride;
     }
+#endif
 
     for (int st = 0; st < 2; ++st) {
         const GLuint sampler = key.on[st] ? s.Sampler(s.cfg[st]) : s.DefaultSampler();

@@ -23,8 +23,8 @@ __attribute__((constructor)) static void ocb_ios_init_docs(void) {
         std::string logp = d + "/ocb_log.txt";
         freopen(logp.c_str(), "w", stdout);
         freopen(logp.c_str(), "a", stderr);
-        setvbuf(stdout, NULL, _IONBF, 0);
-        setvbuf(stderr, NULL, _IONBF, 0);
+        setvbuf(stdout, NULL, _IOLBF, 0);
+        setvbuf(stderr, NULL, _IOLBF, 0);
         printf("OCB iOS startup: CWD=%s\n", d.c_str());
     }
 }
@@ -1389,13 +1389,7 @@ static bool IOSOverMap(IOSPoint p) {
         }
     }
 
-    std::fprintf(stderr,
-        "IOS V4 HIT x=%d y=%d map=%d hit=%08x view=%08x\n",
-        x,y,int(over),
-        hit?unsigned(hit->GetID()):0u,
-        unsigned(view->GetID()));
-
-    std::fflush(stderr);
+    // [OCB-OPT] disabled per-touch hit logging
 
     return over;
 }
@@ -1520,9 +1514,7 @@ static bool IOSInput(const SDL_Event& e) {
             iosMap=iosRegion || IOSOverMap(p);
             iosPinchBase=0;
 
-            std::fprintf(stderr,
-                "IOS TOUCH DOWN %.1f %.1f map=%d camera=%d\n",
-                p.x,p.y,int(iosMap),int(IOSCamera()!=nullptr));
+            // [OCB-OPT] disabled per-touch down logging
 
         } else {
             iosMulti=true;
@@ -1629,14 +1621,7 @@ bool moved=cam->ScrollByViewportAngle(
 if(moved && gAppWindow && gAppWindow->View3D())
     gAppWindow->View3D()->InvalidateSelf();
 
-static unsigned panTrace=0;
-
-if((++panTrace % 20)==1) {
-    std::fprintf(stderr,
-        "IOS V4 PAN dx=%.2f dy=%.2f moved=%d\n",
-        dx,dy,int(moved));
-    std::fflush(stderr);
-}
+// [OCB-OPT] disabled per-pan logging
 
                 }
             }
@@ -3392,22 +3377,33 @@ int main(int argc, char** argv) {
         uiScale = std::max(1.0, double(windowH) / best);
     }
 #if defined(__APPLE__) && TARGET_OS_IPHONE
+    int renderW = windowW, renderH = windowH;
     if (const SDL_DisplayMode* dm = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay())) {
         const float pd = (dm->pixel_density > 0.0f) ? dm->pixel_density : 1.0f;
+        const float renderScale = std::min(pd, 1.5f); // Cap internal FBO at 1.5x instead of 3x Retina
         int pw = int(std::lround(dm->w * pd));
         int ph = int(std::lround(dm->h * pd));
-        if (ph > pw) std::swap(pw, ph);
+        int rw = int(std::lround(dm->w * renderScale));
+        int rh = int(std::lround(dm->h * renderScale));
+        if (ph > pw) { std::swap(pw, ph); std::swap(rw, rh); }
         windowW = pw;
         windowH = ph;
+        renderW = rw;
+        renderH = rh;
         contentScale = pd;
         fullscreen = true;
-        uiScale = std::max(1.0, double(windowH) / 720.0);
+        uiScale = std::max(1.0, double(renderH) / 720.0);
     }
-#endif
+    gW = std::max(640, int(std::lround(renderW / uiScale)));
+    gH = std::max(480, int(std::lround(renderH / uiScale)));
+    std::printf("display: window %dx%d pixels, render %dx%d, UI scale %.2f -> game resolution %dx%d\n", windowW, windowH, renderW, renderH, uiScale, gW, gH);
+    sc4::cSC4CameraControl::SetDevicePixelScale(float(renderH) / float(gH));   // the city at render resolution
+#else
     gW = std::max(640, int(std::lround(windowW / uiScale)));
     gH = std::max(480, int(std::lround(windowH / uiScale)));
     std::printf("display: window %dx%d pixels, UI scale %.2f -> game resolution %dx%d\n", windowW, windowH, uiScale, gW, gH);
     sc4::cSC4CameraControl::SetDevicePixelScale(float(windowH) / float(gH));   // the city at window resolution, texel for pixel
+#endif
     native::SetGameResolution(gW, gH, usable.w, usable.h);
     native::SetFullScreenMode(fullscreen);
     native::SetDisplayGeometry(windowW, windowH, gH);
@@ -3465,7 +3461,11 @@ int main(int argc, char** argv) {
     if (interactive) SDL_StartTextInput(gWindow);
 
     gz::SetWinTextEditHost(&gTextEditHost);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    gDriver = gd::cGLGDriver::Create(std::uint32_t(gW), std::uint32_t(gH), std::uint32_t(renderW), std::uint32_t(renderH));
+#else
     gDriver = gd::cGLGDriver::Create(std::uint32_t(gW), std::uint32_t(gH), std::uint32_t(windowW), std::uint32_t(windowH));
+#endif
     native::SetSnapshotFrameReader([](std::vector<std::uint8_t>& bgra, std::uint32_t& w, std::uint32_t& h) {
         return gDriver && gDriver->ReadBack(bgra, w, h);
     });
