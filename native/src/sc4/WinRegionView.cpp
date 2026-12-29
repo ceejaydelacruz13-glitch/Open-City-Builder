@@ -426,9 +426,20 @@ void cSC4WinRegionView::RenderTile(cIGZBuffer* buffer, int x, int y) {   // @ 0x
         const PreparedCity& p = Prepare(*city);
         if (!buffer->Lock(cIGZBuffer::kLockWrite)) continue;
         destination = static_cast<std::uint8_t*>(buffer->GetColorSurfaceBits());
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        // Prepare() emits runs in ascending row order. Skip the rows that
+        // cannot touch this tile, while retaining the original blend order.
+        auto firstRun = std::lower_bound(p.runs.begin(), p.runs.end(), tileArea.top - top,
+            [](const PreparedCity::Run& run, int row) { return run.y < row; });
+        for (auto it = firstRun; it != p.runs.end(); ++it) {
+            const PreparedCity::Run& run = *it;
+            const int ty = top + run.y;
+            if (ty >= tileArea.bottom) break;
+#else
         for (const PreparedCity::Run& run : p.runs) {
             const int ty = top + run.y;
             if (ty < tileArea.top || ty >= tileArea.bottom) continue;
+#endif
             const int x0 = std::max(left + run.x0, tileArea.left), x1 = std::min(left + run.x1, tileArea.right);
             if (x0 >= x1) continue;
             const std::uint32_t* from = &p.pixels[std::size_t(run.y) * p.width + std::size_t(x0 - left)];

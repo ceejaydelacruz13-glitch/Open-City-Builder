@@ -321,6 +321,11 @@ struct cGLGDriver::Impl {
     ProgramInfo* lastInfo = nullptr;
     std::vector<std::uint16_t> scratchIndices;   // generated / rebased indices, reused draw to draw
     std::vector<std::uint32_t> scratchWide;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    // GLES3 supports uint32 element indices. Absolute indices let the VAO
+    // keep its attribute offsets at zero instead of resetting them each draw.
+    std::vector<std::uint32_t> absoluteIndices;
+#endif
 
     float colorMulRgba[4] = {1, 1, 1, 1};
     dx7::StateRecorder recorder;   // transforms, texture factor, colour multiplier, texture matrices / coordinate sources
@@ -840,7 +845,7 @@ std::unique_ptr<cGLGDriver> cGLGDriver::Create(std::uint32_t width, std::uint32_
     glBindVertexArray(m.vao);
 #if defined(__APPLE__) && TARGET_OS_IPHONE
     m.vertexRing.Create(GL_ARRAY_BUFFER, 16u << 20);
-    m.indexRing.Create(GL_ELEMENT_ARRAY_BUFFER, 4u << 20);   // bound to the VAO, which stays bound
+    m.indexRing.Create(GL_ELEMENT_ARRAY_BUFFER, 8u << 20);   // uint32 indices: keep the same index capacity
     m.stateRing.Create(GL_UNIFORM_BUFFER, 4u << 20);
 #else
     m.vertexRing.Create(GL_ARRAY_BUFFER, 64u << 20);
@@ -1263,7 +1268,7 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
     // V3F, C4UB, then one or two T2F sets (the Metal shader reads the same bytes by stride). V3F_T2F has no colour: the
     // vertices are white, as Direct3D lights a vertex without a diffuse component, and its T2F follows the position. The
     // pointers are relative to the ring's start; each draw starts at its own first vertex.
-#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
+#if (defined(OCB_ANDROID_APK) || defined(__APPLE__)) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
     const std::size_t attribBase = vertexAt;
     if (h.format != s.format || h.stride != s.stride) {
         glEnableVertexAttribArray(0);
@@ -1327,15 +1332,26 @@ void cGLGDriver::Encode(unsigned primitive, const std::uint8_t* vertices, int ve
         if (h.sampler[st] != sampler) { glBindSampler(GLuint(st), sampler); h.sampler[st] = sampler; }
     }
     if (indices) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        s.absoluteIndices.resize(std::size_t(indexCount));
+        const auto base = std::uint32_t(firstVertex);
+        for (int i = 0; i < indexCount; ++i)
+            s.absoluteIndices[std::size_t(i)] = base + indices[i];
+        const std::size_t indexAt = s.indexRing.Append(s.absoluteIndices.data(),
+            std::size_t(indexCount) * sizeof(std::uint32_t), alignof(std::uint32_t));
+        if (indexAt == SIZE_MAX) { Unsupported("draw larger than a quarter of the index ring"); return; }
+        glDrawElements(primitive, indexCount, GL_UNSIGNED_INT, reinterpret_cast<const void*>(indexAt));
+#else
         const std::size_t indexAt = s.indexRing.Append(indices, std::size_t(indexCount) * 2, 2);
         if (indexAt == SIZE_MAX) { Unsupported("draw larger than a quarter of the index ring"); return; }
-#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
+# if defined(OCB_ANDROID_APK) || defined(__APPLE__)
         glDrawElements(primitive, indexCount, GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(indexAt));
-#else
+# else
         glDrawElementsBaseVertex(primitive, indexCount, GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(indexAt), firstVertex);
+# endif
 #endif
     } else {
-#if defined(OCB_ANDROID_APK) || defined(__APPLE__)
+#if (defined(OCB_ANDROID_APK) || defined(__APPLE__)) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
         glDrawArrays(primitive, 0, vertexCount);
 #else
         glDrawArrays(primitive, firstVertex, vertexCount);

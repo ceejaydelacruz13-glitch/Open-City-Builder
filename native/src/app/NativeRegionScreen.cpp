@@ -262,28 +262,31 @@ public:
         gz::cIGZDrawContext* screen = static_cast<gz::cIGZDrawContext*>(g_services.graphics->Primary()->GetDrawContext());
         for (int r = 0; r < rows_; ++r)
             for (int c = 0; c < cols_; ++c) {
+                const cRZRect from{0, 0, tileW_, tileH_}, to{c * tileW_, r * tileH_, (c + 1) * tileW_, (r + 1) * tileH_};
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+                const float z = ocbIOSRegionScale;
+                const float cx = width_ * 0.5f, cy = height_ * 0.5f;
+                const cRZRect scaled{
+                    int(std::lround(cx + (to.left - cx) * z)),
+                    int(std::lround(cy + (to.top - cy) * z)),
+                    int(std::lround(cx + (to.right - cx) * z)),
+                    int(std::lround(cy + (to.bottom - cy) * z))
+                };
+                // Do not CPU-compose or upload tiles outside the zoomed canvas.
+                // Leave their dirty flags set for when they return into view.
+                if (scaled.right <= 0 || scaled.bottom <= 0 ||
+                    scaled.left >= width_ || scaled.top >= height_) continue;
+#endif
                 auto& tile = tiles_[std::size_t(r * cols_ + c)];
                 if (tile.second) {
                     source_->RenderTile(tile.first->Pixels(), c * tileW_, r * tileH_);   // the CPU pixels: the cities are blended by hand
                     tile.second = false;
                 }
                 screen->Resume();
-                const cRZRect from{0, 0, tileW_, tileH_}, to{c * tileW_, r * tileH_, (c + 1) * tileW_, (r + 1) * tileH_};
-                #if defined(__APPLE__) && TARGET_OS_IPHONE
-                const float z=ocbIOSRegionScale;
-                const float cx=width_*0.5f;
-                const float cy=height_*0.5f;
-
-                const cRZRect scaled{
-                    int(std::lround(cx+(to.left-cx)*z)),
-                    int(std::lround(cy+(to.top-cy)*z)),
-                    int(std::lround(cx+(to.right-cx)*z)),
-                    int(std::lround(cy+(to.bottom-cy)*z))
-                };
-
-                screen->Blt(tile.first->Pixels(),from,scaled);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+                screen->Blt(tile.first->Pixels(), from, scaled);
 #else
-                screen->Blt(tile.first->Pixels(),from,to);
+                screen->Blt(tile.first->Pixels(), from, to);
 #endif
 
                 screen->Suspend();

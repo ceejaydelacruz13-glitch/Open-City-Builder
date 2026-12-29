@@ -2915,6 +2915,7 @@ void cSC43DRender::Draw() {
         savedByRestore = true;
     }
     static const bool bsDebug = std::getenv("SC4_BSDEBUG") != nullptr;   // the backing store state per frame, when it changes
+#ifdef OCB_ANDROID_APK
     if ((changeCounter_ % 30) == 0) {
         if (FILE* f = std::fopen("/sdcard/Download/ocb_bs.txt", "a")) {
             std::fprintf(f, "frame=%u ext=%d en=%d val=%d rest=%d chg=%zu dirty=%zu\n",
@@ -2924,6 +2925,7 @@ void cSC43DRender::Draw() {
             std::fclose(f);
         }
     }
+#endif
     if (bsDebug) {
         static int lastState = -1;
         const int state = int(mbBackingStoreEnabled) | int(backingStoreValid_) << 1 | int(restored) << 2;

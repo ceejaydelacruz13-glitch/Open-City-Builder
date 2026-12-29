@@ -3664,10 +3664,48 @@ int main(int argc, char** argv) {
         return 0;
     }
     int n = 0;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    // Low-overhead timing: one aggregate log every ~2 seconds, no GPU sync
+    // or per-frame disk writes. The existing startup log is in Documents.
+    unsigned perfFrames = 0, perfSlow = 0;
+    std::uint64_t perfDraws = 0;
+    double perfTotal = 0, perfInput = 0, perfFrame = 0, perfPresent = 0, perfWorst = 0;
+#endif
     while (!gQuit) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        const double perfStart = NowMs();
+        const auto drawsBefore = gDriver->DrawCalls();
+#endif
         PumpEvents();
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        const double afterInput = NowMs();
+#endif
         Frame();
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        const double afterFrame = NowMs();
+#endif
         Present();
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        const double afterPresent = NowMs(), elapsed = afterPresent - perfStart;
+        ++perfFrames;
+        perfSlow += elapsed > 25.0;
+        perfDraws += gDriver->DrawCalls() - drawsBefore;
+        perfTotal += elapsed;
+        perfInput += afterInput - perfStart;
+        perfFrame += afterFrame - afterInput;
+        perfPresent += afterPresent - afterFrame;
+        perfWorst = std::max(perfWorst, elapsed);
+        if (perfTotal >= 2000.0) {
+            const double f = double(perfFrames);
+            std::printf("OCB_PERF mode=%s fps=%.1f avg=%.2fms worst=%.2fms input=%.2fms frame=%.2fms present=%.2fms draws=%.0f slow=%u/%u\n",
+                gAppWindow && gAppWindow->View3D() ? "city" : "region/menu",
+                f * 1000.0 / perfTotal, perfTotal / f, perfWorst,
+                perfInput / f, perfFrame / f, perfPresent / f,
+                double(perfDraws) / f, perfSlow, perfFrames);
+            perfFrames = perfSlow = 0; perfDraws = 0;
+            perfTotal = perfInput = perfFrame = perfPresent = perfWorst = 0;
+        }
+#endif
         if (frames > 0 && ++n >= frames) break;
     }
     ReportUnsupportedDriverCalls();
